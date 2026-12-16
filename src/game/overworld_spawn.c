@@ -562,6 +562,15 @@ read_group_entry_count:
     }
 }
 
+/* Number of 64px placement cells the scan covers. The asm scans 5 cells
+ * (320 px) from 8 tiles left of the SNES screen, enough for its 256-px width.
+ * A wider viewport scans enough cells to cover the full wide view plus that
+ * 8-tile lead and any 64px cell-alignment slack. */
+#define SPAWN_HORIZONTAL_CELLS \
+    (EB_VIEWPORT_WIDTH > SNES_WIDTH ? (EB_VIEWPORT_WIDTH / 8 + 23) / 8 : 5)
+#define SPAWN_VERTICAL_CELLS \
+    (EB_VIEWPORT_HEIGHT > SNES_HEIGHT ? (EB_VIEWPORT_HEIGHT / 8 + 23) / 8 : 5)
+
 /* SPAWN_HORIZONTAL (asm/overworld/spawn_horizontal.asm).
  * Spawns enemies along new map columns when the camera scrolls horizontally.
  * new_x: the new x position (in 8px tile coordinates).
@@ -585,10 +594,12 @@ void spawn_horizontal(uint16_t new_x, uint16_t y_coord) {
     /* Assembly lines 74-129: Iterate through columns */
     int16_t col = x_start;
     while (1) {
-        /* Assembly line 129: BRANCHGTS: loop while x_start + 5 - col >= 0, i.e. col <= x_start + 5 */
-        int16_t diff = (int16_t)(x_start + 5);
+        /* Assembly line 129: BRANCHGTS: loop while x_start + cells - col >= 0,
+         * i.e. col <= x_start + cells - 1. cells is 5 at 256 px (the asm) and
+         * grows with the wide viewport. */
+        int16_t diff = (int16_t)(x_start + SPAWN_HORIZONTAL_CELLS);
         /* CLC; SBC col -> diff - col - 1. BRANCHGTS branches if result >= 0.
-         * So: diff - col - 1 >= 0 -> col <= diff - 1 -> col <= x_start + 4 */
+         * So: diff - col - 1 >= 0 -> col <= diff - 1. */
         if ((int16_t)(diff - col - 1) < 0)
             break;
 
@@ -648,8 +659,10 @@ void spawn_vertical(uint16_t x_coord, uint16_t new_y) {
     /* Assembly lines 74-129: Iterate through rows */
     int16_t row = y_start;
     while (1) {
-        /* BRANCHGTS: loop while y_start + 5 - row - 1 >= 0, i.e. row <= y_start + 4 */
-        int16_t diff = (int16_t)(y_start + 5);
+        /* BRANCHGTS: loop while y_start + cells - row - 1 >= 0, i.e.
+         * row <= y_start + cells - 1. cells is 5 at 224 px (the asm) and grows
+         * with the wide viewport height. */
+        int16_t diff = (int16_t)(y_start + SPAWN_VERTICAL_CELLS);
         if ((int16_t)(diff - row - 1) < 0)
             break;
 

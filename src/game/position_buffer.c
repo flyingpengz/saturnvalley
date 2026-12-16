@@ -29,6 +29,7 @@
 #include "include/constants.h"
 #include "include/pad.h"
 #include "game/audio.h"
+#include "game/qol.h"
 #include "data/assets.h"
 #include <string.h>
 
@@ -1055,6 +1056,11 @@ static int32_t adjust_position(int16_t direction, uint16_t surface_flags,
         /* Normal case: raw speed (assembly @UNKNOWN13, lines 154-173) */
         delta = speed;
     }
+
+    /* QOL run button: double the step while walking normally (not in demos,
+     * on stairs, ladders, the bicycle or while locked by a scene). */
+    if (qol_run_held && ws == WALKING_STYLE_NORMAL && !ow.demo_frames_left)
+        delta *= 2;
 
     /* ADD_INT_ASSIGN wraps the fixed-point position modulo 32 bits. */
     uint32_t result_bits = (uint32_t)pos + (uint32_t)delta;

@@ -138,12 +138,12 @@ typedef struct {
      * battle_savestate_rebind; the stage spotlight: spotlight_savestate_rebind). It is deliberately EXCLUDED from the savestate so the format
      * is fixed-size and portable across builds with different viewport dimensions.
      * Keep these arrays last and add no serialized field after them. */
-    uint8_t wh0_table[EB_VIEWPORT_HEIGHT]; /* window 1 left per scanline */
-    uint8_t wh1_table[EB_VIEWPORT_HEIGHT]; /* window 1 right per scanline */
-    uint8_t wh2_table[EB_VIEWPORT_HEIGHT]; /* window 2 left per scanline */
-    uint8_t wh3_table[EB_VIEWPORT_HEIGHT]; /* window 2 right per scanline */
-    uint8_t tm_per_scanline[EB_VIEWPORT_HEIGHT];
-    uint8_t ts_per_scanline[EB_VIEWPORT_HEIGHT];
+    uint8_t wh0_table[EB_VIEWPORT_MAX_HEIGHT]; /* window 1 left per scanline */
+    uint8_t wh1_table[EB_VIEWPORT_MAX_HEIGHT]; /* window 1 right per scanline */
+    uint8_t wh2_table[EB_VIEWPORT_MAX_HEIGHT]; /* window 2 left per scanline */
+    uint8_t wh3_table[EB_VIEWPORT_MAX_HEIGHT]; /* window 2 right per scanline */
+    uint8_t tm_per_scanline[EB_VIEWPORT_MAX_HEIGHT];
+    uint8_t ts_per_scanline[EB_VIEWPORT_MAX_HEIGHT];
 } PPUState;
 
 /* Global PPU state. 4-byte aligned (ppu.c) so VRAM tiles can be read as

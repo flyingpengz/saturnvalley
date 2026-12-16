@@ -140,7 +140,7 @@ StepResult mode_step_attract_mode(ModeState *st) {
     }
     update_swirl_effect();
     /* @MAIN_LOOP tests A, B and START only (L doesn't skip). */
-    if (platform_input_get_pad_new() & (PAD_A | PAD_B | PAD_START)) {
+    if ((platform_input_get_pad_new() & (PAD_A | PAD_B | PAD_START)) || platform_input_mouse_clicked()) {
       s->button_pressed = 1;
       close_oval_window();
       s->phase = AT_OVAL_CLOSE;

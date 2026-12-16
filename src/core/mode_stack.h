@@ -1755,6 +1755,9 @@ typedef struct {
     uint8_t  kb_arg;                 /* KB_OP_INSERT: the character; KB_OP_DONT_CARE: the
                                         next character's index in the Don't Care name */
     uint8_t  eb_name[32];            /* the name being built (EB-encoded) */
+    uint8_t  type_queue[32];         /* typed characters waiting to be entered (EB codes,
+                                        0x01 = Backspace) */
+    uint8_t  type_len;               /* characters in type_queue */
 } TextInputState;
 
 /* GAME_MODE_NAMING_PROMPT — run-to-completion port of the name_a_character()

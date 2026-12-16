@@ -186,7 +186,7 @@ _Static_assert(offsetof(PPUState, wh0_table) == 67166, "ABI: ppu");
  * + the six EB_VIEWPORT_HEIGHT-sized uint8_t tables == the whole struct. Any field added
  * after the tables (or a table inserted/removed) trips this right here, next to the
  * serialization, rather than relying on the LAST_BLOB_FIELD guard in gen_struct_info.c. */
-_Static_assert(offsetof(PPUState, wh0_table) + 6 * EB_VIEWPORT_HEIGHT == sizeof(PPUState),
+_Static_assert(offsetof(PPUState, wh0_table) + 6 * EB_VIEWPORT_MAX_HEIGHT == sizeof(PPUState),
                "PPUState: serialized prefix + per-scanline tables must cover the whole struct");
 _Static_assert(sizeof(pb)                   == 2952,  "ABI: pb");
 _Static_assert(sizeof(dr)                   == 44,    "ABI: dr");

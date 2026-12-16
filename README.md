@@ -1,239 +1,194 @@
-# ebsrc
+# SaturnValley
 
-An open-source reimplementation of **EarthBound** (US) / **Mother 2** (Japan) for the Super Nintendo — written in C, playable on modern platforms.
+**EarthBound, running natively on your PC.**
 
-Play EarthBound natively on your PC, a Raspberry Pi Pico, or build a byte-perfect SNES ROM from the fully disassembled 65816 assembly. All game data is extracted from your own legally-obtained ROM — no copyrighted content is included in this repository.
+SaturnValley is a desktop port of EarthBound (SNES, 1995). It isn't an emulator:
+the game's logic is C code compiled into a real Windows (or Linux) program, and
+everything that belongs to Nintendo (graphics, music, maps, text) is read from
+your own copy of the game the first time you start it. Nothing copyrighted ships
+with SaturnValley.
 
-## Platforms
+The goal is the definitive way to play EarthBound on PC, with the original game
+as the default and modern extras you can switch on.
 
-| Port | Directory | Status | Notes |
-|------|-----------|--------|-------|
-| **Desktop** (Windows, macOS, Linux) | `port/unix/` | Fully playable | SDL2, 60 FPS, audio, fast-forward |
-| **RP2040** (Pico LCD 1.3) | `port/waveshare/pico-lcd-1.3/` | Playable (no audio) | 240x240 ST7789 display, 9 inputs |
-| **SNES ROM** (assembly) | `asm/` | Complete | Reassembles a byte-perfect ROM |
-| **SNES ROM** (C back-port) | `port/snes/` | Scaffolding only | Goal: compile C back to 65816 |
+## Planned features
 
-The C port is structured as a platform-agnostic game library (`src/`) that any port links against. Adding a new platform means implementing a thin `platform.h` interface — see [docs/porting-guide.md](docs/porting-guide.md).
+| Feature | Status |
+|---|---|
+| Native Windows build, no emulator | ✅ Done |
+| Game data built from your ROM on first launch | ✅ Done |
+| Widescreen (16:9 and wider) | 🚧 In progress |
+| In-game settings menu | ✅ Done |
+| Mouse and keyboard, rebindable keys | ✅ Done |
+| Gamepad support with matching button prompts (Xbox, PlayStation, Switch) | ✅ Done |
+| Mod support (drop-in asset folders) | ✅ Done |
+| Quality-of-life options, all off by default | 🚧 In progress |
 
----
+## Playing
 
-## Quick Start: Desktop (Recommended)
+You need a ROM of **EarthBound (USA)** dumped from your own cartridge. It must be
+the unmodified US release (SHA-1 `D67A8EF36EF616BC39306AA1B486E1BD3047815A`).
+A copier header is fine.
 
-### 1. Install Prerequisites
+1. Put the ROM (`.sfc` or `.smc`) in the same folder as `earthbound.exe`.
+2. Start `earthbound.exe`.
 
-**macOS** (using [Homebrew](https://brew.sh)):
-```bash
-brew install cmake sdl2 pkg-config git
+The first launch takes about a minute while `saturnvalley-setup.exe` builds the
+game data from your ROM. It saves the result to
+`%APPDATA%\SaturnValley\SaturnValley\assets.svpack` (on Linux,
+`~/.local/share/SaturnValley/SaturnValley/`). After that the game starts
+straight away. To rebuild the data, delete that file.
+
+### Controls
+
+| Key | Button | What it does |
+|---|---|---|
+| Arrow keys | D-Pad | Move, navigate menus |
+| X | A | Confirm, talk, open the command menu |
+| Z | B | Cancel, show HP/PP |
+| S | X | Town map |
+| A | Y | |
+| Q | L | Check / talk |
+| W | R | Bicycle bell |
+| Enter | Start | Start (title screen) |
+| Right Shift | Select | Same as B |
+| Tab | | Fast-forward while held |
+| Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Gameplay) |
+
+These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
+switches fullscreen. F6 and F7 save and load a quick state. F5 turns on debug
+mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
+`debug/`.
+
+### Settings
+
+The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera). The Audio tab has the master volume. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto). The Gameplay tab has two quality-of-life options, both off by default: Run button (hold the Run button to walk faster on the overworld; the Run button is rebound in Controls, Left Shift or the left trigger by default) and Faster text (show dialogue text all at once instead of letter by letter). The aspect ratio sets how
+much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),
+16:10 (384x240), 16:9 (400x224, the default) Ultrawide (496x224) or Wide (432x240). A new
+aspect ratio takes effect at the next door or map change. Changes apply at once and are saved to
+`settings.ini` in the same folder as the asset pack
+(`%APPDATA%\SaturnValley\SaturnValley` on Windows). Delete that file to go back
+to the defaults. The menu works with the keyboard (arrows, Enter or Space, Esc),
+the mouse, or a controller (Guide, or Back+Start, opens it).
+
+### Mods
+
+Open F1 and choose Mods. Select a name to view details, then choose Move
+earlier or Move later to change priority. Click On or Off, or use Left and
+Right on a focused row. Choose Restart Game to apply. Save your progress first. The game reopens
+with the same launch options and save path. A ! marks conflicts or skipped files.
+
+Put mod folders in the `mods` folder next to `settings.ini`
+(`%APPDATA%\SaturnValley\SaturnValley\mods` on Windows,
+`~/.local/share/SaturnValley/SaturnValley/mods` on Linux). Each folder is one mod.
+Inside a mod, put an asset file under the same path it has in
+`src/data/runtime/asset_list.txt`. For example,
+`mods/my-mod/US/data/file_select_text_start_new_game.bin` replaces the
+"Start New Game" text. The game uses the mod's file instead of the one from the
+pack. If two mods replace the same file, the mod whose folder name comes later
+in the saved load order wins. New folders load last in case-insensitive
+alphabetical order. Use --no-mods to skip all mods for one launch.
+See [the modding guide](docs/modding.md) for manifests and an example. A file whose path is not an asset path is skipped
+with a message in the console. The files are the compiled files the game loads
+(what `ebtools pack` writes), not the JSON or YAML sources. Use `--mods DIR` to
+use another mods folder. Mods need the runtime asset build (the desktop
+default); a build with embedded assets ignores them.
+
+## Building from source
+
+The build doesn't need the ROM. You only need it to play.
+
+### Windows
+
+Install [MSYS2](https://www.msys2.org/), [Git](https://git-scm.com/) and
+[uv](https://docs.astral.sh/uv/). Then, in an MSYS2 **UCRT64** shell:
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
+    mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-SDL2
+
+git clone https://github.com/flyingpengz/saturnvalley.git
+cd saturnvalley
+git submodule update --init
+
+cmake -S port/unix -B port/unix/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DEB_VIEWPORT_WIDTH=400 -DEB_VIEWPORT_HEIGHT=224
+cmake --build port/unix/build
 ```
 
-**Ubuntu / Debian Linux**:
-```bash
-sudo apt update
-sudo apt install cmake libsdl2-dev build-essential pkg-config git
+Build the setup tool, which needs Python through uv:
+
+```sh
+uv venv
+uv pip install -e . pyinstaller
+uv run --no-sync python tools/setup_tool/build.py --dest port/unix/build
 ```
 
-**Fedora**:
-```bash
-sudo dnf install cmake SDL2-devel gcc pkg-config git
-```
+Copy `SDL2.dll`, `SDL3.dll` and `libiconv-2.dll` from `C:\msys64\ucrt64\bin`
+next to `earthbound.exe`, then add your ROM and run it.
 
-You also need **Python 3.10+** (pre-installed on most systems — check with `python3 --version`).
+### Linux
 
-### 2. Clone, Add Your ROM, and Build
+Install a C compiler, CMake, Ninja, pkg-config and the SDL2 development package,
+then run the same `cmake` commands. If there's no `saturnvalley-setup` next to
+the game, it runs `ebtools build-pack` from your `PATH` instead (install it with
+`uv pip install -e .`).
 
-```bash
-git clone https://github.com/Herringfield/earthbound.git
-cd earthbound
-cp path/to/your/earthbound.sfc earthbound.sfc
-make unix
-```
+### Useful options
 
-That's it! `make unix` automatically sets up the Python environment, extracts game assets from your ROM, and compiles the game. When it finishes, run:
+- The frame size is chosen at runtime (the aspect-ratio setting), up to
+496x240. `-DEB_VIEWPORT_WIDTH` and `-DEB_VIEWPORT_HEIGHT` set the size a
+headless run uses (default 400x224, 16:9: the original 256x224 picture with
+side gutters), and `--viewport WxH` overrides it for one run. Any size works
+that is a multiple of 16 px beyond 256x224, up to 496x240.
+`-DEB_RUNTIME_VIEWPORT=OFF` fixes the size at compile time instead.
+- `--rom FILE` and `--pack FILE` choose the ROM and the game-data file.
+- `--mods DIR` uses DIR for mod folders instead of `mods` in the settings folder.
+- `--headless --input FILE` plays a scripted input file without a window and
+  saves screenshots, for automated testing (see `playtest/README.md`).
+- `-DEB_RUNTIME_ASSETS=OFF` builds the game data into the executable instead.
+  That needs the assets extracted first (`uv run ebtools extract`).
 
-```bash
-./port/unix/build/earthbound
-```
+For how the code is laid out, how assets flow from the ROM into the game, and
+the rules for changing game logic, read the guides in [docs/](docs/).
 
-If any dependencies are missing, `make unix` will tell you exactly what to install.
+## How it works
 
-### Manual Build (Advanced)
+- `src/` is the whole game, rewritten in portable C: battle, overworld, text,
+  menus, and a software version of the SNES graphics and sound chips.
+- `port/unix/` is the desktop front end, built on SDL.
+- `ebtools/` reads the ROM and turns its data into the files the game loads.
+- `asm/` is a full disassembly of the original game, used as the reference the C
+  code is checked against.
 
-If you prefer to run each step yourself:
+## Credits
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-ebtools extract
-cd port/unix
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-./build/earthbound
-```
+SaturnValley is built on the work of others:
 
----
+- [BrianPugh/earthbound](https://github.com/BrianPugh/earthbound), the C
+  reimplementation of EarthBound that SaturnValley started from.
+- [Herringway/ebsrc](https://github.com/Herringway/ebsrc), the EarthBound
+  disassembly it grew out of, and its contributors.
+- [LakeSnes](https://github.com/angelo-wf/LakeSnes) (MIT) for SNES audio
+  emulation, and [tamp](https://github.com/BrianPugh/tamp) (Apache-2.0) for
+  save-state compression.
 
-## Controls
+EarthBound is © Nintendo, APE and HAL Laboratory. SaturnValley isn't affiliated
+with or endorsed by Nintendo. Please buy the game.
 
-EarthBound was designed for comfortable one-handed play — many buttons are intentionally redundant.
+## License
 
-| Button | Function |
-|--------|----------|
-| **D-Pad** | Move character; navigate menus |
-| **A** | Confirm / interact / open command window |
-| **B** | Cancel / back; show HP/PP window on overworld |
-| **X** | Toggle town map (when obtained) |
-| **L** | "Check" / talk (like A, but prioritizes dialogue). Also confirms in menus |
-| **Select** | Same as B (one-handed play) |
-| **Start** | Start game from title screen |
-| **R** | Ring bicycle bell (cosmetic) |
+See [LICENSE](LICENSE). It covers SaturnValley's own changes. The upstream
+projects above keep their own terms.
 
-**Minimum for hardware ports:** D-Pad + A + B is fully playable. Add X for the town map and Start for the title screen.
+## Package a Windows release
 
-**Two-button play (B + L):** Compile with `-DEB_B_OPENS_MAIN_MENU` to make B in the overworld open the full pause menu (Talk to / Goods / PSI / Equip / Check / Status) right after showing the HP/PP and money windows, so the A button isn't needed for overworld play. Useful for very constrained hardware ports.
+After building the UCRT64 runtime-assets Release configuration and copying the
+runtime DLLs as above, run these commands from the repository root in PowerShell.
+Use new paths for each release. Omit --play to produce only the ZIP.
 
-### Default Keyboard Mapping
+    .\.venv\Scripts\python.exe tools/setup_tool/build.py --dest port/unix/build
+    .\.venv\Scripts\python.exe tools/package_windows.py ..\SaturnValley-Windows-x64.zip --play D:\SaturnValley-Play
 
-| Key | SNES Button |
-|-----|-------------|
-| Arrow keys | D-Pad |
-| X | A |
-| Z | B |
-| S | X |
-| A | Y |
-| Q | L |
-| W | R |
-| Enter | Start |
-| Right Shift | Select |
-| Tab | Fast-forward (4x speed) |
-
----
-
-## Debug Hotkeys
-
-| Key | Action |
-|-----|--------|
-| F1  | Screenshot + VRAM/tile dump to `debug/` (BMP) |
-| F2  | VRAM tile visualization dump (4bpp + 2bpp BMPs) |
-| F3  | Toggle FPS / profiling overlay |
-| F4  | Dump full game state to `debug/state_NNN.bin` (~190KB, diff with `cmp`) |
-| F5  | Toggle in-game debug mode (`ow.debug_flag`) — enables debug menus |
-
-### FPS Overlay (F3)
-
-A scanline-stamped overlay drawn in the in-game TINY font in the top-right corner. Because it writes directly into the rendered scanline buffer, it works identically on every port regardless of BG/tilemap state and uses integer-only math (shift-based IIR smoothing — no floating point).
-
-**Default rows** — `XX.X` values are in milliseconds; the FPS row is frames/second:
-
-| Row | Color  | Meaning |
-|-----|--------|---------|
-| FPS | Green  | Frames per second over the recent window (target 60.0) |
-| LOG | Yellow | Game logic time per frame — fade, palette sync, script VM, NMI-equivalent work |
-| PPU | Orange | Software PPU render time per frame (BG/OBJ/window/composite) |
-| IDL | Gray   | Idle headroom remaining in the frame budget (`16.7ms − LOG − PPU`) |
-
-`LOG + PPU + IDL ≈ 16.7ms` at 60 FPS. If `IDL` trends to 0 the port is CPU-bound for that frame; if `FPS` drops below 60 you're either CPU-bound or vsync is stalling.
-
-**Optional rows:**
-
-- **SKP** (red when active, gray when idle) — appears only when the port is built with `MAX_FRAME_SKIP > 0` (e.g. the Pico port, `MAX_FRAME_SKIP=2`). Shows the length of the most recent run of skipped render frames. Dynamic frame-skipping drops PPU rendering while keeping game logic at real-time when the port falls behind schedule.
-- **CLR / BG / OBJ / WIN / CMP / SND** (cyan) — appear only in builds compiled with `-DPPU_PROFILE`. Per-section render time in tenths of a millisecond (so `BG 310` = 31.0 ms): clear, backgrounds, sprites, window/HDMA, BG/OBJ compositing, and the final scanline send to the platform.
-
----
-
-## Building the Assembly ROM
-
-If you want a reassembled SNES ROM for use with an emulator or flash cart, you'll need additional tools.
-
-### Additional Prerequisites
-
-- [ca65 v2.19+](https://github.com/cc65/cc65) — 65816 assembler (part of the cc65 suite)
-- [spcasm v1.1.0+](https://github.com/kleinesfilmroellchen/spcasm/) — SPC700 audio assembler
-- GNU make
-
-### Build
-
-Make sure you've cloned the repo, installed ebtools, and extracted assets (steps 2–3 above), then from the repository root:
-
-**EarthBound (US Retail)**:
-```bash
-make
-```
-
-**Mother 2 (Japan)** — requires a Mother 2 ROM:
-```bash
-uv run ebtools extract mother2.yml "path/to/mother2.sfc"
-make mother2
-```
-
-**US Localization Prototype (1995-03-27)** — requires the prototype ROM:
-```bash
-uv run ebtools extract earthbound-1995-03-27.yml "path/to/prototype.sfc"
-make proto19950327
-```
-
-Output goes to `build/` (e.g. `build/earthbound.sfc`).
-
----
-
-## Modding & Asset Editing
-
-Game data lives in human-editable JSON files under `src/assets/` — items, enemies, NPCs, PSI, and more. Edit the JSON, rebuild, and your changes are packed into the game automatically.
-
-Overworld sprites are extracted as indexed PNGs with JSON metadata. Custom sprites go in `src/custom_assets/overworld_sprites/png/` and override originals at build time. See [docs/editing-sprites.md](docs/editing-sprites.md) for the full guide.
-
----
-
-## Project Structure
-
-```
-src/                    Game library (platform-agnostic C)
-  core/                   Math, memory, decompression
-  entity/                 Entity system, scripts, sprites
-  game/                   Battle, text, overworld, inventory, audio
-  intro/                  Title screen, file select, naming
-  snes/                   Software PPU renderer, DMA, SPC700 emulator
-  platform/platform.h     Interface that ports implement
-
-port/
-  unix/                   Desktop port (SDL2) — Windows, macOS, Linux
-  waveshare/pico-lcd-1.3/ RP2040 embedded port
-  snes/                   SNES native port (scaffolding)
-
-asm/                    Complete 65816 disassembly, organized by subsystem
-  battle/  overworld/  text/  system/  audio/  ...
-
-docs/                   Guides: porting, assembly-to-C, sprites, assets
-```
-
----
-
-## Documentation
-
-- [Porting Guide](docs/porting-guide.md) — how to add a new platform port
-- [Assembly-to-C Guide](docs/assembly-to-c.md) — porting conventions, VUCC calling convention, worked examples
-- [Editing Overworld Sprites](docs/editing-sprites.md) — viewing, editing, and repacking sprites
-- [Asset Documentation](docs/assets.md) — game asset formats
-
----
-
-## Troubleshooting
-
-**"ebtools: command not found"** — Use `uv run ebtools` instead of bare `ebtools`, or activate the venv first: `source .venv/bin/activate` (macOS/Linux) or `.venv\Scripts\activate` (Windows).
-
-**"SDL2 not found" during cmake** — Install SDL2 dev libraries. macOS: `brew install sdl2`. Linux: `sudo apt install libsdl2-dev`.
-
-**"ca65: command not found"** — Install the cc65 suite. macOS: `brew install cc65`. Linux: [build from source](https://github.com/cc65/cc65).
-
-**Missing files in `asm/bin/`** — Run `ebtools extract` first. Assets must be extracted from your ROM before building.
-
----
-
-## Contributing
-
-Contributions are welcome! Current focus areas:
-
-- Bug fixes and visual glitches in the C port
-- Performance optimization (especially for embedded targets)
-- New platform ports
-- Better asset editing tools and formats
+Test the extracted SaturnValley.exe with your own US ROM before publishing.
+Upload only the generated ZIP. Never re-zip a played folder containing saves or game data.

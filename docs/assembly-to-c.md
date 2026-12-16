@@ -508,15 +508,17 @@ uv run --no-sync python playtest/regress.py framehash OLD_BIN NEW_BIN   # render
 uv run --no-sync python playtest/regress.py check                       # one binary against the committed (hashed) goldens
 ```
 
-Explain every reported diff in the commit message (the intended effect of the change, or a regression). Run `uv run --no-sync python -m pytest tests` too: `tests/test_port_consistency.py` cross-checks `ROM_ADDR_*` constants, callroutine dispatch and script WRAM writes against the disassembly. The playtest skill (`.claude/skills/playtest/SKILL.md`, "Regression check") covers reading the diff PNGs and adding cases; check `docs/known-original-behaviour.md` before treating a difference from expectations as a bug.
+Explain every reported diff in the commit message (the intended effect of the change, or a regression). Run `uv run --no-sync python -m pytest tests` too: `tests/test_port_consistency.py` cross-checks `ROM_ADDR_*` constants, callroutine dispatch and script WRAM writes against the disassembly. `playtest/README.md` covers reading the diff PNGs and adding cases; check `docs/known-original-behaviour.md` before treating a difference from expectations as a bug.
 
 ### Debug Hotkeys (Unix Port)
 
 | Key | Action |
 |-----|--------|
+| F1 | Settings menu (pauses the game; F1 or Esc closes it) |
 | F5 | Toggle debug mode (`ow.debug_flag`) |
-| F1 | Dump PPU state and VRAM as BMP |
-| F2 | VRAM visualization |
+| F8 | Dump PPU state and VRAM as BMP |
+| F9 | VRAM visualization |
+| F11 / Alt+Enter | Toggle fullscreen |
 | F3 | Toggle FPS overlay |
 | F6 | Save-anywhere snapshot to `savestate.bin` |
 | F7 | Restore the last `savestate.bin` |

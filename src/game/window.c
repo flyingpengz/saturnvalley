@@ -34,7 +34,7 @@
    WINDOW_X_NUDGE: tiles lost per side when the viewport is narrower than 256px
    (e.g. 1 tile at 240px).  Applied to edge-hugging windows so they keep a
    visible margin instead of being flush with (or clipped by) the screen edge. */
-#define WINDOW_X_NUDGE_ ((SNES_WIDTH - EB_VIEWPORT_WIDTH) / 2 / 8)
+#define WINDOW_X_NUDGE_ ((SNES_WIDTH - EB_VIEWPORT_MAX_WIDTH) / 2 / 8) /* a runtime-size viewport is never narrower */
 #define WINDOW_X_NUDGE (WINDOW_X_NUDGE_ > 0 ? WINDOW_X_NUDGE_ : 0)
 static const uint16_t window_configs[][4] = {
     [0x00] = {  1 + WINDOW_X_NUDGE,  1, 13,  8 },  /* Command menu (Talk to, Goods, PSI, ...) */
@@ -744,6 +744,18 @@ void print_menu_at_selection(uint16_t selection) {
     print_menu_items();
 }
 
+/* Pixel width of a menu label as EB bytes (C labels are ASCII; the
+ * EB_CHAR_EQUIPPED marker is already an EB code and stays as it is). */
+static int menu_label_pixel_width(const char *label) {
+    uint8_t eb[MENU_LABEL_SIZE];
+    uint16_t n = 0;
+    for (; n < MENU_LABEL_SIZE - 1 && label[n]; n++)
+        eb[n] = ((uint8_t)label[n] == EB_CHAR_EQUIPPED)
+                    ? (uint8_t)label[n] : ascii_to_eb_char(label[n]);
+    eb[n] = 0;
+    return get_string_pixel_width(eb, 30);
+}
+
 /*
  * LAYOUT_MENU_OPTIONS — Port of asm/text/menu/layout_menu_options.asm (US).
  *
@@ -777,14 +789,7 @@ static void layout_menu_options(WindowInfo *w, uint16_t columns, uint16_t propor
         const MenuItem *it = window_menu_item(w, 0);
         for (uint16_t i = 0; i < total_items; i++, it = menu_item_next(it)) {
             /* The C labels are ASCII; measure the EB bytes print_string prints. */
-            const char *label = it->label;
-            uint8_t eb[MENU_LABEL_SIZE];
-            uint16_t n = 0;
-            for (; n < MENU_LABEL_SIZE - 1 && label[n]; n++)
-                eb[n] = ((uint8_t)label[n] == EB_CHAR_EQUIPPED)
-                            ? (uint8_t)label[n] : ascii_to_eb_char(label[n]);
-            eb[n] = 0;
-            label_len[i] = (uint8_t)(get_string_pixel_width(eb, 30) + 8);
+            label_len[i] = (uint8_t)(menu_label_pixel_width(it->label) + 8);
             total = (uint16_t)(total + label_len[i]);
         }
         /* MULT16 (16-bit product), then the DIVISION16S_DIVISOR_POSITIVE entry,
@@ -1952,6 +1957,35 @@ static StepResult sm_setup_current_option(WindowInfo *w, SelectionMenuState *st)
     return sm_move_tick(w, st);
 }
 
+/* The menu option under a game-picture pixel (viewport coordinates), or -1.
+ * Options are printed one tile down and right of their (text_x, text_y); the
+ * whole label row, from the cursor column to the end of the label, is
+ * clickable. Items in different columns of the same row are told apart by
+ * which label starts nearest the pointer. */
+static int16_t menu_option_at_pixel(const WindowInfo *w, int mx, int my) {
+    const int left = EB_VIEWPORT_PAD_LEFT + (int)w->x * 8;
+    const int top  = EB_VIEWPORT_PAD_TOP + (int)w->y * 8;
+    int16_t best = -1, best_dist = 0x7FFF;
+    const MenuItem *item = window_menu_item(w, 0);
+    for (uint16_t i = 0; i < w->menu_count; i++, item = menu_item_next(item)) {
+        if (item->page != w->menu_page_number && item->page != 0)
+            continue;
+        int row_top = top + (int)(item->text_y * 2 + 1) * 8;
+        if (my < row_top || my >= row_top + 16)
+            continue;
+        int text_px = left + ((int)item->text_x + 1) * 8;
+        int width_px = menu_label_pixel_width(item->label);
+        if (mx < text_px - 8 || mx >= text_px + width_px + 8)
+            continue;
+        int dist = mx > text_px ? mx - text_px : text_px - mx;
+        if (dist < best_dist) {
+            best_dist = (int16_t)dist;
+            best = (int16_t)i;
+        }
+    }
+    return best;
+}
+
 /* SM_MAIN input handling (assembly @CURSOR_BLINK_LOOP body after the per-frame
  * tick). Reads directional/confirm/cancel input and mutates `st`/`w`. Returns
  * the StepResult; *handled is set true if the result should be returned to the
@@ -1959,10 +1993,40 @@ static StepResult sm_setup_current_option(WindowInfo *w, SelectionMenuState *st)
 static StepResult sm_handle_input(WindowInfo *w, SelectionMenuState *st, bool *handled) {
     *handled = true;
 
+    /* Mouse: hovering an option moves the cursor to it (as a direction press
+     * does), and clicking an option picks it. */
+    bool mouse_confirm = false;
+    {
+        int mx, my;
+        bool mmoved = false, mclicked = false;
+        if (platform_input_mouse(&mx, &my, &mmoved, &mclicked) && (mmoved || mclicked)) {
+            int16_t idx = menu_option_at_pixel(w, mx, my);
+            if (idx >= 0) {
+                if ((uint16_t)idx != w->current_option && w->current_option < w->menu_count) {
+                    /* @OPTION_FOUND: clear the old cursor marker, move */
+                    const MenuItem *old = window_menu_item(w, w->current_option);
+                    setup_menu_option_vwf(old, old->text_x, old->text_y);
+                    set_tile_attribute_and_redraw(47);
+                    w->current_option = (uint16_t)idx;
+                    if (!mclicked) {
+                        play_sfx(2);  /* SFX::CURSOR2 */
+                        return sm_setup_current_option(w, st);
+                    }
+                } else if ((uint16_t)idx != w->current_option) {
+                    w->current_option = (uint16_t)idx;
+                }
+                if (mclicked)
+                    mouse_confirm = true;
+            }
+        }
+    }
+
     /* --- Directional input (pressed and held) ---
        Assembly checks PAD_PRESS first (with MOVE_CURSOR for wrap-around),
        then PAD_HELD (with FIND_NEXT_MENU_OPTION directly, no wrap). */
     uint16_t pressed = platform_input_get_pad_new();
+    if (mouse_confirm)
+        pressed = 0;  /* a click is the confirm, not a direction */
     int16_t move_result = -1;
     int16_t text_x = (w->current_option < w->menu_count)
                      ? window_menu_item(w, w->current_option)->text_x : 0;
@@ -1998,7 +2062,7 @@ static StepResult sm_handle_input(WindowInfo *w, SelectionMenuState *st, bool *h
      * PAD_HELD whenever no direction is newly pressed (lines 350-427), before
      * @CHECK_CONFIRM, so an A press on an autorepeat frame is dropped. */
     bool dir_input = (pressed & PAD_DPAD) != 0;
-    if (!dir_input) {
+    if (!dir_input && !mouse_confirm) {
         uint16_t held = core.pad1_autorepeat;
         uint16_t held_sfx = 0;
         if (held & PAD_UP) {
@@ -2044,7 +2108,7 @@ static StepResult sm_handle_input(WindowInfo *w, SelectionMenuState *st, bool *h
         return sm_setup_current_option(w, st);
     }
 
-    if (pressed & PAD_CONFIRM) {
+    if ((pressed & PAD_CONFIRM) || mouse_confirm) {
         MenuItem *sel = window_menu_item(w, w->current_option);
 
         /* Assembly (selection_menu.asm lines 430-537): if the selected item has

@@ -256,7 +256,9 @@ void platform_video_send_scanline(int y, const pixel_t *pixels) {
 
 ## Viewport Sizing
 
-The SNES renders at 256x224. The viewport can be larger (for borders, debug overlays, etc.) via the `EB_VIEWPORT_WIDTH`/`EB_VIEWPORT_HEIGHT` CMake variables. The game image is centered in the viewport with `EB_VIEWPORT_PAD_LEFT` and `EB_VIEWPORT_PAD_TOP` offsets (defined in `core/types.h`).
+The SNES renders at 256x224. The viewport can be larger (for borders, debug overlays, widescreen, etc.) via the `EB_VIEWPORT_WIDTH`/`EB_VIEWPORT_HEIGHT` CMake variables. The game image is centered in the viewport with `EB_VIEWPORT_PAD_LEFT` and `EB_VIEWPORT_PAD_TOP` offsets (defined in `core/types.h`).
+
+A widescreen viewport must be tile-aligned: the extra width and height each a multiple of 16 px (so the pad on each side is a whole 8 px tile). The overworld map tilemaps are one 64x32-tile hardware window, so the widest supported view is 496 px and the tallest 240 px (`core/types.h` enforces both with `#error`). Examples: 400x224 (16:9 at 224 lines; the desktop default), 400x240, 432x240 (16:9 at 240 lines).
 
 For displays smaller than 256x224, you'll need to implement scaling/cropping in `send_scanline()`.
 

@@ -71,7 +71,12 @@
  *   hp CHAR N | pp CHAR N   set current (and rolling target) HP/PP; in a
  *                    battle, also the member's battler HP/PP (and its target)
  *   heal             restore every party member's HP/PP to max (as hp/pp)
- *   aux NAME         pulse an aux key for one frame: F1 F5 F6 F7
+ *   aux NAME         pulse an aux key for one frame: F8 (F1 also accepted) F5 F6 F7
+ *   mouse X Y [click|move]
+ *                    put the pointer on game-picture pixel (X,Y) for this frame;
+ *                    'click' also presses the left button (the menu or battle
+ *                    target under it is picked), 'move' only hovers
+ *   run on|off       hold or release the Run action (the QOL run button)
  *
  * Root-boundary commands (applied between frames, at the main loop root):
  *
@@ -80,6 +85,8 @@
  *                    then respawn Buzz Buzz and pending deliveries as the PSI
  *                    Teleport arrival does. DIR 0-7 (0=up, clockwise; default
  *                    4=down). Needs idle (prints ERR otherwise).
+ *   viewport WxH     ask for a new viewport size (runtime-viewport builds); it
+ *                    takes effect at the next map load (warp, teleport, door)
  *   warp NAME|N      teleport to a PSI Teleport destination (town), by index
  *                    or name prefix; 'warps' lists them
  *   snap NAME | restore NAME
@@ -88,7 +95,10 @@
  * Window text is captured as it is printed (text_trace_hook) and echoed as
  * "TEXT w<id>| ..." lines when each line completes.
  */
+#include "core/viewport.h"
 #include "platform/platform.h"
+#include "sdl2_input.h"
+#include "sdl2_video.h"
 #include "include/pad.h"
 #include "include/constants.h"
 #include "core/math.h"
@@ -110,6 +120,7 @@
 #include "game/window.h"
 #include "game_main.h"
 #include "snes/ppu.h"
+#include "sdl2_fs.h"
 
 #include <ctype.h>
 #include <fcntl.h>
@@ -125,6 +136,7 @@ const pixel_t *video_last_frame(void);
 /* sdl2_savestate.c */
 void platform_savestate_set_path(const char *prefix);
 /* sdl2_record.c */
+bool record_video_active(void);
 void record_set_paused(bool paused);
 uint32_t record_frames(void);
 
@@ -813,7 +825,7 @@ static void take_shot(const char *line) {
     if (len > 4 && strcmp(arg + len - 4, ".png") == 0) {
         snprintf(path, sizeof(path), "%s", arg);
     } else {
-        mkdir("shots", 0755);
+        make_dir("shots");
         snprintf(path, sizeof(path), "shots/%04d%s%s.png", shot_counter, arg[0] ? "-" : "", arg);
     }
     shot_counter++;
@@ -1007,7 +1019,7 @@ static bool start_until(const char *line) {
         }
     } else if (strncmp(cond, "said:", 5) == 0) {
         until_kind = UC_SAID;
-        snprintf(until_word, sizeof(until_word), "%s", cond + 5);
+        snprintf(until_word, sizeof(until_word), "%.*s", (int)sizeof(until_word) - 1, cond + 5);
     } else if (strcmp(cond, "idle") == 0) {
         until_kind = UC_IDLE;
     } else if (strcmp(cond, "input") == 0) {
@@ -1354,11 +1366,34 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             script_error("usage: debug [on|off]%s", "");
         printf("DEBUG %s\n", ow.debug_flag ? "on" : "off");
     } else if (strcmp(cmd, "aux") == 0) {
-        if (strcmp(arg, "F1") == 0) *aux |= AUX_DEBUG_DUMP;
+        /* F8 is the dump key; F1 (its old key, now the settings menu) still works in scripts */
+        if (strcmp(arg, "F8") == 0 || strcmp(arg, "F1") == 0) *aux |= AUX_DEBUG_DUMP;
         else if (strcmp(arg, "F5") == 0) *aux |= AUX_DEBUG_TOGGLE;
         else if (strcmp(arg, "F6") == 0) *aux |= AUX_SAVESTATE;
         else if (strcmp(arg, "F7") == 0) *aux |= AUX_LOAD_STATE;
         else script_error("unknown aux '%s'", arg);
+    } else if (strcmp(cmd, "mouse") == 0) {
+        int x = 0, y = 0;
+        char how[16] = "";
+        if (sscanf(line, "%*s %d %d %15s", &x, &y, how) < 2 ||
+            (how[0] && strcmp(how, "click") != 0 && strcmp(how, "move") != 0))
+            script_error("usage: mouse X Y [click|move], got '%s'", arg);
+        else
+            platform_input_mouse_inject(x, y, strcmp(how, "click") == 0);
+    } else if (strcmp(cmd, "type") == 0) {
+        /* Text typed on the next frame, as on the desktop keyboard (the naming
+           keyboard). \\b in the string is a Backspace. */
+        platform_input_text_inject(arg);
+        printf("TYPE %s\n", arg);
+    } else if (strcmp(cmd, "run") == 0) {
+        /* Hold or release the Run action (the QOL run button option). */
+        if (strcmp(arg, "on") == 0 || strcmp(arg, "1") == 0)
+            platform_input_run_inject(true);
+        else if (strcmp(arg, "off") == 0 || strcmp(arg, "0") == 0)
+            platform_input_run_inject(false);
+        else
+            script_error("usage: run on|off%s", "");
+        printf("RUN %s\n", arg);
     } else if (strcmp(cmd, "warps") == 0) {
         for (int i = 1; psi_teleport_entry(i); i++) {
             const uint8_t *e = psi_teleport_entry(i);
@@ -1367,6 +1402,16 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             printf(" (%u,%u)\n", read_u16_le(e + PSI_TELEPORT_DEST_NAME_LEN + 2) * 8,
                    read_u16_le(e + PSI_TELEPORT_DEST_NAME_LEN + 4) * 8);
         }
+    } else if (strcmp(cmd, "viewport") == 0) {
+        /* As the settings menu's aspect ratio: takes effect at the next map load */
+        int w = 0, h = 0;
+        if (record_video_active() || platform_video_capture_active()) {
+            script_error("viewport is fixed while capturing video, got '%s'", arg);
+            return false;
+        }
+        if (sscanf(arg, "%dx%d", &w, &h) != 2 || !viewport_request(w, h))
+            script_error("usage: viewport WxH (a size the build allows), got '%s'", arg);
+        printf("VIEWPORT request %dx%d\n", w, h);
     } else if (strcmp(cmd, "teleport") == 0 || strcmp(cmd, "warp") == 0) {
         if (cmd[0] == 'w') {
             /* PSI Teleport destination by index or (case-insensitive) name prefix */
@@ -1409,7 +1454,7 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             return true;
         }
         char prefix[128];
-        mkdir("snaps", 0755);
+        make_dir("snaps");
         snprintf(prefix, sizeof(prefix), "snaps/%s", arg);
         snprintf(capture_name, sizeof(capture_name), "%s", arg);
         capture_is_load = cmd[0] == 'r';

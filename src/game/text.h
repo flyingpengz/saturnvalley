@@ -56,6 +56,16 @@ void load_character_window_palette(void);
  * Alternates between two sub-palette offsets based on frame_counter. */
 void update_text_window_palette(void);
 
+/* The three colours of the text window for the current flavour, in SNES
+ * BGR555: light (border and text), shadow (inner line and dim text), and
+ * background. The port's own settings menu draws in these colours. Returns
+ * false (and leaves the array alone) if the palette asset is missing. */
+bool text_window_colours(uint16_t colours[3]);
+/* Packed 2bpp corner, horizontal edge and vertical edge for desktop overlays. */
+const uint8_t *text_window_border_tiles(void);
+/* Two stacked 2bpp tiles, as used by the selection menu. */
+const uint8_t *text_window_cursor_tiles(bool large);
+
 /* Show the HP/PP windows for all party members.
  * Port of SHOW_HPPP_WINDOWS (asm/text/show_hppp_windows.asm).
  * Sets render_hppp_windows=1 and marks all windows for redraw. */

@@ -40,7 +40,7 @@ static bool record_paused;
 static bool audio_enabled;
 static int last_render_count = -1;
 static uint32_t frames_recorded;
-static uint8_t rgb_frame[EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT * 3];
+static uint8_t rgb_frame[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT * 3];
 
 static void record_close(void) {
     if (!video_out && !audio_out)
@@ -106,8 +106,8 @@ void record_start_audio(void) {
 #endif
 }
 
-bool record_active(void) {
-    return video_out != NULL || audio_out != NULL;
+bool record_video_active(void) {
+    return video_out != NULL;
 }
 
 void record_set_paused(bool paused) {
@@ -137,7 +137,7 @@ void record_frame(void) {
             *o++ = (uint8_t)(px >> 8);
             *o++ = (uint8_t)px;
         }
-        fwrite(rgb_frame, 1, sizeof(rgb_frame), video_out);
+        fwrite(rgb_frame, 1, (size_t)(o - rgb_frame), video_out);
     }
     last_render_count = video_frames_rendered;
 #ifdef EB_ENABLE_AUDIO

@@ -1,0 +1,31 @@
+#ifndef SDL2_INPUT_H
+#define SDL2_INPUT_H
+
+#include "sdl2_bindings.h"
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum { INPUT_DEVICE_KEYBOARD, INPUT_DEVICE_PAD } InputDevice;
+
+/* The device the player used last (a key or a pad button/stick), and the
+ * family of the pad used last: for button prompts */
+InputDevice input_last_device(void);
+PadStyle input_last_pad_style(void);
+bool input_pad_connected(void);
+
+/* Scripted playtests (headless): set the pointer for this frame, in
+ * game-picture pixels. moved is implied; clicked sets the left-click edge. */
+void platform_input_mouse_inject(int x, int y, bool clicked);
+/* Scripted playtests: set the text typed this frame ('\b' = Backspace) */
+void platform_input_text_inject(const char *s);
+/* Scripted playtests: hold or release the Run action until changed */
+void platform_input_run_inject(bool held);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -32,6 +32,11 @@
 #include "data/text_refs.h"
 #include <string.h>
 
+/* Text advance input: a pad advance button, or a left-click on the picture */
+static bool text_advance_pressed(void) {
+    return (core.pad1_pressed & PAD_TEXT_ADVANCE) || platform_input_mouse_clicked();
+}
+
 /* --- CC handler: 0x04 SET_EVENT_FLAG ---
  * Bytecode: 04 <flag_lo> <flag_hi> (2 arg bytes) */
 void cc_set_event_flag(ScriptReader *r) {
@@ -472,7 +477,7 @@ StepResult mode_step_text_delay(ModeState *ms) {
     }
     if (st->remaining == 0)
         return STEP_RESULT_POP(0);
-    if (st->cancelable && (core.pad1_pressed & PAD_TEXT_ADVANCE))
+    if (st->cancelable && text_advance_pressed())
         return STEP_RESULT_POP(0);
 
     if (update_hppp_meter_work_step()) {
@@ -644,7 +649,7 @@ StepResult mode_step_text_prompt(ModeState *ms) {
              * This option takes a press as that reset instead: fade out like
              * the game-over Continue (spawn.asm FADE_OUT_WITH_MOSAIC 2,1) and
              * reboot into the title. */
-            if (core.pad1_pressed & PAD_TEXT_ADVANCE) {
+            if (text_advance_pressed()) {
                 st->phase = TP_POWER_OFF;
                 g_mode_push_init = (ModeState){ .mosaic_fade = {
                     .kind       = (uint8_t)MF_OUT,
@@ -671,7 +676,7 @@ StepResult mode_step_text_prompt(ModeState *ms) {
          * @DELAY_CHECK). */
         if (st->remaining == 0)
             return STEP_RESULT_POP(0);
-        if (core.pad1_pressed & PAD_TEXT_ADVANCE)
+        if (text_advance_pressed())
             return STEP_RESULT_POP(0);   /* early return: no teardown */
         if (update_hppp_meter_work_step()) {
             st->flush = 4;
@@ -684,7 +689,7 @@ StepResult mode_step_text_prompt(ModeState *ms) {
         /* halt.asm @WAIT_NO_TRIANGLE_CHECK: BRA to the PAD_PRESS test, so it
          * runs before the first UPDATE_HPPP_METER_AND_RENDER (checked in emu:
          * a press on the frame after the WINDOW_TICK dismisses the prompt). */
-        if (core.pad1_pressed & PAD_TEXT_ADVANCE)
+        if (text_advance_pressed())
             return tp_pop_teardown();
         if (update_hppp_meter_work_step()) {
             st->flush = 5;
@@ -704,7 +709,7 @@ StepResult mode_step_text_prompt(ModeState *ms) {
 
         /* Pre-work input check every tick (halt.asm 66/103): a big-frame break
          * clears the tile; a small-frame break leaves it. */
-        if (core.pad1_pressed & PAD_TEXT_ADVANCE) {
+        if (text_advance_pressed()) {
             if (st->tri_big)
                 tilemap[st->tri_pos] = TRIANGLE_TILE_CLEAR;
             return tp_pop_teardown();

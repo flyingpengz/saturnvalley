@@ -21,6 +21,7 @@
 #include "game/map_loader.h"
 #include "game/position_buffer.h"
 #include "game/audio.h"
+#include "game/qol.h"
 #include "game/battle.h"
 #include "game/fade.h"
 #include "intro/title_screen.h"
@@ -1646,8 +1647,9 @@ static void lq_push_op_front(uint8_t op, uint8_t a, uint8_t b) {
  * SELECTED_TEXT_SPEED+1, or 0 when instant printing. */
 static uint16_t dt_print_letter_sound(uint8_t byte) {
     /* Sound + delay only when not instant printing
-     * (assembly lines 68-70: skip to @RETURN if instant) */
-    if (dt.instant_printing)
+     * (assembly lines 68-70: skip to @RETURN if instant). QOL faster text
+     * skips both too: the letters appear at once without a click per letter. */
+    if (dt.instant_printing || qol_faster_text)
         return 0;
 
     /* Sound logic (assembly lines 36-66):
@@ -1692,6 +1694,8 @@ static uint16_t dt_print_letter(uint8_t byte) {
         return 0;
 
     print_eb_letter(byte);
+    if (qol_faster_text)
+        return 0;
 
     if (byte == 0x20 || byte == 0x2F || byte == EB_CHAR_EQUIPPED) {
         if (dt.instant_printing)
@@ -1726,7 +1730,7 @@ static uint16_t lq_run_next(void) {
         case LQ_OP_CHAR_TILE:
             /* PRINT_CHAR_WITH_SOUND (draw + sound), then its delay loop. */
             print_char_with_sound((uint16_t)(a | (c << 8)));
-            if (w && !dt.instant_printing)
+            if (w && !dt.instant_printing && !qol_faster_text)
                 delay = (uint16_t)(dt.selected_text_speed + 1);
             break;
         case LQ_OP_SET_CURSOR:

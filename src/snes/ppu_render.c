@@ -663,7 +663,18 @@ void emit_tile_run(
 #define EB_PPU_BG_ROW_CACHE 1
 #endif
 #if EB_PPU_BG_ROW_CACHE
-#define BG_ROW_PLAN_MAXCOL 48   /* >= max tile columns across render_width (~42) */
+/* Max entries a row plan can need: a plan has one entry per tile a scanline
+ * touches, i.e. ceil((7 + render_width) / 8), and the plan is committed only
+ * when plan_n < MAXCOL. Native and 320-wide builds keep the old 48-entry
+ * tables (no extra RAM on the embedded ports); wider viewports size them to
+ * the viewport so the row cache stays active. */
+#ifndef BG_ROW_PLAN_MAXCOL
+#if EB_VIEWPORT_MAX_WIDTH > 320
+#define BG_ROW_PLAN_MAXCOL ((EB_VIEWPORT_MAX_WIDTH + 14) / 8 + 1)
+#else
+#define BG_ROW_PLAN_MAXCOL 48
+#endif
+#endif
 typedef struct {
     uint16_t tile_num;
     uint8_t  x_in_tile, pixels, prio_bit, palette;
@@ -1493,7 +1504,7 @@ static void classify_window_layers(WindowClassification *wc) {
     }
 }
 
-#if EB_VIEWPORT_PAD_LEFT > 0 || EB_VIEWPORT_PAD_TOP > 0
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0 || EB_VIEWPORT_MAX_PAD_TOP > 0
 /* Is native column wx inside per-scanline (HDMA) window `win` (1 or 2) on
  * native row wy? Only the wide-viewport gutter code below uses it. */
 static inline bool hdma_window_contains(int win, int wx, int wy)
@@ -1525,15 +1536,17 @@ static inline bool hdma_window_contains(int win, int wx, int wy)
  * The row's membership lives in a small GutterRow on the caller's stack and
  * is rebuilt for each scanline that needs it, so the feature costs no static
  * RAM (a whole-frame mask was 4.5 KB on the RP2040 build, 19 KB at 320x240). */
-#if EB_VIEWPORT_PAD_LEFT > 0 || EB_VIEWPORT_PAD_TOP > 0
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0 || EB_VIEWPORT_MAX_PAD_TOP > 0
 #define GUTTER_PAD_R (EB_VIEWPORT_WIDTH - SNES_WIDTH - EB_VIEWPORT_PAD_LEFT)
 #define GUTTER_PAD_B (EB_VIEWPORT_HEIGHT - SNES_HEIGHT - EB_VIEWPORT_PAD_TOP)
 #define GUTTER_MAX_X (GUTTER_PAD_R > EB_VIEWPORT_PAD_LEFT ? GUTTER_PAD_R : \
                       (EB_VIEWPORT_PAD_LEFT > 0 ? EB_VIEWPORT_PAD_LEFT : 1))
+/* GUTTER_MAX_X at the largest viewport the build allows (the array size) */
+#define GUTTER_MAX_X_CAP (EB_VIEWPORT_MAX_WIDTH - SNES_WIDTH > 1 ? EB_VIEWPORT_MAX_WIDTH - SNES_WIDTH : 1)
 #define GUTTER_HAS_PADS 1
 typedef struct {
     /* [edge: 0 left, 1 right][depth - 1] for this scanline */
-    uint8_t lr[2][GUTTER_MAX_X];
+    uint8_t lr[2][GUTTER_MAX_X_CAP];
     /* top/bottom pad row: 2 bits per native x, 4 x per byte */
     uint8_t tb[SNES_WIDTH / 4];
 } GutterRow;
@@ -1700,7 +1713,7 @@ static void gutter_row_build(GutterRow *gr, int scanline)
  * of the band's first row: the band is bs in [band_lo, band_lo + 224), viewport
  * x in [PAD_LEFT, PAD_LEFT + 256). Band pixels are never touched. Everything
  * is rebuilt per scanline on the stack, so the feature costs no static RAM. */
-#if EB_VIEWPORT_PAD_LEFT > 0 || EB_VIEWPORT_PAD_TOP > 0
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0 || EB_VIEWPORT_MAX_PAD_TOP > 0
 typedef struct {
     uint32_t tilemap_base, tile_data_base;
     int sc_size_h, sc_size_v, bytes_per_tile, bpp, bg_index;
@@ -2016,7 +2029,7 @@ bg_gutter_fill(int bg_index, int scanline, const BGRenderCtx *ctx_in,
  * the columns inside rarely change (S >= 64 rows and over twice the mean M
  * plus 8). Small shapes cut by the seam (Starstorm's stars) stay below 64
  * rows and keep wrapping, so the gutters don't flip between modes. */
-#if EB_VIEWPORT_PAD_LEFT > 0
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0
 #define SEAM_MIN_ROWS 64
 static bool __attribute__((noinline)) bg_seam_wraps(int bg_index, int bpp)
 {
@@ -2085,7 +2098,7 @@ static inline void window_membership(const void *gr_opaque, int scanline, int wx
     if (wx < 0 || wx > SNES_WIDTH - 1) {
         int edge = wx < 0 ? 0 : 1;
         int d = wx < 0 ? -wx : wx - (SNES_WIDTH - 1);
-        if (d > GUTTER_MAX_X || (unsigned)scanline >= EB_VIEWPORT_HEIGHT) return;
+        if (d > GUTTER_MAX_X || (unsigned)scanline >= (unsigned)EB_VIEWPORT_HEIGHT) return;
         bits = gr->lr[edge][d - 1];
     } else if (wy < 0 || wy > SNES_HEIGHT - 1) {
         bits = (gr->tb[wx >> 2] >> ((wx & 3) * 2)) & 3;
@@ -2456,7 +2469,7 @@ void PPU_HOT_FUNC(ppu_set_line_out)(int ctx_id, pixel_t *buf) {
     line_out_target[ctx_id] = buf;
 }
 #else
-static pixel_t  line_out_ctx[EB_PPU_NUM_RENDER_CONTEXTS][EB_VIEWPORT_WIDTH] EB_PPU_LINEBUF_ATTR;
+static pixel_t  line_out_ctx[EB_PPU_NUM_RENDER_CONTEXTS][EB_VIEWPORT_MAX_WIDTH] EB_PPU_LINEBUF_ATTR;
 #define CTX_LINE_OUT(ctx) line_out_ctx[ctx]
 #endif
 /* Interleaved main merge buffer: color(hi16) | lmask | gp — see BGRenderCtx.
@@ -2648,8 +2661,8 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
         vp_mode[bg] = ppu.bg_viewport_fill[bg];
         if (vp_mode[bg] != BG_VIEWPORT_SEAM) continue;
         vp_mode[bg] = BG_VIEWPORT_FILL;
-#if EB_VIEWPORT_PAD_LEFT > 0
-        if (wide_mode && (layers_needed & (1 << bg)) &&
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0
+        if (EB_VIEWPORT_PAD_LEFT > 0 && wide_mode && (layers_needed & (1 << bg)) &&
             !bg_seam_wraps(bg, bg_bpp[bg]))
             vp_mode[bg] = BG_VIEWPORT_CONTINUE;
 #endif
@@ -3082,11 +3095,11 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
             } else if (wide_mode) {
                 /* Non-filling layer in wide mode: render SNES_WIDTH into
                  * temp buffers, then merge visible portion into main. */
-#if EB_VIEWPORT_PAD_LEFT > 0
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0
                 /* CONTINUE: gutter pixels (whole pad rows included) come
                  * from the band edge; the band itself renders below.
                  * Without side gutters only the pad rows need it (below). */
-                if (vp_mode[bg] == BG_VIEWPORT_CONTINUE) {
+                if (EB_VIEWPORT_PAD_LEFT > 0 && vp_mode[bg] == BG_VIEWPORT_CONTINUE) {
                     merged_empty = false;
                     if (bg_gutter_fill(bg, scanline, &ctx, best_bg))
                         goto bg_mosaic_done;
@@ -3112,11 +3125,12 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
                     vp_mode[bg] != BG_VIEWPORT_CLAMP &&
                     (ppu.sprite_y_offset ||
                      vp_mode[bg] != BG_VIEWPORT_TALL)) {
-#if EB_VIEWPORT_PAD_LEFT <= 0 && EB_VIEWPORT_PAD_TOP > 0
+#if EB_VIEWPORT_MAX_PAD_TOP > 0
                     /* CONTINUE with pad rows only (the RP2040 port, 240x240):
                      * the pad rows continue the band's top/bottom edge. With
                      * side gutters the call above already covered them. */
-                    if (vp_mode[bg] == BG_VIEWPORT_CONTINUE) {
+                    if (EB_VIEWPORT_PAD_LEFT <= 0 && EB_VIEWPORT_PAD_TOP > 0 &&
+                        vp_mode[bg] == BG_VIEWPORT_CONTINUE) {
                         merged_empty = false;
                         bg_gutter_fill(bg, scanline, &ctx, best_bg);
                     }
@@ -3255,9 +3269,10 @@ merge_done:
                                (SNES_WIDTH - merged_hi) * sizeof(uint32_t));
                 }
 
-#if EB_VIEWPORT_PAD_LEFT > 0 || EB_VIEWPORT_PAD_TOP > 0
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0 || EB_VIEWPORT_MAX_PAD_TOP > 0
                 /* Clamp mode: extend edge pixels into the border area */
-                if (vp_mode[bg] == BG_VIEWPORT_CLAMP)
+                if ((EB_VIEWPORT_PAD_LEFT > 0 || EB_VIEWPORT_PAD_TOP > 0) &&
+                    vp_mode[bg] == BG_VIEWPORT_CLAMP)
                     bg_gutter_fill(bg, scanline, &ctx, best_bg);
 #endif
             } else {

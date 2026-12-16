@@ -27,39 +27,43 @@
  * Ported from asm/data/unknown/C4A5CE.asm etc.
  * 0x8000 in initial_width/height means "keep current value". */
 
-/* Standard open: centre=(EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y), start at 0 size, expand */
+/* The centres below are in the original 256x224 picture (the screen centre);
+ * loading a frame moves them into the viewport (+ the pads), so they stay
+ * centred whatever the viewport size. */
+
+/* Standard open: centre=screen centre, start at 0 size, expand */
 static const OvalWindowData oval_standard_open[] = {
-    { 0x3D, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, 0x0000, 0x0000, 0, 0, 0x00E0, 0x00B7, 0x0004, 0x0003 },
+    { 0x3D, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, 0x0000, 0x0000, 0, 0, 0x00E0, 0x00B7, 0x0004, 0x0003 },
     { 0 } /* terminator */
 };
 
 /* Variant open: same as standard but slower (duration=0x64) */
 static const OvalWindowData oval_variant_open[] = {
-    { 0x64, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, 0x0000, 0x0000, 0, 0, 0x00E0, 0x00B7, 0x0004, 0x0003 },
+    { 0x64, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, 0x0000, 0x0000, 0, 0, 0x00E0, 0x00B7, 0x0004, 0x0003 },
     { 0 } /* terminator */
 };
 
 /* Standard close: shrink from current position */
 static const OvalWindowData oval_standard_close[] = {
-    { 0x3D, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, (int16_t)0x8000, (int16_t)0x8000,
+    { 0x3D, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, (int16_t)0x8000, (int16_t)0x8000,
       0, 0, (int16_t)0xFF20, (int16_t)0xFF49, (int16_t)0xFFFC, (int16_t)0xFFFD },
     { 0 } /* terminator */
 };
 
 /* Variant close: slower */
 static const OvalWindowData oval_variant_close[] = {
-    { 0x64, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, (int16_t)0x8000, (int16_t)0x8000,
+    { 0x64, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, (int16_t)0x8000, (int16_t)0x8000,
       0, 0, (int16_t)0xFF20, (int16_t)0xFF49, (int16_t)0xFFFC, (int16_t)0xFFFD },
     { 0 } /* terminator */
 };
 
 /* Battle variant: 3 frames (shrink, hold, shrink more) */
 static const OvalWindowData oval_battle[] = {
-    { 0x3C, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, (int16_t)0x9800, (int16_t)0x7F00,
+    { 0x3C, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, (int16_t)0x9800, (int16_t)0x7F00,
       0, 0, (int16_t)0xFF20, (int16_t)0xFF49, (int16_t)0xFFFC, (int16_t)0xFFFD },
-    { 0x3C, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, (int16_t)0x8000, (int16_t)0x8000,
+    { 0x3C, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, (int16_t)0x8000, (int16_t)0x8000,
       0, 0, 0x0000, 0x0000, 0x0000, 0x0000 },
-    { 0x3C, 0, EB_VIEWPORT_CENTER_X, EB_VIEWPORT_CENTER_Y, (int16_t)0x8000, (int16_t)0x8000,
+    { 0x3C, 0, SNES_WIDTH / 2, SNES_HEIGHT / 2, (int16_t)0x8000, (int16_t)0x8000,
       0, 0, (int16_t)0xFF38, (int16_t)0xFF50, (int16_t)0xFFFC, (int16_t)0xFFFD },
     { 0 } /* terminator */
 };
@@ -106,10 +110,10 @@ static int16_t loaded_oval_window_width_acceleration;
 static int16_t loaded_oval_window_height_acceleration;
 
 /* Per-scanline window boundary buffer (EB_VIEWPORT_HEIGHT entries, 2 bytes each: left|right packed) */
-static uint16_t swirl_window_hdma_buffer[EB_VIEWPORT_HEIGHT];
+static uint16_t swirl_window_hdma_buffer[EB_VIEWPORT_MAX_HEIGHT];
 /* Window 2 (WH2/WH3) per-scanline boundaries, filled only by DMAP mode-4
  * swirl frames; swirl_window2_hdma says whether the current table drives them. */
-static uint16_t swirl_window2_hdma_buffer[EB_VIEWPORT_HEIGHT];
+static uint16_t swirl_window2_hdma_buffer[EB_VIEWPORT_MAX_HEIGHT];
 static bool swirl_window2_hdma;
 
 /* Sequence table for serializing the loaded_oval_window cursor as (seq id, frame
@@ -698,9 +702,9 @@ void update_swirl_effect(void) {
 
         /* Load frame parameters (0x8000 = keep current value) */
         if (loaded_oval_window->centre_x != (int16_t)0x8000)
-            loaded_oval_window_centre_x = loaded_oval_window->centre_x;
+            loaded_oval_window_centre_x = (int16_t)(loaded_oval_window->centre_x + EB_VIEWPORT_PAD_LEFT);
         if (loaded_oval_window->centre_y != (int16_t)0x8000)
-            loaded_oval_window_centre_y = loaded_oval_window->centre_y;
+            loaded_oval_window_centre_y = (int16_t)(loaded_oval_window->centre_y + EB_VIEWPORT_PAD_TOP);
         if (loaded_oval_window->initial_width != (int16_t)0x8000)
             loaded_oval_window_width = (uint16_t)loaded_oval_window->initial_width;
         if (loaded_oval_window->initial_height != (int16_t)0x8000)

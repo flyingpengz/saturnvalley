@@ -1,0 +1,1153 @@
+/* In-game settings menu, drawn with Dear ImGui (vendor/imgui) on the port's
+ * SDL_Renderer. See sdl2_menu.h. The menu lists the options of the settings
+ * registry (sdl2_settings.h) by tab, so a new option only needs a registry
+ * entry to appear here. */
+
+#include "sdl2_menu.h"
+
+extern "C" {
+#include "sdl2_settings.h"
+#include "sdl2_mods.h"
+#include "sdl2_bindings.h"
+#include "sdl2_input.h"
+#include "core/types.h"
+#include "platform/platform.h"
+#include "core/viewport.h"
+#include "game/text.h"
+}
+
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
+
+#include <stdio.h>
+
+static SDL_Window *menu_window;
+static SDL_Renderer *menu_renderer;
+static bool ready;
+static bool menu_open;
+static bool restart_requested;
+
+bool menu_restart_requested(void) { return restart_requested; }
+static bool focus_on_open;
+static Uint32 hint_until;      /* SDL_GetTicks() deadline of the first-launch hint */
+static float applied_scale;
+static ImGuiStyle base_style;
+
+static const char *const tabs[] = {
+    "Video", "Audio", "Controls", "Gameplay",
+#ifdef EB_RUNTIME_ASSETS
+    "Mods",
+#endif
+};
+static int current_tab;
+
+/* ---- EarthBound window colours ----
+ * The menu uses the colours of the game's text windows for the current
+ * flavour: light (border, text), shadow (inner line, dim text) and background.
+ * The game side reads them from the window palette, so a different flavour in
+ * the game also changes the menu. */
+struct MenuTheme {
+    ImVec4 light, shadow, bg;
+};
+
+static ImVec4 bgr555_to_float(uint16_t c) {
+    float r = (float)((BGR555_R(c) << 3) | (BGR555_R(c) >> 2)) / 255.0f;
+    float g = (float)((BGR555_G(c) << 3) | (BGR555_G(c) >> 2)) / 255.0f;
+    float b = (float)((BGR555_B(c) << 3) | (BGR555_B(c) >> 2)) / 255.0f;
+    return ImVec4(r, g, b, 1.0f);
+}
+
+static ImVec4 mix(ImVec4 a, ImVec4 b, float t) {
+    return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 1.0f);
+}
+
+static MenuTheme menu_theme(void) {
+    uint16_t c[3] = {0x7BDE, 0x4A51, 0x0842}; /* Plain: white, grey, near-black */
+    text_window_colours(c);
+    MenuTheme t;
+    t.light = bgr555_to_float(c[0]);
+    t.shadow = bgr555_to_float(c[1]);
+    t.bg = bgr555_to_float(c[2]);
+    return t;
+}
+
+/* Paints the ImGui style in the window colours. Called each frame because the
+ * flavour can change while the game runs. */
+static void apply_theme(void) {
+    ImGuiStyle &s = ImGui::GetStyle();
+    ImVec4 *c = s.Colors;
+    ImVec4 clear(0, 0, 0, 0);
+    MenuTheme t = menu_theme();
+    ImVec4 dim = mix(t.bg, t.shadow, 0.5f);
+    c[ImGuiCol_Text] = t.light;
+    c[ImGuiCol_TextDisabled] = t.shadow;
+    c[ImGuiCol_WindowBg] = t.bg;
+    c[ImGuiCol_ChildBg] = clear;
+    c[ImGuiCol_PopupBg] = t.bg;
+    c[ImGuiCol_Border] = t.shadow;
+    c[ImGuiCol_BorderShadow] = clear;
+    c[ImGuiCol_FrameBg] = mix(t.bg, t.shadow, 0.16f);
+    c[ImGuiCol_FrameBgHovered] = dim;
+    c[ImGuiCol_FrameBgActive] = t.shadow;
+    c[ImGuiCol_TitleBg] = t.bg;
+    c[ImGuiCol_TitleBgActive] = t.bg;
+    c[ImGuiCol_TitleBgCollapsed] = t.bg;
+    c[ImGuiCol_MenuBarBg] = t.bg;
+    c[ImGuiCol_ScrollbarBg] = t.bg;
+    c[ImGuiCol_ScrollbarGrab] = t.shadow;
+    c[ImGuiCol_ScrollbarGrabHovered] = t.light;
+    c[ImGuiCol_ScrollbarGrabActive] = t.light;
+    c[ImGuiCol_Button] = clear;
+    c[ImGuiCol_ButtonHovered] = dim;
+    c[ImGuiCol_ButtonActive] = t.shadow;
+    c[ImGuiCol_Header] = clear; /* the triangle cursor marks the selected tab */
+    c[ImGuiCol_HeaderHovered] = dim;
+    c[ImGuiCol_HeaderActive] = t.shadow;
+    c[ImGuiCol_Separator] = t.shadow;
+    c[ImGuiCol_SeparatorHovered] = t.light;
+    c[ImGuiCol_SeparatorActive] = t.light;
+    c[ImGuiCol_ResizeGrip] = clear;
+    c[ImGuiCol_TableHeaderBg] = t.bg;
+    c[ImGuiCol_TableBorderStrong] = t.shadow;
+    c[ImGuiCol_TableBorderLight] = dim;
+    c[ImGuiCol_TableRowBg] = clear;
+    c[ImGuiCol_TableRowBgAlt] = clear;
+    c[ImGuiCol_NavCursor] = clear;
+}
+
+/* Mirror the same three tiles as render_window_frame. Stretch the uniform
+ * middle strips so the outer corners always land on whole pixels. */
+static void draw_window_frame(ImDrawList *dl, ImVec2 a, ImVec2 b, float scale) {
+    MenuTheme t = menu_theme();
+    ImU32 colors[] = {0, ImGui::GetColorU32(t.light), ImGui::GetColorU32(t.shadow),
+                      ImGui::GetColorU32(t.bg)};
+    const uint8_t *tiles = text_window_border_tiles();
+    float u = SDL_floorf(2 * scale + 0.5f);
+    dl->PushClipRect(a, b, false);
+    if (!tiles) {
+        dl->AddRectFilled(a, b, colors[3]);
+        dl->AddRect(a, b, colors[1]);
+    } else {
+        dl->AddRectFilled(ImVec2(a.x + 8*u, a.y + 8*u), ImVec2(b.x - 8*u, b.y - 8*u), colors[3]);
+        for (int y = 0; y < 17; ++y) {
+            for (int x = 0; x < 17; ++x) {
+                if (x == 8 && y == 8)
+                    continue;
+                int tile = x == 8 ? 1 : y == 8 ? 2 : 0;
+                int row = y > 8 ? 16 - y : y % 8;
+                int bit = x > 8 ? x - 9 : 7 - x % 8;
+                const uint8_t *planes = tiles + tile * 16 + row * 2;
+                int ink = ((planes[0] >> bit) & 1) | (((planes[1] >> bit) & 1) << 1);
+                if (!ink)
+                    continue;
+                float left = x <= 8 ? a.x + x*u : b.x - (17-x)*u;
+                float top = y <= 8 ? a.y + y*u : b.y - (17-y)*u;
+                dl->AddRectFilled(ImVec2(left, top),
+                                  ImVec2(x == 8 ? b.x - 8*u : left + u,
+                                         y == 8 ? b.y - 8*u : top + u), colors[ink]);
+            }
+        }
+    }
+    dl->PopClipRect();
+}
+
+/* Use the selection menu's two frames at ten 60 Hz ticks per frame.
+ * The game clock is paused while settings are open. */
+static void draw_cursor(ImVec2 pos) {
+    const uint8_t *tiles = text_window_cursor_tiles(((uint64_t)SDL_GetTicks() * 6 / 1000) % 2);
+    if (!tiles)
+        return;
+    float u = ImGui::GetFontSize() / 16;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 light = ImGui::GetColorU32(ImGuiCol_Text);
+    ImU32 shadow = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            int bit = 7 - x;
+            int ink = ((tiles[2*y] >> bit) & 1) | (((tiles[2*y+1] >> bit) & 1) << 1);
+            if (ink == 1 || ink == 2)
+                dl->AddRectFilled(ImVec2(pos.x + x*u, pos.y + y*u),
+                                  ImVec2(pos.x + (x+1)*u, pos.y + (y+1)*u), ink == 1 ? light : shadow);
+        }
+    }
+}
+
+static bool cursor_drawn;
+
+static void item_cursor(bool inside = false) {
+    // IsItemHovered follows keyboard/pad focus until the mouse moves.
+    if (cursor_drawn || (!ImGui::IsItemHovered() && !ImGui::IsItemActive()))
+        return;
+    cursor_drawn = true;
+    ImVec2 a = ImGui::GetItemRectMin();
+    float fs = ImGui::GetFontSize();
+    draw_cursor(ImVec2(a.x + (inside ? 0 : -0.6f * fs),
+                       a.y + (ImGui::GetItemRectSize().y - fs) * 0.5f));
+}
+
+/* ---- Rebinding: the next key or pad button goes to (capture_action, slot) */
+enum { SLOT_KEY1, SLOT_KEY2, SLOT_PAD };
+static int capture_action = -1;
+static int capture_slot;
+static Uint32 capture_started;
+static bool pad_nav_suspended; /* pad navigation off while a pad button is captured */
+static char capture_note[96];  /* why a capture ended without a binding */
+
+static void capture_begin(int action, int slot) {
+    capture_action = action;
+    capture_slot = slot;
+    capture_started = SDL_GetTicks();
+    capture_note[0] = 0;
+}
+
+static void capture_end(void) {
+    capture_action = -1;
+}
+
+static bool any_pad_button_held(void) {
+    /* SDL keeps the state of every open pad: ask each instance */
+    for (int i = 0; i < SDL_NumJoysticks(); i++) {
+        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+        SDL_GameController *pad = SDL_GameControllerFromInstanceID(id);
+        if (!pad)
+            continue;
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+            if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b))
+                return true;
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000 ||
+            SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000)
+            return true;
+    }
+    return false;
+}
+
+/* An event while capturing: bind it, or cancel (Esc), or clear (Backspace /
+ * Delete). Returns whether the event was used. */
+static bool capture_event(const SDL_Event *e) {
+    if (capture_action < 0)
+        return false;
+    InputAction a = (InputAction)capture_action;
+    if (e->type == SDL_KEYDOWN) {
+        if (e->key.repeat)
+            return true;
+        SDL_Scancode sc = e->key.keysym.scancode;
+        bool menu_key = bindings_key_reserved(sc);
+        if (sc == SDL_SCANCODE_ESCAPE) {
+            capture_end();
+        } else if (sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_DELETE) {
+            if (capture_slot == SLOT_PAD)
+                bindings_set_pad(a, PADIN_NONE);
+            else
+                bindings_set_key(a, capture_slot, SDL_SCANCODE_UNKNOWN);
+            settings_save();
+            capture_end();
+        } else if (menu_key && a != ACT_MENU) {
+            /* A key that opens the menu stays with it (and closes the capture
+             * instead of the menu) */
+            snprintf(capture_note, sizeof(capture_note),
+                     "%s opens the settings menu. Pick another %s.",
+                     bindings_key_name(sc), capture_slot == SLOT_PAD ? "controller button" : "key");
+            capture_end();
+        } else if (capture_slot != SLOT_PAD) {
+            bindings_set_key(a, capture_slot, sc);
+            settings_save();
+            capture_end();
+        } else {
+            snprintf(capture_note, sizeof(capture_note),
+                     "Press a controller button, or Esc to cancel.");
+        }
+        return true;
+    }
+    if (e->type == SDL_KEYUP || e->type == SDL_TEXTINPUT)
+        return true;
+    if (capture_slot != SLOT_PAD)
+        return false;
+    int padin = PADIN_NONE;
+    SDL_JoystickID which = 0;
+    if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        padin = e->cbutton.button;
+        which = e->cbutton.which;
+    } else if (e->type == SDL_CONTROLLERAXISMOTION && e->caxis.value > 24000 &&
+               (e->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ||
+                e->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) {
+        bindings_set_pad(a, e->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? PADIN_LEFT_TRIGGER
+                                                                             : PADIN_RIGHT_TRIGGER);
+        settings_save();
+        capture_end();
+        return true;
+    } else {
+        return e->type == SDL_CONTROLLERBUTTONUP || e->type == SDL_CONTROLLERAXISMOTION;
+    }
+    SDL_GameController *pad = SDL_GameControllerFromInstanceID(which);
+    bindings_set_pad(a, bindings_pad_input_from_sdl(padin, pad ? bindings_pad_style(pad) : PADSTYLE_XBOX));
+    settings_save();
+    capture_end();
+    return true;
+}
+
+/* ---- Glyphs: button prompts drawn as small shapes ---- */
+
+/* The glyph style prompts use now: the setting, or the last device used */
+static GlyphStyle current_glyphs(void) {
+    int g = settings_get(SETTING_GLYPHS);
+    if (g != GLYPHS_AUTO)
+        return (GlyphStyle)g;
+    if (input_last_device() == INPUT_DEVICE_KEYBOARD)
+        return GLYPHS_KEYBOARD;
+    switch (input_last_pad_style()) {
+    case PADSTYLE_PLAYSTATION: return GLYPHS_PLAYSTATION;
+    case PADSTYLE_NINTENDO: return GLYPHS_NINTENDO;
+    default: return GLYPHS_XBOX;
+    }
+}
+
+static PadStyle pad_style_of(GlyphStyle g) {
+    return g == GLYPHS_PLAYSTATION ? PADSTYLE_PLAYSTATION : g == GLYPHS_NINTENDO ? PADSTYLE_NINTENDO : PADSTYLE_XBOX;
+}
+
+/* Draws a key cap with `name` centred on the text line at `cur` (keyboard
+ * prompts). Does not move the ImGui cursor; returns the size it takes. */
+static ImVec2 draw_key_glyph(ImDrawList *dl, ImVec2 cur, const char *name) {
+    float fs = ImGui::GetFontSize();
+    ImVec2 ts = ImGui::CalcTextSize(name);
+    float w = ts.x + fs * 0.7f, h = fs * 1.12f;
+    if (w < h) w = h;
+    ImVec2 p = cur;
+    p.y -= (h - ImGui::GetTextLineHeight()) * 0.5f;
+    dl->AddRectFilled(ImVec2(p.x, p.y + fs * 0.08f), ImVec2(p.x + w, p.y + h), IM_COL32(120, 120, 135, 255), fs * 0.2f);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h - fs * 0.12f), IM_COL32(228, 228, 236, 255), fs * 0.2f);
+    dl->AddText(ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - fs * 0.12f - ts.y) * 0.5f), IM_COL32(30, 30, 40, 255), name);
+    return ImVec2(w, ImGui::GetTextLineHeight());
+}
+
+static void glyph_key(const char *name) {
+    ImGui::Dummy(draw_key_glyph(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), name));
+}
+
+/* Draws pad input `padin` (label space) at `cur`, in the style's look. Does
+ * not move the ImGui cursor; returns the size it takes. */
+static ImVec2 draw_pad_glyph(ImDrawList *dl, ImVec2 cur, int padin, PadStyle style) {
+    float fs = ImGui::GetFontSize();
+    float h = fs * 1.12f;
+    ImVec2 p = cur;
+    p.y -= (h - ImGui::GetTextLineHeight()) * 0.5f;
+    int face = padin == SDL_CONTROLLER_BUTTON_A ? 0 : padin == SDL_CONTROLLER_BUTTON_B ? 1
+             : padin == SDL_CONTROLLER_BUTTON_X ? 2 : padin == SDL_CONTROLLER_BUTTON_Y ? 3 : -1;
+    if (face >= 0) {
+        ImVec2 c(p.x + h * 0.5f, p.y + h * 0.5f);
+        float r = h * 0.5f;
+        if (style == PADSTYLE_PLAYSTATION) {
+            static const ImU32 col[4] = {IM_COL32(124, 170, 240, 255), IM_COL32(240, 96, 96, 255),
+                                         IM_COL32(230, 140, 210, 255), IM_COL32(80, 210, 175, 255)};
+            dl->AddCircleFilled(c, r, IM_COL32(38, 38, 48, 255));
+            float s = r * 0.45f, t = fs * 0.12f;
+            switch (face) {
+            case 0:
+                dl->AddLine(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), col[0], t);
+                dl->AddLine(ImVec2(c.x - s, c.y + s), ImVec2(c.x + s, c.y - s), col[0], t);
+                break;
+            case 1: dl->AddCircle(c, s, col[1], 0, t); break;
+            case 2: dl->AddRect(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), col[2], 0.0f, t, ImDrawFlags_None); break;
+            default:
+                dl->AddTriangle(ImVec2(c.x, c.y - s), ImVec2(c.x + s, c.y + s * 0.75f),
+                                ImVec2(c.x - s, c.y + s * 0.75f), col[3], t);
+                break;
+            }
+        } else {
+            static const ImU32 xbox[4] = {IM_COL32(96, 176, 72, 255), IM_COL32(214, 64, 64, 255),
+                                          IM_COL32(64, 120, 214, 255), IM_COL32(232, 188, 40, 255)};
+            ImU32 bg = style == PADSTYLE_XBOX ? xbox[face] : IM_COL32(60, 60, 68, 255);
+            dl->AddCircleFilled(c, r, bg);
+            const char *name = bindings_pad_input_name(padin, style);
+            ImVec2 ts = ImGui::CalcTextSize(name);
+            dl->AddText(ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), IM_COL32(255, 255, 255, 255), name);
+        }
+        return ImVec2(h, ImGui::GetTextLineHeight());
+    }
+    /* Shoulders, triggers, menu buttons, d-pad: a dark pill with the name */
+    const char *name = bindings_pad_input_name(padin, style);
+    ImVec2 ts = ImGui::CalcTextSize(name);
+    float w = ts.x + fs * 0.8f;
+    if (w < h) w = h;
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(60, 60, 68, 255), h * 0.5f);
+    dl->AddText(ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (h - ts.y) * 0.5f), IM_COL32(255, 255, 255, 255), name);
+    return ImVec2(w, ImGui::GetTextLineHeight());
+}
+
+static void glyph_pad(int padin, PadStyle style) {
+    ImGui::Dummy(draw_pad_glyph(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), padin, style));
+}
+
+/* The prompt for an action in the current glyph style; false if unbound */
+static bool glyph_action(InputAction a) {
+    GlyphStyle g = current_glyphs();
+    if (g == GLYPHS_KEYBOARD) {
+        for (int s = 0; s < BIND_KEYS; s++) {
+            SDL_Scancode sc = bindings_key(a, s);
+            if (sc != SDL_SCANCODE_UNKNOWN) {
+                glyph_key(bindings_key_name(sc));
+                return true;
+            }
+        }
+        return false;
+    }
+    int padin = bindings_pad(a);
+    if (padin == PADIN_NONE)
+        return false;
+    glyph_pad(padin, pad_style_of(g));
+    return true;
+}
+
+/* "Open/close the menu": the bound key, or Guide on a pad */
+static void glyph_menu_toggle(void) {
+    GlyphStyle g = current_glyphs();
+    if (g == GLYPHS_KEYBOARD || !glyph_action(ACT_MENU)) {
+        if (g == GLYPHS_KEYBOARD) {
+            if (!glyph_action(ACT_MENU))
+                glyph_key("F1");
+        } else {
+            glyph_pad(SDL_CONTROLLER_BUTTON_GUIDE, pad_style_of(g));
+        }
+    }
+}
+
+/* One cell of the Controls table: a button showing the binding; click to rebind */
+static void binding_cell(int action, int slot, float width) {
+    ImGui::PushID(action * 4 + slot);
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    bool capturing = capture_action == action && capture_slot == slot;
+    const char *label = "";
+    if (slot != SLOT_PAD)
+        label = bindings_key_name(bindings_key((InputAction)action, slot));
+    if (ImGui::Button(capturing ? "##cap" : "##cell", ImVec2(width, 0)))
+        capture_begin(action, slot);
+    item_cursor(true);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && !capturing)
+        ImGui::SetTooltip(slot == SLOT_PAD ? "Click, then press a controller button. Backspace clears"
+                                           : "Click, then press a key. Backspace clears, Esc cancels");
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 size = ImGui::GetItemRectSize();
+    ImVec2 cell_pos(pos.x + ImGui::GetFontSize() * 0.55f, pos.y + ImGui::GetStyle().FramePadding.y);
+    dl->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
+    if (capturing) {
+        const char *t = slot == SLOT_PAD ? "Button?" : "Key?";
+        ImVec2 ts = ImGui::CalcTextSize(t);
+        dl->AddText(ImVec2(pos.x + (size.x - ts.x) * 0.5f, pos.y + (size.y - ts.y) * 0.5f),
+                    ImGui::GetColorU32(ImGuiCol_Text), t);
+    } else if (slot != SLOT_PAD) {
+        if (*label)
+            draw_key_glyph(dl, cell_pos, label);
+        else
+            dl->AddText(cell_pos, ImGui::GetColorU32(ImGuiCol_TextDisabled), "---");
+    } else {
+        int padin = bindings_pad((InputAction)action);
+        if (padin != PADIN_NONE) {
+            GlyphStyle g = current_glyphs();
+            PadStyle ps = g == GLYPHS_KEYBOARD ? input_last_pad_style() : pad_style_of(g);
+            draw_pad_glyph(dl, cell_pos, padin, ps);
+        } else {
+            dl->AddText(cell_pos, ImGui::GetColorU32(ImGuiCol_TextDisabled), "---");
+        }
+    }
+    dl->PopClipRect();
+    ImGui::PopID();
+}
+
+static void draw_controls(void) {
+    float cell = ImGui::GetContentRegionAvail().x * 0.22f;
+    if (!input_pad_connected())
+        ImGui::TextDisabled("No controller connected. Plug one in at any time.");
+    if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg |
+                                          ImGuiTableFlags_ScrollY,
+                          ImVec2(0, ImGui::GetFontSize() * 7))) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, cell);
+        ImGui::TableSetupColumn("Alt key", ImGuiTableColumnFlags_WidthFixed, cell);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, cell);
+        ImGui::TableHeadersRow();
+        for (int a = 0; a < ACT_COUNT; a++) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(bindings_action((InputAction)a)->label);
+            for (int s = 0; s < 3; s++) {
+                ImGui::TableNextColumn();
+                binding_cell(a, s, cell);
+            }
+        }
+        ImGui::EndTable();
+    }
+    if (capture_note[0])
+        ImGui::TextWrapped("%s", capture_note);
+    if (ImGui::Button("Reset controls")) {
+        bindings_reset();
+        settings_save();
+        capture_end();
+        capture_note[0] = 0;
+    }
+    item_cursor();
+    ImGui::SameLine();
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextDisabled("Guide or Back+Start opens settings.");
+    ImGui::PopTextWrapPos();
+}
+
+/* Text and widgets scale with the window height (1.0 at 720 lines), so the
+ * menu is the same size on screen in a window and in fullscreen. */
+static void update_scale(void) {
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(menu_renderer, &w, &h);
+    float scale = h > 0 ? (float)h / 720.0f : 1.0f;
+    scale = SDL_min(scale, (float)w / 768);
+    if (scale < 0.5f) scale = 0.5f;
+    if (scale > 4.0f) scale = 4.0f;
+    scale = (float)(int)(scale * 4.0f + 0.5f) / 4.0f; /* steps of 0.25: crisp text */
+    if (scale == applied_scale)
+        return;
+    ImGuiStyle &style = ImGui::GetStyle();
+    style = base_style;
+    style.ScaleAllSizes(scale);
+    style.FontScaleMain = scale;
+    applied_scale = scale;
+}
+
+static void set_style(void) {
+    ImGui::StyleColorsLight(); /* neutral base; apply_theme() sets the window colours */
+    ImGuiStyle &s = ImGui::GetStyle();
+    s.FontSizeBase = 32;
+    s.WindowRounding = 8.0f;
+    s.ChildRounding = 0.0f;
+    s.FrameRounding = 2.0f;
+    s.GrabRounding = 2.0f;
+    s.PopupRounding = 4.0f;
+    s.ScrollbarRounding = 2.0f;
+    s.TabRounding = 0.0f;
+    s.WindowPadding = ImVec2(40, 20);
+    s.FramePadding = ImVec2(6, 3);
+    s.ItemSpacing = ImVec2(10, 4);
+    s.WindowBorderSize = 0.0f; /* the EarthBound frame is drawn by draw_window_frame */
+    s.FrameBorderSize = 0.0f;
+    s.PopupBorderSize = 1.0f;
+    base_style = s;
+}
+
+/* Use ImGui's bitmap loader interface so layout, clipping and actual text
+ * all use the same advances. Index zero is reserved for missing glyphs. */
+static int menu_glyph_index(ImFontAtlas *, ImFontConfig *, ImWchar ch) {
+    return ch >= ' ' && ch <= '~' ? ch - ' ' + 1 : 0;
+}
+
+static bool load_menu_glyph(ImFontAtlas *atlas, ImFontConfig *src, ImFontBaked *baked,
+                            void *, int index, ImFontGlyph *out, float *advance) {
+    const uint8_t *bits = font_get_glyph(FONT_ID_NORMAL, index - 1);
+    if (!bits)
+        return false;
+    int width = SDL_min(16, font_get_width(FONT_ID_NORMAL, index - 1));
+    int height = (int)baked->Size;
+    int w = (width * height + 8) / 16;
+    float step = (float)(((width + 1) * height + 8) / 16);
+    if (advance) {
+        *advance = step;
+        return true;
+    }
+    out->AdvanceX = step;
+    if (!w || index == 1)
+        return true;
+    ImVector<unsigned char> pixels;
+    pixels.resize(w * height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < w; ++x) {
+            int col = x * width / w;
+            // Inverted 1bpp, arranged in 8x16 columns.
+            uint8_t row = bits[(col / 8) * 16 + y * 16 / height];
+            pixels[y*w + x] = (row & (0x80 >> (col % 8))) ? 0 : 255;
+        }
+    }
+    out->PackId = ImFontAtlasPackAddRect(atlas, w, height);
+    if (out->PackId == ImFontAtlasRectId_Invalid)
+        return false;
+    out->X0 = out->Y0 = 0;
+    out->X1 = (float)w;
+    out->Y1 = (float)height;
+    out->Visible = true;
+    ImTextureRect *rect = ImFontAtlasPackGetRect(atlas, out->PackId);
+    ImFontAtlasBakedSetFontGlyphBitmap(atlas, baked, src, out, rect, pixels.Data,
+                                      ImTextureFormat_Alpha8, w);
+    return true;
+}
+
+static void install_menu_font(void) {
+    static ImFontLoader loader;
+    loader.Name = "Game text";
+    loader.FontSrcGetGlyphIndexFromCodepoint = menu_glyph_index;
+    loader.FontBakedLoadGlyph = load_menu_glyph;
+    ImFontConfig cfg;
+    cfg.FontLoader = &loader;
+    cfg.SizePixels = 32;
+    ImGuiIO &io = ImGui::GetIO();
+    io.FontDefault = io.Fonts->AddFont(&cfg);
+}
+
+bool menu_init(SDL_Window *window, SDL_Renderer *renderer) {
+    menu_window = window;
+    menu_renderer = renderer;
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.IniFilename = nullptr; /* window layout is not worth a file */
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    set_style();
+    if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer) ||
+        !ImGui_ImplSDLRenderer2_Init(renderer)) {
+        ImGui::DestroyContext();
+        return false;
+    }
+    ready = true;
+    if (!settings_get(SETTING_MENU_HINT_SHOWN))
+        hint_until = SDL_GetTicks() + 8000;
+    return true;
+}
+
+void menu_shutdown(void) {
+    if (!ready)
+        return;
+    ImGui_ImplSDLRenderer2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
+    ready = false;
+}
+
+bool menu_is_open(void) {
+    return menu_open;
+}
+
+void menu_set_open(bool want) {
+    if (!ready || menu_open == want)
+        return;
+    menu_open = want;
+    focus_on_open = want;
+    capture_end();
+    if (want && hint_until) {
+        hint_until = 0;
+        settings_set(SETTING_MENU_HINT_SHOWN, 1);
+    }
+}
+
+static bool is_toggle(const SDL_Event *e) {
+    if (e->type == SDL_KEYDOWN && !e->key.repeat) {
+        SDL_Scancode sc = e->key.keysym.scancode;
+        if (bindings_key_is(ACT_MENU, sc))
+            return true;
+        /* Esc only closes the menu (and not while a dropdown is open: Esc closes that) */
+        if (sc == SDL_SCANCODE_ESCAPE)
+            return menu_open && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    }
+    if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        if (e->cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE)
+            return true;
+        SDL_GameController *bound = SDL_GameControllerFromInstanceID(e->cbutton.which);
+        int padin = bindings_pad_input_from_sdl(e->cbutton.button,
+                                                bound ? bindings_pad_style(bound) : PADSTYLE_XBOX);
+        if (bindings_pad(ACT_MENU) != PADIN_NONE && bindings_pad(ACT_MENU) == padin)
+            return true;
+        if (e->cbutton.button == SDL_CONTROLLER_BUTTON_START ||
+            e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK) {
+            SDL_GameController *pad = SDL_GameControllerFromInstanceID(e->cbutton.which);
+            return pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START) &&
+                   SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK);
+        }
+    }
+    return false;
+}
+
+bool menu_handle_event(const SDL_Event *event) {
+    if (!ready)
+        return false;
+    if (menu_open && capture_event(event))
+        return true;
+    ImGui_ImplSDL2_ProcessEvent(event);
+    if (is_toggle(event)) {
+        menu_set_open(!menu_open);
+        return true;
+    }
+    if (!menu_open)
+        return false;
+    switch (event->type) {
+    case SDL_KEYDOWN: case SDL_KEYUP: case SDL_TEXTINPUT:
+    case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: case SDL_MOUSEWHEEL:
+    case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP: case SDL_CONTROLLERAXISMOTION:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void tooltip(const SettingInfo *info) {
+    if (info->help && ImGui::BeginItemTooltip()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 16);
+        ImGui::TextUnformatted(info->help);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
+// Keep vertical navigation in ImGui. Horizontal input edits the focused row.
+static int row_direction(void) {
+    if (!ImGui::IsItemFocused())
+        return 0;
+    bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
+                ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
+    bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
+                 ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
+    if (left || right)
+        ImGui::NavMoveRequestCancel();
+    return (int)right - (int)left;
+}
+
+static void choice_window(SettingId id, const SettingInfo *info, int value, ImVec2 anchor) {
+    float fs = ImGui::GetFontSize();
+    float width = ImGui::CalcTextSize(info->label).x;
+    for (int i = info->min; i <= info->max; ++i)
+        width = SDL_max(width, ImGui::CalcTextSize(info->choices[i]).x);
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    float height = (info->max - info->min + 2) * ImGui::GetTextLineHeightWithSpacing()
+                   + 2 * ImGui::GetStyle().WindowPadding.y;
+    anchor.y = SDL_max(vp->Pos.y, SDL_min(anchor.y, vp->Pos.y + vp->Size.y - height));
+    ImGui::SetNextWindowPos(anchor, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(width + 3*fs, 0));
+    if (!ImGui::BeginPopup("choices", ImGuiWindowFlags_NoBackground |
+                                      ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    ImVec2 p = ImGui::GetWindowPos();
+    ImVec2 size = ImGui::GetWindowSize();
+    draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
+    ImGui::TextDisabled("%s", info->label);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, IM_COL32(0, 0, 0, 0));
+    ImVec2 active = ImGui::GetCursorScreenPos();
+    for (int i = info->min; i <= info->max; ++i) {
+        if (ImGui::Selectable(info->choices[i], i == value))
+            settings_set(id, i);
+        if (i == value) {
+            ImGui::SetItemDefaultFocus();
+            active = ImGui::GetItemRectMin();
+        }
+        item_cursor();
+    }
+    if (!cursor_drawn) {
+        draw_cursor(ImVec2(active.x - fs * 0.6f, active.y));
+        cursor_drawn = true;
+    }
+    ImGui::PopStyleColor(2);
+    ImGui::EndPopup();
+}
+
+static void setting_meter(SettingId id, const SettingInfo *info, int value, int step,
+                          ImVec2 pos, float width) {
+    // The full track is draggable, including the spaces between ticks.
+    float fs = ImGui::GetFontSize();
+    float track = width - 2.7f * fs;
+    int range = info->max - info->min;
+    int ticks = id == SETTING_MASTER_VOLUME ? 20 : range + 1;
+    float pitch = track / ticks;
+    ImGuiIO &io = ImGui::GetIO();
+    bool dragging = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    bool released = ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    int shown = SDL_clamp(value + step, info->min, info->max);
+    float start = io.MouseClickedPos[0].x;
+    if ((dragging || released) && start >= pos.x && start <= pos.x + track) {
+        float fraction = (io.MousePos.x - pos.x - pitch/2) / (track - pitch);
+        shown = info->min + (int)(SDL_clamp(fraction, 0.0f, 1.0f) * range + 0.5f);
+    }
+    // Audition volume live, but resize the game window only on release.
+    if (shown != value && (!dragging || id == SETTING_MASTER_VOLUME))
+        settings_set(id, shown);
+    int filled = id == SETTING_MASTER_VOLUME ? (shown * ticks + 99) / 100 : shown - info->min + 1;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    for (int i = 0; i < ticks; ++i) {
+        float x = SDL_floorf(pos.x + pitch*i);
+        float h = i < filled ? fs * 0.42f : fs * 0.12f;
+        dl->AddRectFilled(ImVec2(x, pos.y + fs*0.7f - h),
+                          ImVec2(SDL_floorf(x + pitch * 0.75f), pos.y + fs*0.7f),
+                          ImGui::GetColorU32(i < filled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+    }
+    char number[16];
+    SDL_snprintf(number, sizeof(number), id == SETTING_MASTER_VOLUME ? "%d%%" : "%dx", shown);
+    dl->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(number).x, pos.y),
+                ImGui::GetColorU32(ImGuiCol_Text), number);
+}
+
+/* The label toggles the value. Each named choice can also be picked directly. */
+static bool on_off(ImVec2 col, bool value, bool pressed, int step) {
+    float fs = ImGui::GetFontSize();
+    if (pressed) {
+        float x = ImGui::GetIO().MousePos.x - col.x;
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && x >= -fs/2 && x < 5*fs)
+            value = x < 1.7f * fs;
+        else
+            value = !value;
+    } else if (step) {
+        value = step < 0;
+    }
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 light = ImGui::GetColorU32(ImGuiCol_Text);
+    ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    dl->AddText(col, value ? light : dim, "On");
+    dl->AddText(ImVec2(col.x + 2.5f*fs, col.y), value ? dim : light, "Off");
+    return value;
+}
+
+static void setting_widget(SettingId id) {
+    const SettingInfo *info = settings_info(id);
+    int value = settings_get(id);
+    ImGui::PushID((int)id);
+    float fs = ImGui::GetFontSize();
+    float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    bool pressed = ImGui::InvisibleButton("row", ImVec2(width, ImGui::GetFrameHeight()),
+                                          ImGuiButtonFlags_EnableNav);
+    int step = row_direction();
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImVec2 col(p.x + SDL_floorf(width * 0.46f), p.y);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 light = ImGui::GetColorU32(ImGuiCol_Text);
+    dl->AddText(p, light, info->label);
+    switch (info->type) {
+    case SETTING_BOOL: {
+        bool next = on_off(col, value != 0, pressed, step);
+        if (next != value)
+            settings_set(id, next);
+        break;
+    }
+    case SETTING_INT:
+        setting_meter(id, info, value, step, col, p.x + width - col.x);
+        break;
+    case SETTING_ENUM:
+        if (step) {
+            value = SDL_clamp(value + step, info->min, info->max);
+            settings_set(id, value);
+        }
+        dl->AddText(col, light, info->choices[value]);
+        if (pressed)
+            ImGui::OpenPopup("choices");
+        if (ImGui::IsPopupOpen("choices")) {
+            choice_window(id, info, value, ImVec2(col.x - 1.25f*fs, col.y - 0.6f*fs));
+            ImGui::PopID();
+            return;
+        }
+        break;
+    }
+    item_cursor();
+    tooltip(info);
+    ImGui::PopID();
+}
+
+#ifdef EB_RUNTIME_ASSETS
+static void restart_button(void) {
+    if (ImGui::Button("Restart Game"))
+        ImGui::OpenPopup("Restart?");
+    item_cursor();
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopup("Restart?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
+    ImGui::TextUnformatted("Restart Game?");
+    ImGui::TextUnformatted("Unsaved progress will be lost.");
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    ImGui::SetItemDefaultFocus();
+    item_cursor();
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::Button("Restart")) {
+        ImGui::CloseCurrentPopup();
+        restart_requested = true;
+        platform_request_quit();
+    }
+    item_cursor();
+    ImGui::EndPopup();
+}
+
+static void draw_mods(void) {
+    if (mods_bypassed()) {
+        ImGui::TextWrapped("Mods are off for this launch. Start without --no-mods to manage them.");
+        return;
+    }
+    int count = mods_count();
+    if (!count) {
+        ImGui::TextUnformatted("No mods found.");
+        ImGui::TextWrapped("Put one folder per mod in the mods directory and restart the game.");
+        return;
+    }
+    static int selected;
+    static bool save_failed, changed, follow_selection;
+    float fs = ImGui::GetFontSize();
+    ImGui::TextDisabled("Select a name to move it. Later mods win.");
+    int rows = SDL_min(count, 5);
+    if (ImGui::BeginChild("mod list", ImVec2(0, rows * ImGui::GetFrameHeightWithSpacing()),
+                          ImGuiChildFlags_NavFlattened)) {
+        for (int i = 0; i < count; ++i) {
+            const DesktopMod *mod = mods_get(i);
+            ImGui::PushID(mod->folder);
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            float w = ImGui::GetContentRegionAvail().x;
+            bool pressed = ImGui::InvisibleButton("mod", ImVec2(w, ImGui::GetFrameHeight()),
+                                                 ImGuiButtonFlags_EnableNav);
+            if (follow_selection && selected == i) {
+                ImGui::SetScrollHereY();
+                follow_selection = false;
+            }
+            int step = row_direction();
+            if (pressed || step)
+                selected = i;
+            item_cursor(true);
+            p.y += ImGui::GetStyle().FramePadding.y;
+            ImVec2 col(p.x + w - 4*fs, p.y);
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            char title[448];
+            SDL_snprintf(title, sizeof(title), "%d. %s%s", i + 1,
+                         mod->conflicts || mod->skipped ? "! " : "",
+                         mod->name[0] ? mod->name : mod->folder);
+            dl->PushClipRect(p, ImVec2(col.x - fs/2, p.y + fs), true);
+            dl->AddText(ImVec2(p.x + fs*0.6f, p.y),
+                        ImGui::GetColorU32(i == selected ? ImGuiCol_Text : ImGuiCol_TextDisabled), title);
+            dl->PopClipRect();
+            // Moving the mouse to the order buttons must not select intervening rows.
+            bool pick = pressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                        ImGui::GetIO().MousePos.x >= col.x - fs/2;
+            if (on_off(col, mod->enabled, pick, step) != mod->enabled) {
+                save_failed = !mods_toggle(i);
+                changed |= !save_failed;
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    for (int direction = -1; direction <= 1; direction += 2) {
+        if (direction > 0)
+            ImGui::SameLine(0, fs);
+        ImGui::BeginDisabled(!mods_get(selected + direction));
+        if (ImGui::Button(direction < 0 ? "Move earlier" : "Move later")) {
+            save_failed = !mods_move(selected, direction);
+            if (!save_failed) {
+                selected += direction;
+                follow_selection = true;
+                changed = true;
+            }
+        }
+        item_cursor();
+        ImGui::EndDisabled();
+    }
+    const DesktopMod *mod = mods_get(selected);
+    ImGui::Separator();
+    if (ImGui::BeginChild("details", ImVec2(0, SDL_min(8 - rows, 5) * ImGui::GetTextLineHeightWithSpacing()),
+                          ImGuiChildFlags_NavFlattened)) {
+        ImGui::TextWrapped("%s  %s  %s", mod->folder, mod->version, mod->author);
+        ImGui::TextWrapped("Loaded %d   Skipped %d   Conflicts %d", mod->applied, mod->skipped, mod->conflicts);
+        if (mod->conflict[0])
+            ImGui::TextWrapped("%s", mod->conflict);
+        if (mod->description[0])
+            ImGui::TextWrapped("%s", mod->description);
+    }
+    ImGui::EndChild();
+    if (save_failed)
+        ImGui::TextUnformatted("Could not save the mod order.");
+    else
+        ImGui::TextDisabled("%s", changed ? "Saved. Restart to apply changes." : "Changes apply after restart.");
+}
+#endif
+
+static ImVec2 draw_tab_row(void) {
+    const int count = IM_ARRAYSIZE(tabs);
+    float width = SDL_floorf(ImGui::GetContentRegionAvail().x / count);
+    float u = ImGui::GetFontSize() / 16;
+    float height = SDL_max(16*u, ImGui::GetFrameHeight());
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 cells[count];
+    int highlight = -1;
+    bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
+                ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
+    bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
+                 ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
+    for (int i = 0; i < count; ++i) {
+        if (i)
+            ImGui::SameLine(0, 0);
+        cells[i] = ImGui::GetCursorScreenPos();
+        // A default Selectable spans the remaining row and steals later clicks.
+        if (ImGui::InvisibleButton(tabs[i], ImVec2(width, height), ImGuiButtonFlags_EnableNav))
+            current_tab = i;
+        if (ImGui::IsItemHovered())
+            highlight = i;
+        if (ImGui::IsItemFocused()) {
+            if (left && i > 0)
+                current_tab = i - 1;
+            if (right && i + 1 < count)
+                current_tab = i + 1;
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        ImU32 ink = ImGui::GetColorU32(i == current_tab || i == highlight ?
+                                       ImGuiCol_Text : ImGuiCol_TextDisabled);
+        float x = cells[i].x + 2*u;
+        float y = cells[i].y + SDL_floorf(height / 2);
+        dl->AddText(ImVec2(x + 9*u, y - 8*u), ink, tabs[i]);
+    }
+    int target = highlight >= 0 ? highlight : current_tab;
+    return ImVec2(cells[target].x + 2*u, cells[target].y + SDL_floorf(height / 2) - 8*u);
+}
+
+static void draw_menu(void) {
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    // Anchor the tabs while switching between short and tall pages.
+    float top = SDL_max(0.0f, (vp->Size.y - 610 * applied_scale) * 0.5f);
+    ImGui::SetNextWindowPos(ImVec2(vp->GetCenter().x, vp->Pos.y + top),
+                            ImGuiCond_Always, ImVec2(0.5f, 0));
+    ImGui::SetNextWindowSize(ImVec2(SDL_min(vp->Size.x, ImGui::GetFontSize() * 24), 0), ImGuiCond_Always);
+    if (focus_on_open) {
+        ImGui::SetNextWindowFocus();
+        focus_on_open = false;
+    }
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar |
+                             ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("SaturnValley Settings", nullptr, flags)) {
+        ImVec2 wp = ImGui::GetWindowPos();
+        ImVec2 ws = ImGui::GetWindowSize();
+        draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+        cursor_drawn = false;
+        ImVec2 tab_cursor = draw_tab_row();
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        const char *tab = tabs[current_tab];
+        int shown = 0;
+        for (int i = 0; i < SETTING_COUNT; i++) {
+            const SettingInfo *info = settings_info((SettingId)i);
+            if (info->tab && SDL_strcmp(info->tab, tab) == 0) {
+                setting_widget((SettingId)i);
+                shown++;
+            }
+        }
+#ifdef EB_RUNTIME_ASSETS
+        if (SDL_strcmp(tab, "Mods") == 0) {
+            draw_mods();
+            shown++;
+        }
+#endif
+        if (SDL_strcmp(tab, "Controls") == 0) {
+            draw_controls();
+            shown++;
+        }
+        if (SDL_strcmp(tab, "Video") == 0) {
+            int rw, rh;
+            viewport_requested(&rw, &rh);
+            if (rw != EB_VIEWPORT_WIDTH || rh != EB_VIEWPORT_HEIGHT)
+                ImGui::TextWrapped("The new aspect ratio applies at the next door or map change.");
+            SDL_DisplayMode mode;
+            int display = SDL_GetWindowDisplayIndex(menu_window);
+            ImGui::Spacing();
+            if (display >= 0 && SDL_GetDesktopDisplayMode(display, &mode) == 0)
+                ImGui::TextDisabled("Display %dx%d, %d Hz, game picture %dx%d",
+                                    mode.w, mode.h, mode.refresh_rate,
+                                    EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+        }
+        if (shown == 0)
+            ImGui::TextDisabled("Nothing here yet.");
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+#ifdef EB_RUNTIME_ASSETS
+        if (SDL_strcmp(tab, "Mods") == 0) {
+            restart_button();
+            ImGui::SameLine(0, ImGui::GetFontSize());
+        } else
+#endif
+        {
+            if (ImGui::Button("Reset settings")) {
+                for (int i = 0; i < SETTING_COUNT; i++) {
+                    const SettingInfo *info = settings_info((SettingId)i);
+                    if (info->tab)
+                        settings_set((SettingId)i, info->def);
+                }
+            }
+            item_cursor();
+            ImGui::SameLine(0, ImGui::GetFontSize());
+        }
+        if (ImGui::Button("Close"))
+            menu_set_open(false);
+        item_cursor();
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        glyph_menu_toggle();
+        ImGui::SameLine();
+        ImGui::TextDisabled("closes");
+        if (!cursor_drawn)
+            draw_cursor(tab_cursor);
+    }
+    ImGui::End();
+}
+
+static void draw_hint(void) {
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    float pad = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + vp->Size.y - pad),
+                            ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
+    if (ImGui::Begin("hint", nullptr, flags)) {
+        ImVec2 wp = ImGui::GetWindowPos();
+        ImVec2 ws = ImGui::GetWindowSize();
+        draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Press");
+        ImGui::SameLine();
+        glyph_menu_toggle();
+        ImGui::SameLine();
+        ImGui::TextUnformatted("for settings");
+    }
+    ImGui::End();
+}
+
+void menu_render(void) {
+    if (!ready)
+        return;
+    bool hint = hint_until != 0;
+    if (hint && SDL_TICKS_PASSED(SDL_GetTicks(), hint_until)) {
+        hint_until = 0;
+        hint = false;
+        settings_set(SETTING_MENU_HINT_SHOWN, 1);
+    }
+    if (!menu_open && !hint)
+        return;
+    if (!ImGui::GetIO().FontDefault && font_get_glyph(FONT_ID_NORMAL, 0))
+        install_menu_font();
+    update_scale();
+    apply_theme();
+    /* No pad navigation while a pad button is being captured, and until every
+     * button is let go after (the press would also move the menu) */
+    bool want_suspend = (capture_action >= 0 && capture_slot == SLOT_PAD) ||
+                        (pad_nav_suspended && any_pad_button_held());
+    if (want_suspend != pad_nav_suspended) {
+        pad_nav_suspended = want_suspend;
+        if (want_suspend)
+            ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+        else
+            ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    }
+    if (capture_action >= 0 && SDL_TICKS_PASSED(SDL_GetTicks(), capture_started + 6000))
+        capture_end(); /* nothing pressed: give up */
+    ImGui_ImplSDLRenderer2_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
+    ImGui::NewFrame();
+    if (menu_open)
+        draw_menu();
+    else
+        draw_hint();
+    ImGui::Render();
+    ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), menu_renderer);
+}

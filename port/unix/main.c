@@ -4,6 +4,15 @@
 #include <string.h>
 
 #include "platform/platform.h"
+#include "platform/sdl2_video.h"
+#include "platform/sdl2_menu.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+#include "platform/sdl2_settings.h"
+#include "core/viewport.h"
 #include "game_main.h"
 #include "game/audio.h"
 #include "core/log.h"
@@ -23,11 +32,18 @@ bool record_open_video(const char *path);
 bool record_open_audio(const char *path);
 void record_start_audio(void);
 void record_set_paused(bool paused);
-bool record_active(void);
 #include "verify/verify.h"
+#ifdef EB_RUNTIME_ASSETS
+/* First-launch asset setup + pack load (defined in sdl2_assets.c) */
+bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override);
+#endif
 
 /* Cleanup handler registered with atexit() — runs on any exit() call. */
 static void platform_cleanup(void) {
+    static bool done;
+    if (done)
+        return;
+    done = true;
     platform_timer_shutdown();
     platform_audio_shutdown();
     platform_input_shutdown();
@@ -35,13 +51,53 @@ static void platform_cleanup(void) {
     SDL_Quit();
 }
 
+/* Relaunch only after the main loop has unwound and released SDL devices.
+ * Keep the original working directory and arguments, including --mods and --save. */
+static int restart_game(char **argv) {
+    platform_cleanup();
+#ifdef _WIN32
+    (void)argv;
+    wchar_t exe[32768];
+    DWORD len = GetModuleFileNameW(NULL, exe, SDL_arraysize(exe));
+    wchar_t *cmd = _wcsdup(GetCommandLineW());
+    STARTUPINFOW startup = {0};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION child = {0};
+    bool ok = len && len < SDL_arraysize(exe) && cmd &&
+              CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &child);
+    free(cmd);
+    if (ok) {
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+        return 0;
+    }
+#else
+    execvp(argv[0], argv);
+#endif
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
+                             "Restart failed. Please open the game again.", NULL);
+    return 1;
+}
+
 int main(int argc, char *argv[]) {
+    bool fullscreen_arg = false;
+    bool run_button_arg = false, faster_text_arg = false; /* QOL options for one run */
+    int viewport_w = 0, viewport_h = 0; /* --viewport WxH */
     const char *verify_rom_path = NULL;
     bool savestate_selftest = false;
     const char *coldload_prefix = NULL;
+    const char *pack_path = NULL; /* --pack: asset pack to use instead of the one in the pref dir */
+    const char *rom_path = NULL;  /* --rom: ROM to build the pack from if it is missing */
+    const char *video_path = NULL, *audio_path = NULL;
+    bool no_mods = false;
+    const char *mods_path = NULL; /* --mods: asset override folders (default: mods in the pref dir) */
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--verify") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--pack") == 0 && i + 1 < argc) {
+            pack_path = argv[++i];
+        } else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
+            rom_path = argv[++i];
+        } else if (strcmp(argv[i], "--verify") == 0 && i + 1 < argc) {
             verify_rom_path = argv[++i];
         } else if (strcmp(argv[i], "--selftest-savestate") == 0) {
             /* Run the savestate save->load->save round-trip self-test and exit.
@@ -67,12 +123,10 @@ int main(int argc, char *argv[]) {
                 return 1;
         } else if (strcmp(argv[i], "--record-video") == 0 && i + 1 < argc) {
             /* Raw rgb24 frames to a file/FIFO (playtest/pt.py video) */
-            if (!record_open_video(argv[++i]))
-                return 1;
+            video_path = argv[++i];
         } else if (strcmp(argv[i], "--record-audio") == 0 && i + 1 < argc) {
             /* Raw s16le stereo SPC700 output, 534 samples per frame */
-            if (!record_open_audio(argv[++i]))
-                return 1;
+            audio_path = argv[++i];
         } else if (strcmp(argv[i], "--record-paused") == 0) {
             /* Start recording paused; the script's 'record on' resumes it */
             record_set_paused(true);
@@ -80,6 +134,25 @@ int main(int argc, char *argv[]) {
             /* Presentation only: sub-pixel scenery scroll while walking
              * (game/smooth_camera.h). Also EB_SMOOTH_CAMERA=1. */
             smooth_camera_enabled = true;
+        } else if (strcmp(argv[i], "--no-mods") == 0) {
+            no_mods = true;
+        } else if (strcmp(argv[i], "--mods") == 0 && i + 1 < argc) {
+            mods_path = argv[++i];
+        } else if (strcmp(argv[i], "--fullscreen") == 0) {
+            fullscreen_arg = true; /* F11 / Alt+Enter toggle at runtime */
+        } else if (strcmp(argv[i], "--run-button") == 0) {
+            run_button_arg = true; /* QOL run button on for this run */
+        } else if (strcmp(argv[i], "--faster-text") == 0) {
+            faster_text_arg = true; /* QOL faster text on for this run */
+        } else if (strcmp(argv[i], "--viewport") == 0 && i + 1 < argc) {
+            /* Start at this size (a runtime-viewport build; e.g. 320x240),
+             * ignoring the aspect-ratio setting for this run */
+            if (sscanf(argv[++i], "%dx%d", &viewport_w, &viewport_h) != 2 ||
+                !viewport_size_valid(viewport_w, viewport_h)) {
+                fprintf(stderr, "--viewport: need WxH from 256x224 to %dx%d, each extra a multiple of 16\n",
+                        EB_VIEWPORT_MAX_WIDTH, EB_VIEWPORT_MAX_HEIGHT);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--skip-intro") == 0) {
             platform_skip_intro = true;
         } else if (strcmp(argv[i], "--verbose") == 0) {
@@ -90,21 +163,31 @@ int main(int argc, char *argv[]) {
                 verbose_level++;
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            fprintf(stderr, "Usage: %s [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--verbose] [--verify ROM] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
+            fprintf(stderr, "Usage: %s [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--verify ROM] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
                     argv[0]);
             return 1;
         }
     }
 
-    if (record_active() && !platform_headless) {
+    if ((video_path || audio_path) && !platform_headless) {
         fprintf(stderr, "--record-video/--record-audio need --headless\n");
         return 1;
     }
 
+#ifdef EB_RUNTIME_ASSETS
+    /* Load the asset pack, building it from the player's ROM on first launch.
+     * Runs before SDL_Init: video/audio init already read assets. */
+    if (!platform_assets_init(pack_path, rom_path, no_mods ? "" : mods_path))
+        return 1;
+#else
+    if (pack_path || rom_path || mods_path || no_mods)
+        fprintf(stderr, "--pack/--rom/--mods ignored: this build embeds its assets\n");
+#endif
+
     /* Initialize SDL */
     uint32_t sdl_flags = SDL_INIT_TIMER;
     if (!platform_headless) {
-        sdl_flags |= SDL_INIT_VIDEO;
+        sdl_flags |= SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER; /* menu navigation */
 #ifdef EB_ENABLE_AUDIO
         sdl_flags |= SDL_INIT_AUDIO;
 #endif
@@ -113,6 +196,34 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
+
+    /* Settings (settings.ini in the pref path); --fullscreen wins for this run */
+    settings_init();
+    if (fullscreen_arg)
+        settings_override(SETTING_FULLSCREEN, 1);
+    if (run_button_arg)
+        settings_override(SETTING_RUN_BUTTON, 1);
+    if (faster_text_arg)
+        settings_override(SETTING_FASTER_TEXT, 1);
+
+    /* Viewport size: --viewport, else the aspect-ratio setting (a headless run
+     * keeps the build's size, so scripted results don't depend on settings) */
+    if (viewport_w) {
+        if (!viewport_set(viewport_w, viewport_h)) {
+            fprintf(stderr, "--viewport %dx%d: this build has a fixed %dx%d viewport\n",
+                    viewport_w, viewport_h, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+            return 1;
+        }
+    } else if (!platform_headless) {
+        int w, h;
+        settings_aspect_size(settings_get(SETTING_ASPECT), &w, &h);
+        viewport_set(w, h);
+    }
+
+    /* Raw video advertises a single size for the whole stream. */
+    if ((video_path && !record_open_video(video_path)) ||
+        (audio_path && !record_open_audio(audio_path)))
+        return 1;
 
     /* Initialize subsystems */
     if (!platform_video_init()) {
@@ -186,5 +297,5 @@ int main(int argc, char *argv[]) {
     verify_shutdown();
 #endif
 
-    return 0;
+    return menu_restart_requested() ? restart_game(argv) : 0;
 }

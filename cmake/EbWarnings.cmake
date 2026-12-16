@@ -17,8 +17,8 @@ set(EB_WARNING_FLAGS
     -Wno-unused-parameter
     -Wshadow
     -Wsign-compare
-    -Wstrict-prototypes
-    -Wmissing-prototypes
+    $<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes>
+    $<$<COMPILE_LANGUAGE:C>:-Wmissing-prototypes>
     -Wimplicit-fallthrough
     -Wvla
 )

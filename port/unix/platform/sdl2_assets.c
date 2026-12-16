@@ -1,0 +1,575 @@
+/*
+ * First-launch asset setup for EB_RUNTIME_ASSETS builds (src/data/asset_pack.h).
+ *
+ * The game embeds no assets. At startup it loads assets.svpack from the SDL
+ * preferences directory. If that is missing or was built for a different
+ * asset set, it looks for the player's ROM (*.sfc / *.smc next to the
+ * executable, then in the preferences directory, then earthbound.sfc in the
+ * working directory for development checkouts), runs the bundled setup tool
+ * (saturnvalley-setup, a frozen `ebtools build-pack`; falls back to `ebtools`
+ * on PATH for development checkouts) to build the pack, and loads it.
+ *
+ * After the pack loads, mods are applied: every folder in the mods folder
+ * (pref_dir/mods, or --mods DIR) is one mod, holding asset files under their
+ * paths from src/data/runtime/asset_list.txt. Mods apply in saved order
+ * (later overrides earlier).
+ */
+#ifdef EB_RUNTIME_ASSETS
+
+#include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "data/asset_pack.h"
+#include "embedded_assets.h"
+#include "sdl2_mods.h"
+#include "platform/platform.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#define PATH_SEP "\\"
+#define SETUP_EXE "saturnvalley-setup.exe"
+#else
+#include <dirent.h>
+#include <spawn.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#define PATH_SEP "/"
+#define SETUP_EXE "saturnvalley-setup"
+extern char **environ;
+#endif
+
+#define PACK_FILE_NAME "assets.svpack"
+#define MODS_DIR_NAME "mods"
+#define SV_ORG "SaturnValley"
+#define SV_APP "SaturnValley"
+
+bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override);
+
+static void report(bool error, const char *title, const char *msg) {
+    fprintf(stderr, "%s: %s\n", title, msg);
+    if (!platform_headless)
+        SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, title, msg, NULL);
+}
+
+static bool file_exists(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return false;
+    fclose(f);
+    return true;
+}
+
+/* First *.sfc / *.smc in dir (a directory path ending in a separator). */
+static bool find_rom_in(const char *dir, char *out, size_t out_size) {
+    if (!dir)
+        return false;
+#ifdef _WIN32
+    static const char *const patterns[] = {"*.sfc", "*.smc"};
+    for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
+        char pattern[1024];
+        snprintf(pattern, sizeof(pattern), "%s%s", dir, patterns[i]);
+        WIN32_FIND_DATAA fd;
+        HANDLE h = FindFirstFileA(pattern, &fd);
+        if (h == INVALID_HANDLE_VALUE)
+            continue;
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                snprintf(out, out_size, "%s%s", dir, fd.cFileName);
+                FindClose(h);
+                return true;
+            }
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    return false;
+#else
+    DIR *d = opendir(dir);
+    if (!d)
+        return false;
+    struct dirent *e;
+    bool found = false;
+    while (!found && (e = readdir(d)) != NULL) {
+        size_t n = strlen(e->d_name);
+        if (n > 4 && (strcasecmp(e->d_name + n - 4, ".sfc") == 0 || strcasecmp(e->d_name + n - 4, ".smc") == 0)) {
+            snprintf(out, out_size, "%s%s", dir, e->d_name);
+            struct stat st;
+            found = stat(out, &st) == 0 && S_ISREG(st.st_mode);
+        }
+    }
+    closedir(d);
+    return found;
+#endif
+}
+
+/* Run `tool [prefix_arg] rom out`; returns the tool's exit status (-1 if it could not start). */
+static int run_tool(const char *tool, const char *prefix_arg, const char *rom, const char *out, bool search_path) {
+#ifdef _WIN32
+    /* Quote every argument; paths here never contain '"'. */
+    char cmd[4096];
+    if (prefix_arg)
+        snprintf(cmd, sizeof(cmd), "\"%s\" %s \"%s\" \"%s\"", tool, prefix_arg, rom, out);
+    else
+        snprintf(cmd, sizeof(cmd), "\"%s\" \"%s\" \"%s\"", tool, rom, out);
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    memset(&pi, 0, sizeof(pi));
+    if (!CreateProcessA(search_path ? NULL : tool, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+        return -1;
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return (int)code;
+#else
+    char *argv[5];
+    int n = 0;
+    argv[n++] = (char *)tool;
+    if (prefix_arg)
+        argv[n++] = (char *)prefix_arg;
+    argv[n++] = (char *)rom;
+    argv[n++] = (char *)out;
+    argv[n] = NULL;
+    pid_t pid;
+    int rc = search_path ? posix_spawnp(&pid, tool, NULL, NULL, argv, environ)
+                         : posix_spawn(&pid, tool, NULL, NULL, argv, environ);
+    if (rc != 0)
+        return -1;
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0)
+        return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
+/* Build the pack with the bundled setup tool, or `ebtools build-pack` from PATH. */
+static bool build_pack(const char *base_dir, const char *rom, const char *pack) {
+    fprintf(stderr, "Building game data from %s (first launch; this takes a minute)...\n", rom);
+    int rc = -1;
+    if (base_dir) {
+        char setup[1024];
+        snprintf(setup, sizeof(setup), "%s%s", base_dir, SETUP_EXE);
+        if (file_exists(setup))
+            rc = run_tool(setup, NULL, rom, pack, false);
+    }
+    if (rc == -1)
+        rc = run_tool("ebtools", "build-pack", rom, pack, true);
+    if (rc != 0)
+        fprintf(stderr, "Asset setup %s (status %d)\n", rc == -1 ? "tool not found" : "failed", rc);
+    return rc == 0;
+}
+
+/* ---- Mods: mods/<mod name>/<asset path> files replace pack assets ---- */
+
+static DesktopMod *inventory;
+static int mod_count;
+static bool bypassed;
+static char order_path[2048];
+static DesktopMod *owners[ASSET_COUNT];
+
+int mods_count(void) { return mod_count; }
+bool mods_bypassed(void) { return bypassed; }
+const DesktopMod *mods_get(int i) { return i >= 0 && i < mod_count ? &inventory[i] : NULL; }
+
+static void read_manifest(DesktopMod *mod, const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *value = strchr(line, '=');
+        if (!value)
+            continue;
+        *value++ = 0;
+        if (!strcmp(line, "name"))
+            SDL_strlcpy(mod->name, value, sizeof(mod->name));
+        else if (!strcmp(line, "author"))
+            SDL_strlcpy(mod->author, value, sizeof(mod->author));
+        else if (!strcmp(line, "version"))
+            SDL_strlcpy(mod->version, value, sizeof(mod->version));
+        else if (!strcmp(line, "description"))
+            SDL_strlcpy(mod->description, value, sizeof(mod->description));
+    }
+    fclose(f);
+}
+
+/* Check command boundaries and the terminator without decoding into game memory. */
+static bool complete_lzhal(const uint8_t *data, size_t size) {
+    size_t pos = 0;
+    while (pos < size) {
+        unsigned cmd = data[pos++];
+        if (cmd == 255)
+            return pos > 1;
+        unsigned op = cmd >> 5, length = (cmd & 31) + 1;
+        if (op == 7) {
+            if (pos == size)
+                return false;
+            op = (cmd >> 2) & 7;
+            length = ((cmd & 3) << 8) + data[pos++] + 1;
+        }
+        pos += op == 0 ? length : (op == 1 || op == 3) ? 1 : 2;
+    }
+    return false;
+}
+
+static const char *check_asset(int id, const char *rel, const uint8_t *data, size_t size) {
+    const char *ext = strrchr(rel, '.');
+    size_t expected = *embedded_assets[id].size_ptr;
+    if (!size && expected)
+        return "empty replacement";
+    if (ext && !SDL_strcasecmp(ext, ".lzhal"))
+        return complete_lzhal(data, size) ? NULL : "incomplete LZHAL stream";
+    /* Fixed layouts are indexed directly. Dialogue and menu strings can vary. */
+    if (ext && (!SDL_strcasecmp(ext, ".pal") || !SDL_strcasecmp(ext, ".raw") ||
+                !SDL_strcasecmp(ext, ".gfx") || !SDL_strncasecmp(rel, "US/fonts/", 9) ||
+                !SDL_strncasecmp(rel, "data/", 5)) && size != expected)
+        return "wrong size for fixed layout";
+    return NULL;
+}
+
+static bool apply_mod_file(DesktopMod *entry, const char *rel, const char *full) {
+    const char *mod = entry->folder;
+    if (!SDL_strcasecmp(rel, "mod.ini"))
+        return false;
+    entry->skipped++;
+    int id = asset_pack_find(rel);
+    if (id < 0) {
+        fprintf(stderr, "Mod %s: %s is not an asset path (file skipped)\n", mod, rel);
+        return false;
+    }
+    FILE *f = fopen(full, "rb");
+    if (!f) {
+        fprintf(stderr, "Mod %s: cannot open %s (file skipped)\n", mod, rel);
+        return false;
+    }
+    uint8_t *buf = NULL;
+    size_t size = 0;
+    if (fseek(f, 0, SEEK_END) == 0) {
+        long end = ftell(f);
+        if (end >= 0 && fseek(f, 0, SEEK_SET) == 0) {
+            size = (size_t)end;
+            buf = malloc(size ? size : 1);
+            if (buf && size && fread(buf, 1, size, f) != size) {
+                free(buf);
+                buf = NULL;
+            }
+        }
+    }
+    fclose(f);
+    if (!buf) {
+        fprintf(stderr, "Mod %s: cannot read %s (file skipped)\n", mod, rel);
+        return false;
+    }
+    const char *issue = check_asset(id, rel, buf, size);
+    if (issue) {
+        fprintf(stderr, "Mod %s: %s: %s (file skipped)\n", mod, rel, issue);
+        free(buf);
+        return false;
+    }
+    if (!asset_pack_override(id, buf, size)) {
+        free(buf);
+        return false;
+    }
+    if (owners[id]) {
+        DesktopMod *prev = owners[id];
+        fprintf(stderr, "Mod conflict: %s overrides %s: %s\n", mod, prev->folder, rel);
+        entry->conflicts++;
+        prev->conflicts++;
+        snprintf(entry->conflict, sizeof(entry->conflict), "Overrides %s. See log for files.", prev->folder);
+        snprintf(prev->conflict, sizeof(prev->conflict), "Replaced by %s. See log for files.", mod);
+    }
+    owners[id] = entry;
+    entry->skipped--;
+    return true;
+}
+
+/* Walk one mod folder; returns the number of files applied. */
+static int walk_mod(DesktopMod *mod, const char *dir, const char *rel) {
+    int applied = 0;
+#ifdef _WIN32
+    char pattern[2048];
+    snprintf(pattern, sizeof(pattern), "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    do {
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0)
+            continue;
+        char full[2048], sub[1024];
+        snprintf(full, sizeof(full), "%s\\%s", dir, fd.cFileName);
+        if (rel[0])
+            snprintf(sub, sizeof(sub), "%s/%s", rel, fd.cFileName);
+        else
+            snprintf(sub, sizeof(sub), "%s", fd.cFileName);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            applied += walk_mod(mod, full, sub);
+        else if (apply_mod_file(mod, sub, full))
+            applied++;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(dir);
+    if (!d)
+        return 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        char full[2048], sub[1024];
+        snprintf(full, sizeof(full), "%s/%s", dir, e->d_name);
+        if (rel[0])
+            snprintf(sub, sizeof(sub), "%s/%s", rel, e->d_name);
+        else
+            snprintf(sub, sizeof(sub), "%s", e->d_name);
+        struct stat st;
+        if (stat(full, &st) != 0)
+            continue;
+        if (S_ISDIR(st.st_mode))
+            applied += walk_mod(mod, full, sub);
+        else if (S_ISREG(st.st_mode) && apply_mod_file(mod, sub, full))
+            applied++;
+    }
+    closedir(d);
+#endif
+    return applied;
+}
+
+static int cmp_names(const void *a, const void *b) {
+    const char *x = *(char *const *)a, *y = *(char *const *)b;
+    int cmp = SDL_strcasecmp(x, y);
+    return cmp ? cmp : strcmp(x, y);
+}
+
+/* Add one mod folder name to the list (grows the list as needed). */
+static void add_mod_name(char ***mods, size_t *count, size_t *cap, const char *name) {
+    if (*count == *cap) {
+        size_t ncap = *cap ? *cap * 2 : 8;
+        char **grown = realloc(*mods, ncap * sizeof(**mods));
+        if (!grown)
+            return;
+        *mods = grown;
+        *cap = ncap;
+    }
+    char *copy = strdup(name);
+    if (copy)
+        (*mods)[(*count)++] = copy;
+}
+
+/* Edits describe the next launch. Never swap assets referenced by a running game. */
+static bool save_order(void) {
+    char tmp[sizeof(order_path) + 8];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", order_path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f)
+        return false;
+    for (int i = 0; i < mod_count; ++i)
+        fprintf(f, "%c%s\n", inventory[i].enabled ? '+' : '-', inventory[i].folder);
+    bool failed = ferror(f) != 0;
+    if (fclose(f) != 0 || failed)
+        return false;
+#ifdef _WIN32
+    return MoveFileExA(tmp, order_path, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+    return rename(tmp, order_path) == 0;
+#endif
+}
+
+bool mods_toggle(int index) {
+    if (!mods_get(index))
+        return false;
+    inventory[index].enabled = !inventory[index].enabled;
+    if (save_order())
+        return true;
+    inventory[index].enabled = !inventory[index].enabled;
+    return false;
+}
+
+bool mods_move(int index, int direction) {
+    if (!mods_get(index) || (direction != -1 && direction != 1) || !mods_get(index + direction))
+        return false;
+    DesktopMod *a = &inventory[index], *b = &inventory[index + direction];
+    DesktopMod tmp = *a;
+    *a = *b;
+    *b = tmp;
+    if (save_order())
+        return true;
+    *b = *a;
+    *a = tmp;
+    return false;
+}
+
+/* Saved order first, then new folders in case-insensitive name order. */
+static void apply_mods(const char *mods_dir) {
+    if (!*mods_dir) {
+        bypassed = true;
+        return;
+    }
+    char **mods = NULL;
+    size_t count = 0, cap = 0;
+#ifdef _WIN32
+    char pattern[2048];
+    snprintf(pattern, sizeof(pattern), "%s\\*", mods_dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            continue;
+        if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0)
+            continue;
+        add_mod_name(&mods, &count, &cap, fd.cFileName);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(mods_dir);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        char full[2048];
+        snprintf(full, sizeof(full), "%s/%s", mods_dir, e->d_name);
+        struct stat st;
+        if (stat(full, &st) != 0 || !S_ISDIR(st.st_mode))
+            continue;
+        add_mod_name(&mods, &count, &cap, e->d_name);
+    }
+    closedir(d);
+#endif
+    if (count == 0) {
+        free(mods);
+        return;
+    }
+    qsort(mods, count, sizeof(*mods), cmp_names);
+    inventory = calloc(count, sizeof(*inventory));
+    if (!inventory) {
+        for (size_t i = 0; i < count; ++i)
+            free(mods[i]);
+        free(mods);
+        return;
+    }
+    snprintf(order_path, sizeof(order_path), "%s" PATH_SEP "saturnvalley.order", mods_dir);
+    FILE *order = fopen(order_path, "rb");
+    if (order) {
+        char line[1024];
+        while (fgets(line, sizeof(line), order)) {
+            line[strcspn(line, "\r\n")] = 0;
+            if (*line != '+' && *line != '-')
+                continue;
+            for (size_t i = 0; i < count; ++i) {
+                if (mods[i] && !strcmp(mods[i], line + 1)) {
+                    inventory[mod_count++] = (DesktopMod){.folder = mods[i], .enabled = *line == '+'};
+                    mods[i] = NULL;
+                    break;
+                }
+            }
+        }
+        fclose(order);
+    }
+    for (size_t i = 0; i < count; ++i)
+        if (mods[i])
+            inventory[mod_count++] = (DesktopMod){.folder = mods[i], .enabled = true};
+    for (int i = 0; i < mod_count; ++i) {
+        DesktopMod *mod = &inventory[i];
+        char dir[2048], manifest[2080];
+        snprintf(dir, sizeof(dir), "%s" PATH_SEP "%s", mods_dir, mod->folder);
+        snprintf(manifest, sizeof(manifest), "%s" PATH_SEP "mod.ini", dir);
+        read_manifest(mod, manifest);
+        if (!mod->enabled)
+            continue;
+        mod->applied = walk_mod(mod, dir, "");
+        fprintf(stderr, "Mod %s: %d asset file(s) overridden, %d skipped\n",
+                mod->folder, mod->applied, mod->skipped);
+    }
+    free(mods);
+}
+
+bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override) {
+    char *pref_dir = SDL_GetPrefPath(SV_ORG, SV_APP);
+    char *base_dir = SDL_GetBasePath();
+    char pack[1024];
+    char rom[1024];
+    char mods[1024];
+    char err[256] = "";
+    char msg[2048];
+    bool ok = false;
+
+    if (pack_override)
+        snprintf(pack, sizeof(pack), "%s", pack_override);
+    else if (pref_dir)
+        snprintf(pack, sizeof(pack), "%s%s", pref_dir, PACK_FILE_NAME);
+    else {
+        report(true, "SaturnValley", "Cannot find a folder to store the game data in.");
+        goto done;
+    }
+
+    if (asset_pack_probe(pack) != ASSET_PACK_OK) {
+        bool have_rom = false;
+        if (rom_override) {
+            snprintf(rom, sizeof(rom), "%s", rom_override);
+            have_rom = file_exists(rom);
+        }
+        if (!have_rom)
+            have_rom = find_rom_in(base_dir, rom, sizeof(rom)) || find_rom_in(pref_dir, rom, sizeof(rom));
+        if (!have_rom) {
+            /* Development checkouts keep the ROM in the repo root as earthbound.sfc
+             * and run the game from there (README, playtest harness). */
+            snprintf(rom, sizeof(rom), "earthbound.sfc");
+            have_rom = file_exists(rom);
+        }
+        if (!have_rom) {
+            snprintf(msg, sizeof(msg),
+                     "SaturnValley builds its game data from your own EarthBound (USA) ROM "
+                     "the first time it starts, and no ROM was found.\n\n"
+                     "Copy your .sfc (or .smc) file into this folder:\n\n%s\n\n"
+                     "or into:\n\n%s\n\nthen start the game again.",
+                     base_dir ? base_dir : "(the game's folder)", pref_dir ? pref_dir : "(unavailable)");
+            report(true, "SaturnValley - ROM needed", msg);
+            goto done;
+        }
+        if (!build_pack(base_dir, rom, pack)) {
+            snprintf(msg, sizeof(msg),
+                     "Could not build the game data from:\n\n%s\n\n"
+                     "It must be an unmodified EarthBound (USA) ROM. If the setup tool "
+                     "(%s) is missing from the game's folder, reinstall the game.",
+                     rom, SETUP_EXE);
+            report(true, "SaturnValley - setup failed", msg);
+            goto done;
+        }
+    }
+
+    AssetPackStatus st = asset_pack_load(pack, err, sizeof(err));
+    if (st != ASSET_PACK_OK) {
+        snprintf(msg, sizeof(msg), "Could not load the game data (%s):\n\n%s\n\nDelete it to rebuild it.", err, pack);
+        report(true, "SaturnValley", msg);
+        goto done;
+    }
+
+    if (mods_override)
+        apply_mods(mods_override);
+    else if (pref_dir) {
+        snprintf(mods, sizeof(mods), "%s%s", pref_dir, MODS_DIR_NAME);
+        apply_mods(mods);
+    }
+    ok = true;
+
+done:
+    SDL_free(pref_dir);
+    SDL_free(base_dir);
+    return ok;
+}
+
+#endif /* EB_RUNTIME_ASSETS */

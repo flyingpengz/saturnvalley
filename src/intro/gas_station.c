@@ -197,7 +197,7 @@ static void gas_station_load(void) {
  * 0. Check-at-top so it yields exactly 30 frames before the terminal pop (which
  * does not yield). */
 static StepResult gas_station_final_wait_step(GasStationState *s) {
-    if (s->remaining == 0 || platform_input_get_pad_new())
+    if (s->remaining == 0 || platform_input_get_pad_new() || platform_input_mouse_clicked())
         return STEP_RESULT_POP(0);
     s->remaining--;
     return STEP_RESULT_CONTINUE();
@@ -222,7 +222,7 @@ static StepResult gas_station_fade_step(GasStationState *s) {
         s->remaining = 30;
         return gas_station_final_wait_step(s);
     }
-    if (platform_input_get_pad_new())
+    if (platform_input_get_pad_new() || platform_input_mouse_clicked())
         return STEP_RESULT_POP(1);
     update_map_palette_animation();
     sync_palettes_to_cgram();
@@ -245,7 +245,7 @@ StepResult mode_step_gas_station(ModeState *st) {
     switch ((GasStationPhase)s->phase) {
     case GS_PH1:
         /* 236-frame red-static intro with the NMI brightness fade-in. */
-        if (platform_input_get_pad_new())
+        if (platform_input_get_pad_new() || platform_input_mouse_clicked())
             return STEP_RESULT_POP(1);
         battle_bg_update();
         if (s->brightness_fading) {
@@ -272,7 +272,7 @@ StepResult mode_step_gas_station(ModeState *st) {
         /* 480-frame palette interpolation + battle BG animation. The group-2
          * save/restore keeps UPDATE_MAP_PALETTE_ANIMATION from disturbing the
          * battle BG's own palette cycling. */
-        if (platform_input_get_pad_new())
+        if (platform_input_get_pad_new() || platform_input_mouse_clicked())
             return STEP_RESULT_POP(1);
         memcpy(map_palette_backup, &ert.palettes[32], sizeof(map_palette_backup));
         update_map_palette_animation();
@@ -309,7 +309,7 @@ StepResult mode_step_gas_station(ModeState *st) {
             s->phase = GS_PH4;
             goto ph4_run;
         }
-        if (platform_input_get_pad_new())
+        if (platform_input_get_pad_new() || platform_input_mouse_clicked())
             return STEP_RESULT_POP(1);
         s->remaining--;
         return STEP_RESULT_CONTINUE();
@@ -317,7 +317,7 @@ StepResult mode_step_gas_station(ModeState *st) {
     case GS_PH4:
         /* Run EVENT_860 until its script clears. A button skip deactivates the
          * entity first (the blocking post-yield check). */
-        if (platform_input_get_pad_new()) {
+        if (platform_input_get_pad_new() || platform_input_mouse_clicked()) {
             deactivate_entity(s->entity_offset);
             return STEP_RESULT_POP(1);
         }

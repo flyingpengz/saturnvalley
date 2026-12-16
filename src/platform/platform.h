@@ -97,6 +97,21 @@ void platform_input_poll(void);                       /* sample hardware — cal
 uint16_t platform_input_get_pad(void);                /* bitmask of currently held buttons (pad.h PAD_* flags) */
 uint16_t platform_input_get_pad_new(void);            /* bitmask of buttons pressed this frame (not held last frame) */
 uint16_t platform_input_get_aux(void);                /* bitmask of currently held aux buttons (AUX_* flags) */
+/* Mouse (desktop): the pointer in game-picture pixels (viewport coordinates,
+ * origin at the top-left of the picture) and the move/left-click edges since
+ * the last poll. Returns false when there is no usable pointer over the
+ * picture (headless runs, or the pointer is outside it). */
+bool platform_input_mouse(int *x, int *y, bool *moved, bool *clicked);
+/* True on a frame with a left-click on the game picture (headless scripts
+ * inject it too). Text prompts and intro screens take it as a button press. */
+bool platform_input_mouse_clicked(void);
+/* Typed text since the last poll (desktop keyboard, ASCII). A Backspace key
+ * press is reported as '\b'. Returns "" when nothing was typed. */
+const char *platform_input_text(void);
+/* Desktop keyboard text entry (the naming keyboard). While on, the modifier
+ * keys (Shift, Ctrl, Alt) do not act as game buttons, so Shift types capitals
+ * and does not cancel. */
+void platform_input_text_mode(bool on);
 bool platform_input_quit_requested(void);             /* user wants to exit (e.g. window close, Escape) */
 void platform_request_quit(void);                     /* programmatic quit (e.g. from game menu) */
 

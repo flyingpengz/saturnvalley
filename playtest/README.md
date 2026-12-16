@@ -54,7 +54,7 @@ Session files are in `playtest/out/sessions/NAME/`:
 | `start.srm` / `save.srm` | the save the session started from / the live SRAM (in-game saves land here) |
 | `shots/` | screenshots and `--sheet` images |
 | `snaps/` | `snap` savestates |
-| `debug/` | `aux F1` dumps: screenshot BMP, VRAM, CGRAM, PPU registers, VRAM tile sheets |
+| `debug/` | `aux F8` dumps: screenshot BMP, VRAM, CGRAM, PPU registers, VRAM tile sheets |
 
 `pt.py history NAME` prints `history.play` (`--no-boot` drops the boot batch,
 so `run.py` can play it, since it boots by itself). `pt.py replay NAME NEW`
@@ -166,7 +166,10 @@ Instant (no frame passes):
 | `padlog FILE\|off` | port only: write the pad of every later frame to FILE, one hex word a line. `playtest/padlog_body.py FILE` turns it into a fixed-length autodiff body (see "Writing a long scenario") |
 | `regs` / `overclock MODE` | emu only: print `REGS PC=... (FUNCTION+OFF) A= S=` (where a hang spins) / change snes9x's CPU overclock mid-run (`light`, `compatible`, `max`, `disabled`) |
 | `peek SYMBOL [INDEX] [COUNT]` | print `PEEK SYMBOL[INDEX] HHHH ...`, COUNT 16-bit WRAM words from SYMBOL + 2*INDEX (entity tables by slot, e.g. `peek ENTITY_OBSTACLE_FLAGS 2`). The port knows only `BUFFER` (its `ert.buffer`, 20 KB, vs the asm's $7F0000): put `peek BUFFER I N` after each `digest` of both autodiff scripts to see when the two buffers' bytes diverge |
-| `aux F1\|F5\|F6\|F7` | pulse a debug key. F1 dumps PPU/VRAM/CGRAM into `debug/` (in the session dir). F5 also requests the debug menu, which opens on the next overworld frame (even mid-cutscene) and takes input: prefer `debug on` |
+| `mouse X Y [click\|move]` | put the mouse pointer on game-picture pixel (X,Y) for this frame; `click` also presses the left button, so a menu option, battle target or naming key under it is picked (`move` only hovers); a click also advances a text prompt or skips an intro screen |
+| `type TEXT` | type TEXT on the naming keyboard; `\b` is a Backspace |
+| `run on\|off` | hold or release the Run action (the Gameplay > Run button option; start with `--run-button`) |
+| `aux F8\|F5\|F6\|F7` | pulse a debug key (`F1` is still accepted for F8). F8 dumps PPU/VRAM/CGRAM into `debug/` (in the session dir). F5 also requests the debug menu, which opens on the next overworld frame (even mid-cutscene) and takes input: prefer `debug on` |
 | `sync ID` | print `SYNC ID` (pt.py uses this) |
 | `note TEXT` | print `> TEXT` (pt.py logs each batch with it) |
 | `mark TEXT` | print `MARK n=FRAMES frame=F TEXT`, FRAMES = frames recorded so far (`pt.py video` chapters) |
@@ -179,6 +182,7 @@ Between frames (at the main-loop root):
 |---|---|
 | `teleport X Y [DIR]` | move the party to world pixel X,Y and reload map, NPCs, music (needs `idle`, else prints `ERR ... not idle: REASON`). DIR 0-7, 0=up clockwise, default 4=down |
 | `warp NAME\|N` / `warps` | teleport to a PSI Teleport town (`warp summers`) / list them |
+| `viewport WxH` | ask for a new viewport size (as the aspect-ratio setting); unavailable during video capture, otherwise it takes effect at the next map load (`warp`, `teleport`, a door) |
 | `snap NAME` / `restore NAME` | save / load a savestate in `snaps/` (same process only) |
 
 What `teleport`/`warp` reset: they run `initialize_map` (as the debug-menu

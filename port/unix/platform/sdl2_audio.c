@@ -1,6 +1,8 @@
 #include "platform/platform.h"
 #include "game_main.h"
 #include "game/audio.h"
+#include "sdl2_settings.h"
+#include "sdl2_audio.h"
 
 #ifdef EB_ENABLE_AUDIO
 
@@ -66,6 +68,14 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
             filled += remaining;
         }
     }
+
+    /* Master volume (setting): scale the mixed output; 100% leaves it untouched */
+    int volume = settings_get(SETTING_MASTER_VOLUME);
+    if (volume < 100) {
+        int32_t gain = volume * 65536 / 100;
+        for (int i = 0; i < total_samples * 2; i++)
+            out[i] = (int16_t)(((int32_t)out[i] * gain) >> 16);
+    }
 }
 
 bool platform_audio_init(void) {
@@ -108,6 +118,11 @@ void platform_audio_shutdown(void) {
     }
 }
 
+void platform_audio_set_paused(bool paused) {
+    if (audio_device)
+        SDL_PauseAudioDevice(audio_device, paused ? 1 : 0);
+}
+
 void platform_audio_lock(void) {
     if (audio_mutex) SDL_LockMutex(audio_mutex);
 }
@@ -122,5 +137,6 @@ bool platform_audio_init(void) { return true; }
 void platform_audio_shutdown(void) {}
 void platform_audio_lock(void) {}
 void platform_audio_unlock(void) {}
+void platform_audio_set_paused(bool paused) { (void)paused; }
 
 #endif /* EB_ENABLE_AUDIO */

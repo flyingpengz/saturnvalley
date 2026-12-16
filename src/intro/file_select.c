@@ -713,6 +713,59 @@ static bool kb_is_valid_stop(bool has_dont_care, int text_x, int text_y) {
     return false;
 }
 
+/* EB character code for a typed ASCII character, or 0 when the naming
+   keyboard has no such key. */
+static uint8_t kb_typed_to_eb(char c) {
+    if (c >= 'A' && c <= 'Z') return (uint8_t)(0x71 + (c - 'A'));
+    if (c >= 'a' && c <= 'z') return (uint8_t)(0x91 + (c - 'a'));
+    if (c >= '0' && c <= '9') return (uint8_t)(0x60 + (c - '0'));
+    switch (c) {
+    case ' ':  return 0x50;
+    case '!':  return 0x51;
+    case '\'': return 0x57;
+    case '-':  return 0x5D;
+    case '.':  return 0x5E;
+    case '/':  return 0x5F;
+    case '?':  return 0x6F;
+    case '{':  return 0x53;
+    case '|':  return 0xAC;
+    default:   return 0;
+    }
+}
+
+/* type_queue entry for a typed Backspace (EB codes are all >= 0x50) */
+#define KB_TYPED_BACKSPACE 0x01
+
+/* Cursor stop under a game-picture pixel on the naming keyboard, packed as
+   (text_y << 8) | text_x, or -1. Keys print from the tile right of the stop,
+   one tile wide; the row-6 buttons use the width of their labels. */
+static int kb_stop_at_pixel(const TextInputState *s, const WindowInfo *kw, int mx, int my) {
+    const int left = EB_VIEWPORT_PAD_LEFT + (int)kw->x * 8;
+    const int top  = EB_VIEWPORT_PAD_TOP + (int)kw->y * 8;
+    static const int button_len[3] = { 10, 9, 2 }; /* Don't Care, Backspace, OK */
+    int best = -1, best_dist = 0x7FFF;
+    for (int ty = 0; ty < KB_TOTAL_ROWS; ty++) {
+        int row_top = top + (ty * 2 + 1) * 8;
+        if (my < row_top || my >= row_top + 16)
+            continue;
+        for (int i = 0; kb_row_stops[ty][i] >= 0; i++) {
+            int tx = kb_row_stops[ty][i];
+            if (!kb_is_valid_stop(s->has_dont_care, tx, ty))
+                continue;
+            int x0 = left + (tx + 2) * 8; /* window border, then the key tile */
+            int width = (ty == 6 && i < 3) ? button_len[i] * 8 : 16;
+            if (mx < x0 - 8 || mx >= x0 + width + 8)
+                continue;
+            int dist = mx > x0 ? mx - x0 : x0 - mx;
+            if (dist < best_dist) {
+                best_dist = dist;
+                best = (ty << 8) | tx;
+            }
+        }
+    }
+        return best;
+}
+
 /* Find next valid cursor position scanning in (dx, dy) direction.
    Matches FIND_NEXT_MENU_OPTION scanning logic:
    - Primary: scan in dy direction, keeping text_x fixed
@@ -905,7 +958,20 @@ StepResult mode_step_text_input(ModeState *st) {
     WindowInfo *nw = get_window(s->name_display_window_id);
     if (!kw || !nw) {
         close_window(WINDOW_FILE_SELECT_NAMING_KB);
+        platform_input_text_mode(false);
         return STEP_RESULT_POP(-1);
+    }
+
+    /* Text typed on the PC keyboard joins the queue on every frame of this
+       mode, even frames that read no pad input. One character is entered per
+       frame, as a key press on the keyboard does. */
+    {
+        const char *typed = platform_input_text();
+        for (; typed && *typed; typed++) {
+            uint8_t eb = (*typed == '\b') ? KB_TYPED_BACKSPACE : kb_typed_to_eb(*typed);
+            if (eb && s->type_len < sizeof(s->type_queue))
+                s->type_queue[s->type_len++] = eb;
+        }
     }
 
     /* --- Input handling (skipped on the first frame: no yield has happened
@@ -968,6 +1034,7 @@ StepResult mode_step_text_input(ModeState *st) {
             if (s->kb_op == KB_OP_BACKSPACE_EXIT) {
                 /* Backspace on an empty name: TRUE -> @RETURN */
                 close_window(WINDOW_FILE_SELECT_NAMING_KB);
+                platform_input_text_mode(false);
                 return STEP_RESULT_POP(-1);
             }
             rand_ticks++; /* @RENDER_CURSOR */
@@ -1010,6 +1077,49 @@ StepResult mode_step_text_input(ModeState *st) {
 
         /* `confirm_request` replaces the blocking loop's `goto confirm_name`. */
         bool confirm_request = false;
+
+        /* A typed character is entered as a key press on the keyboard does.
+           It is handled before the pad buttons: its key may also be a bound
+           action key (X, Z, Q), which must not press that pad button. */
+        if (s->type_len) {
+            uint8_t k = s->type_queue[0];
+            memmove(s->type_queue, s->type_queue + 1, --s->type_len);
+            if (k == KB_TYPED_BACKSPACE) {
+                play_sfx(125); /* SFX::NAMING_BACKSPACE */
+                bare = kb_start_calls(s, (s->name_pos == 0 && s->naming_index != -1)
+                                             ? KB_OP_BACKSPACE_EXIT : KB_OP_BACKSPACE, 0, 1);
+            } else {
+                play_sfx(122); /* SFX::TEXT_INPUT */
+                bare = kb_start_calls(s, KB_OP_INSERT, k, 1);
+            }
+            pressed = 0;
+            dx = dy = 0;
+        } else {
+            /* Mouse: hovering a key or button moves the cursor to it; a click
+               selects it, the same as pressing A on it. */
+            int mx, my;
+            bool mmoved = false, mclicked = false;
+            bool mouse_pick = false;
+            if (platform_input_mouse(&mx, &my, &mmoved, &mclicked) && (mmoved || mclicked)) {
+                int stop = kb_stop_at_pixel(s, kw, mx, my);
+                if (stop >= 0) {
+                    int tx = stop & 0xFF, ty = (stop >> 8) & 0xFF;
+                    if (tx != s->cur_x || ty != s->cur_y) {
+                        s->cur_x = (int16_t)tx;
+                        s->cur_y = (int16_t)ty;
+                        play_sfx(123); /* NAMING_CURSOR_HORIZONTAL */
+                        rand_ticks = 1;
+                        s->skip_read = 1;
+                    }
+                    if (mclicked)
+                        mouse_pick = true;
+                }
+            }
+            if (mouse_pick) {
+                pressed |= PAD_CONFIRM;
+                dx = dy = 0;
+            }
+        }
 
         if (dx != 0 || dy != 0) {
             int found = kb_find_next(kw, s->has_dont_care, s->cur_x, s->cur_y, dx, dy);
@@ -1132,6 +1242,7 @@ StepResult mode_step_text_input(ModeState *st) {
                         name_buf[i] = s->eb_name[i];
                 }
                 close_window(WINDOW_FILE_SELECT_NAMING_KB);
+                platform_input_text_mode(false);
                 return STEP_RESULT_POP(0);
             }
         }
@@ -1225,6 +1336,9 @@ void text_input_prepare(ModeState *init, int name_target, int max_len,
     /* Create keyboard window (assembly: TEXT_INPUT_DIALOG line 43) */
     create_window(WINDOW_FILE_SELECT_NAMING_KB);
     win.current_focus_window = WINDOW_FILE_SELECT_NAMING_KB;
+    /* Shift/Ctrl/Alt type text here instead of acting as game buttons, so
+       Right Shift (Select = cancel) can make capitals. */
+    platform_input_text_mode(true);
 
     *init = (ModeState){0};
     TextInputState *s = &init->text_input;
@@ -1297,7 +1411,8 @@ StepResult mode_step_naming_prompt(ModeState *st) {
         return STEP_RESULT_CONTINUE();
     }
 
-    if (s->primed && (platform_input_get_pad_new() & PAD_TEXT_ADVANCE)) {
+    if (s->primed && ((platform_input_get_pad_new() & PAD_TEXT_ADVANCE) ||
+                      platform_input_mouse_clicked())) {
         if (s->tri_big && fw)
             tilemap[text_prompt_triangle_pos(fw)] = TRIANGLE_TILE_CLEAR;
         return STEP_RESULT_POP(0);

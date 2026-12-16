@@ -40,10 +40,24 @@ target_include_directories(earthbound_game PUBLIC
     ${TAMP_DIR}
 )
 
+# EB_RUNTIME_VIEWPORT: the viewport size can change while the game runs (the
+# desktop port's aspect-ratio setting), up to 496x240; EB_VIEWPORT_WIDTH/HEIGHT
+# are then the starting size. Off: the size is fixed at compile time.
+option(EB_RUNTIME_VIEWPORT "Viewport size chosen at runtime (up to 496x240)" OFF)
+if(EB_RUNTIME_VIEWPORT)
+    set(EB_VIEWPORT_DEFS
+        EB_RUNTIME_VIEWPORT=1
+        EB_VIEWPORT_DEFAULT_WIDTH=${EB_VIEWPORT_WIDTH}
+        EB_VIEWPORT_DEFAULT_HEIGHT=${EB_VIEWPORT_HEIGHT})
+else()
+    set(EB_VIEWPORT_DEFS
+        EB_VIEWPORT_WIDTH=${EB_VIEWPORT_WIDTH}
+        EB_VIEWPORT_HEIGHT=${EB_VIEWPORT_HEIGHT})
+endif()
+
 target_compile_definitions(earthbound_game PUBLIC
     USA=1
-    EB_VIEWPORT_WIDTH=${EB_VIEWPORT_WIDTH}
-    EB_VIEWPORT_HEIGHT=${EB_VIEWPORT_HEIGHT}
+    ${EB_VIEWPORT_DEFS}
 )
 
 # Smooth camera presentation option (game/smooth_camera.h). Desktop ports turn
@@ -83,6 +97,23 @@ eb_target_warnings(earthbound_game)
 if(NOT MSVC)
     target_compile_options(earthbound_game PRIVATE -ffunction-sections -fdata-sections)
 endif()
+
+# Runtime assets (data/asset_pack.h): the game's assets are loaded at startup
+# from a pack built from the player's ROM, instead of being compiled in. The
+# build then needs no ROM and no ebtools: the asset ids and the item/music
+# headers come from committed, names-only copies in data/runtime/
+# (regenerate with `ebtools asset-header` / `ebtools generate`). Desktop turns
+# it on; embedded ports (Pico, Game & Watch) keep INCBIN.
+option(EB_RUNTIME_ASSETS "Load game assets from a runtime pack instead of embedding them" OFF)
+
+if(EB_RUNTIME_ASSETS)
+    set(EMBED_GEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/runtime")
+    target_compile_definitions(earthbound_game PUBLIC EB_RUNTIME_ASSETS=1)
+    target_include_directories(earthbound_game PUBLIC ${EMBED_GEN_DIR})
+    set(ITEMS_HEADER "${EMBED_GEN_DIR}/items_generated.h")
+    set(MUSIC_HEADER "${EMBED_GEN_DIR}/music_generated.h")
+    option(EB_ENABLE_AUDIO "Enable audio subsystem (lakesnes SPC700/DSP emulator)" ON)
+else()
 
 # Embedded assets - game assets are compiled into the binary via incbin.h
 find_program(EBTOOLS_EXE ebtools REQUIRED)
@@ -209,6 +240,36 @@ target_include_directories(earthbound_game PUBLIC ${EMBED_GEN_DIR})
 # Suppress warnings in generated code
 set_source_files_properties(${EMBED_ARRAY} PROPERTIES COMPILE_FLAGS "-w")
 
+# Generate music_generated.h from music_tracks.json
+set(MUSIC_JSON "${CMAKE_CURRENT_SOURCE_DIR}/assets/music_tracks.json")
+set(MUSIC_HEADER "${EMBED_GEN_DIR}/music_generated.h")
+
+add_custom_command(
+    OUTPUT ${MUSIC_HEADER}
+    COMMAND ${EBTOOLS_EXE} generate music-header
+        ${MUSIC_JSON} ${MUSIC_HEADER}
+    DEPENDS ${MUSIC_JSON} ${EBTOOLS_PY_SOURCES}
+    COMMENT "Generating music_generated.h"
+)
+add_custom_target(music_header DEPENDS ${MUSIC_HEADER})
+
+# Generate items_generated.h from items.json
+set(ITEMS_JSON "${CMAKE_CURRENT_SOURCE_DIR}/assets/items/items.json")
+set(ITEMS_HEADER "${EMBED_GEN_DIR}/items_generated.h")
+
+add_custom_command(
+    OUTPUT ${ITEMS_HEADER}
+    COMMAND ${EBTOOLS_EXE} generate items-header ${ITEMS_JSON} ${ITEMS_HEADER}
+    DEPENDS ${ITEMS_JSON} ${EBTOOLS_PY_SOURCES}
+    COMMENT "Generating items_generated.h"
+)
+add_custom_target(items_header DEPENDS ${ITEMS_HEADER})
+
+# earthbound_game needs items_generated.h (included via constants.h)
+add_dependencies(earthbound_game items_header)
+
+endif() # EB_RUNTIME_ASSETS
+
 
 if(EB_ENABLE_AUDIO)
     add_library(lakesnes_audio STATIC
@@ -243,34 +304,6 @@ if(EB_ENABLE_VERIFY)
     target_include_directories(earthbound_game PUBLIC vendor/lakesnes/)
 endif()
 
-# Generate music_generated.h from music_tracks.json
-set(MUSIC_JSON "${CMAKE_CURRENT_SOURCE_DIR}/assets/music_tracks.json")
-set(MUSIC_HEADER "${EMBED_GEN_DIR}/music_generated.h")
-
-add_custom_command(
-    OUTPUT ${MUSIC_HEADER}
-    COMMAND ${EBTOOLS_EXE} generate music-header
-        ${MUSIC_JSON} ${MUSIC_HEADER}
-    DEPENDS ${MUSIC_JSON} ${EBTOOLS_PY_SOURCES}
-    COMMENT "Generating music_generated.h"
-)
-add_custom_target(music_header DEPENDS ${MUSIC_HEADER})
-
-# Generate items_generated.h from items.json
-set(ITEMS_JSON "${CMAKE_CURRENT_SOURCE_DIR}/assets/items/items.json")
-set(ITEMS_HEADER "${EMBED_GEN_DIR}/items_generated.h")
-
-add_custom_command(
-    OUTPUT ${ITEMS_HEADER}
-    COMMAND ${EBTOOLS_EXE} generate items-header ${ITEMS_JSON} ${ITEMS_HEADER}
-    DEPENDS ${ITEMS_JSON} ${EBTOOLS_PY_SOURCES}
-    COMMENT "Generating items_generated.h"
-)
-add_custom_target(items_header DEPENDS ${ITEMS_HEADER})
-
-# earthbound_game needs items_generated.h (included via constants.h)
-add_dependencies(earthbound_game items_header)
-
 # Build-time struct info generator for state dump analysis
 # Skip when cross-compiling — gen_struct_info is a host tool that can't run on the target.
 if(NOT CMAKE_CROSSCOMPILING)
@@ -278,11 +311,12 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_include_directories(gen_struct_info PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} include/ ${EMBED_GEN_DIR})
     target_compile_definitions(gen_struct_info PRIVATE
         USA=1
-        EB_VIEWPORT_WIDTH=${EB_VIEWPORT_WIDTH}
-        EB_VIEWPORT_HEIGHT=${EB_VIEWPORT_HEIGHT}
+        ${EB_VIEWPORT_DEFS}
         $<$<BOOL:${EB_ENABLE_AUDIO}>:EB_ENABLE_AUDIO=1>
     )
-    add_dependencies(gen_struct_info items_header music_header)
+    if(TARGET items_header)
+        add_dependencies(gen_struct_info items_header music_header)
+    endif()
 
     set(STRUCT_INFO_JSON "${CMAKE_CURRENT_BINARY_DIR}/struct_info.json")
     add_custom_command(

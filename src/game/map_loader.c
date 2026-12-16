@@ -17,6 +17,7 @@
  */
 
 #include "game/map_loader.h"
+#include "core/viewport.h"
 #include "core/memory.h"
 #include "game/door.h"
 #include "game/overworld.h"
@@ -603,10 +604,30 @@ void map_loader_savestate_rebind(void) {
     load_map_block_event_changes(tileset_id);
 }
 
-/* SCREEN_LEFT_X / SCREEN_TOP_Y of the SNES band (ml.screen_left_x/top_y are
- * the wide viewport's corner). */
-static int16_t band_left(void) { return (int16_t)(ml.screen_left_x + EB_VIEWPORT_PAD_LEFT / 8); }
 static int16_t band_top(void) { return (int16_t)(ml.screen_top_y + EB_VIEWPORT_PAD_TOP / 8); }
+
+/* Tile offset of the collision column loaded on horizontal scroll. It keeps
+ * the 64-column ring covering the whole wide viewport: after the ring shifts
+ * right, its left edge is 63 - (T + offset) tiles ahead of screen_left_x, which
+ * must be <= 0, so offset <= 63 - T. The asm's 9 is kept when it fits. */
+static int16_t collision_right_offset(void) {
+    int offset = 63 - EB_VIEWPORT_WIDTH / 8;
+    if (offset > 9) offset = 9;
+    if (offset < 0) offset = 0;
+    return (int16_t)offset;
+}
+
+static int16_t collision_right_tile_offset(void) {
+    return (int16_t)(EB_VIEWPORT_WIDTH / 8 + collision_right_offset());
+}
+
+/* Use the same 64-column interval for the initial fill, new rows and
+ * both scroll directions. A different left margin skips columns when the
+ * camera reverses, leaving collision flags from 512 pixels away. Keep the
+ * original SNES loader's asymmetric margins at native width. */
+static int16_t collision_left_margin(void) {
+    return EB_VIEWPORT_WIDTH == SNES_WIDTH ? 16 : (int16_t)(63 - collision_right_tile_offset());
+}
 
 /* --- LOAD_COLLISION_ROW / LOAD_COLLISION_COLUMN ---
  * ml.loaded_collision_tiles is the asm's LOADED_COLLISION_TILES: a 64x64 ring
@@ -646,12 +667,15 @@ static bool collision_tables_ready(void) {
     return ml.tile_collision_loaded && collision_arrangement_table && chunks_loaded;
 }
 
-/* LOAD_MAP_ROW + LOAD_COLLISION_ROW: ring row `row_tile`, 16 blocks from the
- * block holding tile x0 (the asm's x0 >> 2 is arithmetic). */
+/* LOAD_MAP_ROW + LOAD_COLLISION_ROW: ring row `row_tile`, 64 tiles from x0
+ * (at native size, 16 blocks from the block holding tile x0: the asm's
+ * x0 >> 2 is arithmetic; the wide view needs exact columns). */
 static void load_collision_row(int16_t row_tile, int16_t x0_tile) {
     if (!collision_tables_ready())
         return;
-    int16_t first = (int16_t)((x0_tile >> 2) * 4);
+    /* Wide view: load 64 columns from x0 exactly so the ring covers the whole
+     * wide viewport (block alignment can drop up to 3 columns on the right). */
+    int16_t first = EB_VIEWPORT_WIDTH > SNES_WIDTH ? x0_tile : (int16_t)((x0_tile >> 2) * 4);
     uint8_t *ring_row = &ml.loaded_collision_tiles[((uint16_t)row_tile & 63) * 64];
     for (int i = 0; i < 64; i++) {
         int16_t tx = (int16_t)(first + i);
@@ -659,12 +683,13 @@ static void load_collision_row(int16_t row_tile, int16_t x0_tile) {
     }
 }
 
-/* LOAD_MAP_COLUMN + LOAD_COLLISION_COLUMN: ring column `col_tile`, 16 blocks
- * from the block holding tile y0. */
+/* LOAD_MAP_COLUMN + LOAD_COLLISION_COLUMN: ring column `col_tile`, 64 tiles
+ * from y0 (at native size, 16 blocks from the block holding tile y0). */
 static void load_collision_column(int16_t col_tile, int16_t y0_tile) {
     if (!collision_tables_ready())
         return;
-    int16_t first = (int16_t)((y0_tile >> 2) * 4);
+    /* Wide view: exact start, as in load_collision_row. */
+    int16_t first = EB_VIEWPORT_WIDTH > SNES_WIDTH ? y0_tile : (int16_t)((y0_tile >> 2) * 4);
     for (int i = 0; i < 64; i++) {
         int16_t ty = (int16_t)(first + i);
         ml.loaded_collision_tiles[((uint16_t)ty & 63) * 64 + ((uint16_t)col_tile & 63)] =
@@ -1224,6 +1249,25 @@ static int collect_gutter_overrides(ActiveGutterOverride *out,
     return n;
 }
 
+/* Continue the west edges beyond the original picture, drawing only
+ * terrain already present in this pack. World block coordinates keep the
+ * pattern stationary as the camera scrolls. The authored strips below
+ * take precedence, including the half trees beside the Tenda entrance. */
+static uint16_t west_edge_block(int16_t tx, int16_t ty) {
+    int bx = tx >> 2, by = ty >> 2;
+    if (ml.loaded_tileset_combo == 18 && bx >= 28 && bx < 32 && by >= 122 && by < 152) {
+        /* Scaraba: repeat the three-block palm and wall pattern. */
+        return get_block_id(32 + (bx - 26) % 3, by);
+    }
+    if (ml.loaded_tileset_combo == 6 && bx >= 131 && bx < 135 && by >= 216 && by < 232) {
+        /* Tenda: continue the grass with paired rows of trees. */
+        if ((bx == 133 || bx == 134) && (by % 6 == 0 || by % 6 == 1))
+            return get_block_id(136 + bx - 133, 217 + by % 6);
+        return get_block_id(136, 216);
+    }
+    return 0;
+}
+
 /* Colour index (0-15) an 8x8 4bpp tile is solidly filled with, or -1 when
  * its pixels differ. Each bitplane byte of a solid tile is $00 or $FF and the
  * same on all 8 rows (planes 0/1 at bytes 0-15, planes 2/3 at 16-31). */
@@ -1290,6 +1334,16 @@ static bool band_is_void(int32_t x0, int32_t x1, int32_t y0, int32_t y1) {
     return true;
 }
 
+/* The overworld tilemaps are one 64x32-tile hardware window (two 32x32
+ * nametables side by side, one high): 512x256 px. A viewport needs
+ * ceil((7 + W) / 8) tile columns and ceil((7 + H) / 8) rows with fine scroll;
+ * src/core/types.h limits a widescreen viewport to 496x240 so the visible span
+ * always fits this window. The window is refilled relative to the scroll
+ * origin (the tile at viewport x=0), so every visible world column/row is in
+ * it at any viewport size within those limits. */
+#define MAP_TILE_WINDOW_W 64
+#define MAP_TILE_WINDOW_H 32
+
 /* Fill tilemap rows [ty_first, ty_end) of the 64x32 window whose top-left
  * world tile is (view_x_tile, view_y_tile). fill_tilemaps() fills all 32. */
 static void fill_tilemap_rows(int16_t view_x_tile, int16_t view_y_tile,
@@ -1334,8 +1388,10 @@ static void fill_tilemap_rows(int16_t view_x_tile, int16_t view_y_tile,
                       band_is_void(band_x0, band_x1, band_y0, band_y1);
 
     ActiveGutterOverride gutter[MAX_ACTIVE_GUTTER_OVERRIDES];
-    int gutter_count = collect_gutter_overrides(gutter, view_x_tile, view_x_tile + 63,
-                                                view_y_tile, view_y_tile + 31,
+    int gutter_count = collect_gutter_overrides(gutter, view_x_tile,
+                                                view_x_tile + MAP_TILE_WINDOW_W - 1,
+                                                view_y_tile,
+                                                view_y_tile + MAP_TILE_WINDOW_H - 1,
                                                 band_x0, band_x1, band_y0, band_y1);
 
     /* BG1 tilemap at VRAM byte $7000 (word $3800), 64×32 entries.
@@ -1346,13 +1402,17 @@ static void fill_tilemap_rows(int16_t view_x_tile, int16_t view_y_tile,
         int16_t world_ty = view_y_tile + ty;
         uint8_t sub_row = (uint16_t)world_ty & 3;   /* row within block (0-3) */
 
-        for (int tx = 0; tx < 64; tx++) {
+        for (int tx = 0; tx < MAP_TILE_WINDOW_W; tx++) {
             int16_t world_tx = view_x_tile + tx;
             uint8_t sub_col = (uint16_t)world_tx & 3;   /* column within block (0-3) */
 
             /* In-bounds tiles in a sector matching the loaded tileset combo
              * render their real block; everything else keeps block 0. */
             uint16_t block_id = visible_block_id(world_tx, world_ty);
+
+            if (!block_id && world_tx < band_x0 && EB_VIEWPORT_WIDTH > SNES_WIDTH &&
+                !tile_in_loaded_area(world_tx, world_ty))
+                block_id = west_edge_block(world_tx, world_ty);
 
             if (gutter_count && !tile_in_loaded_area(world_tx, world_ty)) {
                 for (int g = 0; g < gutter_count; g++) {
@@ -1415,7 +1475,8 @@ static void fill_tilemap_rows(int16_t view_x_tile, int16_t view_y_tile,
 
 static void fill_tilemaps(int16_t view_x_tile, int16_t view_y_tile,
                           uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
-    fill_tilemap_rows(view_x_tile, view_y_tile, cam_x_pixels, cam_y_pixels, 0, 32);
+    fill_tilemap_rows(view_x_tile, view_y_tile, cam_x_pixels, cam_y_pixels,
+                      0, MAP_TILE_WINDOW_H);
 }
 
 /* --- LOAD_MAP_ROW_AT_SCROLL_POS ---
@@ -2261,6 +2322,19 @@ void load_your_sanctuary_location(uint16_t sanctuary_idx) {
     ml.loaded_your_sanctuary_locations[sanctuary_idx] = 1;
 }
 
+/* NPC coordinates are at the feet. Wide views scan one tile beyond the
+ * largest sprite extent (8 tiles across, 10 high), including partial scroll.
+ * Keep the original 256-wide spawn order and timing. */
+enum { NPC_HALF_WIDTH_TILES = 4, NPC_HEIGHT_TILES = 10 };
+
+static int npc_side_tiles(void) {
+    return EB_VIEWPORT_WIDTH > SNES_WIDTH ? NPC_HALF_WIDTH_TILES + 1 : 2;
+}
+
+static int npc_bottom_tiles(void) {
+    return EB_VIEWPORT_WIDTH > SNES_WIDTH ? NPC_HEIGHT_TILES + 1 : 1;
+}
+
 /* --- SPAWN_NPCS_AT_SECTOR ---
  * Faithful port of asm/overworld/npc/spawn_npcs_at_sector.asm.
  *
@@ -2362,8 +2436,13 @@ void spawn_npcs_at_sector(uint16_t sector_x, uint16_t sector_y) {
              * screen to prevent visible pop-in. Attract mode (enabled=1) skips
              * this check. */
             if (ow.npc_spawns_enabled != 1) {
-                bool on_screen_x = (uint16_t)screen_rel_x < EB_VIEWPORT_WIDTH;
-                bool on_screen_y = (uint16_t)screen_rel_y < EB_VIEWPORT_HEIGHT;
+                /* A moving NPC can leave and be recreated at its initial
+                 * position on reversal. Don't recreate a partially visible
+                 * sprite (e.g. the Twoson taxi) just because its feet are out. */
+                int side = EB_VIEWPORT_WIDTH > SNES_WIDTH ? NPC_HALF_WIDTH_TILES * 8 : 0;
+                int above = EB_VIEWPORT_WIDTH > SNES_WIDTH ? NPC_HEIGHT_TILES * 8 : 0;
+                bool on_screen_x = screen_rel_x >= -side && screen_rel_x < EB_VIEWPORT_WIDTH + side;
+                bool on_screen_y = screen_rel_y >= 0 && screen_rel_y < EB_VIEWPORT_HEIGHT + above;
                 if (on_screen_x && on_screen_y) {
                     continue;
                 }
@@ -2451,6 +2530,12 @@ static void spawn_npcs_in_row(int16_t left_x_tile, int16_t row_y_tile);
 void load_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
     if (!map_loader_init()) return;
 
+    /* A new viewport size chosen in the desktop port's settings takes effect
+     * here, before anything below derives the camera, the map window or the
+     * spawn ranges from it (never during the ending's photograph sequence). */
+    if (!photograph_map_loading_mode)
+        viewport_apply_pending();
+
     /* Assembly line 15: CLEAR_ALL_ENEMIES */
     clear_all_enemies();
 
@@ -2472,12 +2557,20 @@ void load_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
         overworld_setup_vram();
 
     /* Fill tilemaps from chunk data + arrangement table.
-     * Center the view on the player position. */
-    int16_t view_x_tile = (int16_t)x_tile - (EB_VIEWPORT_CENTER_X / 8);
-    int16_t view_y_tile = (int16_t)y_tile - (EB_VIEWPORT_CENTER_Y / 8);
+     * The view starts at the scroll origin (the tile at viewport x=0), derived
+     * from the pixel scroll as the hardware uses it, so the tilemap window and
+     * the BG scroll registers agree at any viewport size (no reliance on
+     * CENTER_X/8 being exact). */
+    int16_t scroll_x = (int16_t)(x_pixels - EB_VIEWPORT_CENTER_X);
+    int16_t scroll_y = (int16_t)(y_pixels - EB_VIEWPORT_CENTER_Y);
+    int16_t view_x_tile = (int16_t)(scroll_x >> 3);
+    int16_t view_y_tile = (int16_t)(scroll_y >> 3);
     fill_tilemaps(view_x_tile, view_y_tile, x_pixels, y_pixels);
-    /* Assembly lines 93-110: 60 collision rows from y-32, columns from x-32 */
-    load_collision_rows((int16_t)(x_tile - 32), (int16_t)(y_tile - 32));
+    /* Assembly lines 93-110: 60 collision rows from y-32, columns from x-32;
+     * the wide view starts the column window so its 64-column ring covers the
+     * wide view and scrolls without gaps. */
+    load_collision_rows((int16_t)(view_x_tile - collision_left_margin()),
+                        (int16_t)(y_tile - 32));
 
     /* Assembly lines 118-122: Wait for any active fade to complete
      * before setting up VRAM/palette display settings. */
@@ -2487,10 +2580,10 @@ void load_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
      * spawn_npcs_at_sector's screen bounds check reads ppu.bg_hofs/bg_vofs
      * to filter NPCs outside [-65, EB_VIEWPORT_WIDTH+64) pixels of camera.
      * Screen center offset: VIEWPORT_CENTER pixels. */
-    ppu.bg_hofs[0] = x_pixels - EB_VIEWPORT_CENTER_X;
-    ppu.bg_hofs[1] = x_pixels - EB_VIEWPORT_CENTER_X;
-    ppu.bg_vofs[0] = y_pixels - EB_VIEWPORT_CENTER_Y;
-    ppu.bg_vofs[1] = y_pixels - EB_VIEWPORT_CENTER_Y;
+    ppu.bg_hofs[0] = (uint16_t)scroll_x;
+    ppu.bg_hofs[1] = (uint16_t)scroll_x;
+    ppu.bg_vofs[0] = (uint16_t)scroll_y;
+    ppu.bg_vofs[1] = (uint16_t)scroll_y;
 
     /* Normalize ow.npc_spawns_enabled to 1 before initial spawn.
      * Assembly lines 130-133: if NPC_SPAWNS_ENABLED != 0, set to 1.
@@ -2509,16 +2602,8 @@ void load_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
      * decide entity slots and the RAND calls of each NPC's init, so they must
      * match for later wander patterns to match.
      *
-     * Wide viewport: rows 30 (= 224/8 + 2) and -1 sit one row past the rows
-     * map_refresh_tilemaps spawns when scrolling (top+29 down, top-1 up). The
-     * scroll spawns are widened by EB_VIEWPORT_PAD_TOP/8 rows and the row span
-     * by the wide view's width (spawn_npcs_in_row), so the load scan covers
-     * the same wide area plus the asm's margin: rows -1-PAD..H/8+2+PAD of the
-     * wide view's top-left tile, spanning its full width. NPCs visible in the
-     * gutters on arrival are spawned here, by the same mechanism as scrolling,
-     * and none pop in after the load. At 256x224 this is exactly the asm. */
-    for (int16_t row = -1 - EB_VIEWPORT_PAD_TOP / 8;
-         row < EB_VIEWPORT_HEIGHT / 8 + 3 + EB_VIEWPORT_PAD_TOP / 8; row++) {
+     * Include the same bottom margin as the scroll scan. */
+    for (int16_t row = -1; row < EB_VIEWPORT_HEIGHT / 8 + npc_bottom_tiles() + 2; row++) {
         spawn_npcs_in_row(view_x_tile, (int16_t)(view_y_tile + row));
     }
 
@@ -2534,8 +2619,8 @@ void load_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
      * Calls SPAWN_HORIZONTAL for each row from -8 to (EB_VIEWPORT_HEIGHT/8+12),
      * covering the full vertical extent of the screen plus margin. */
     {
-        int16_t init_screen_x = (int16_t)(x_tile - (EB_VIEWPORT_CENTER_X / 8));
-        int16_t init_screen_y = (int16_t)(y_tile - (EB_VIEWPORT_CENTER_Y / 8));
+        int16_t init_screen_x = view_x_tile;
+        int16_t init_screen_y = view_y_tile;
         for (int row = -8; row < (EB_VIEWPORT_HEIGHT / 8 + 12); row++) {
             spawn_horizontal((uint16_t)(init_screen_x - 8),
                              (uint16_t)(init_screen_y + row));
@@ -2545,8 +2630,8 @@ void load_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
     /* Initialize scroll tracking state.
      * Assembly lines 188-191: SCREEN_LEFT_X = x_tile - VIEWPORT_CENTER/8,
      * SCREEN_TOP_Y = y_tile - VIEWPORT_CENTER/8. */
-    ml.screen_left_x = (int16_t)(x_tile - (EB_VIEWPORT_CENTER_X / 8));
-    ml.screen_top_y = (int16_t)(y_tile - (EB_VIEWPORT_CENTER_Y / 8));
+    ml.screen_left_x = view_x_tile;
+    ml.screen_top_y = view_y_tile;
 
     /* Enable layers: BG1 + BG2 + BG3 + OBJ (assembly skips in photograph mode) */
     if (!photograph_map_loading_mode)
@@ -2579,22 +2664,26 @@ void reload_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
     uint16_t sector_y = y_tile >> 4;
     load_map_at_sector(sector_x, sector_y);
 
-    /* Assembly lines 42-59: compute view offsets */
-    int16_t view_x_tile = (int16_t)x_tile - (EB_VIEWPORT_CENTER_X / 8);
-    int16_t view_y_tile = (int16_t)y_tile - (EB_VIEWPORT_CENTER_Y / 8);
+    /* Assembly lines 42-59: compute view offsets, from the pixel scroll as
+     * the hardware sees it (same rule as load_map_at_position). */
+    int16_t scroll_x = (int16_t)(x_pixels - EB_VIEWPORT_CENTER_X);
+    int16_t scroll_y = (int16_t)(y_pixels - EB_VIEWPORT_CENTER_Y);
+    int16_t view_x_tile = (int16_t)(scroll_x >> 3);
+    int16_t view_y_tile = (int16_t)(scroll_y >> 3);
 
     /* Assembly lines 60-110: invalidate streaming cache, fill tilemaps + collision */
     fill_tilemaps(view_x_tile, view_y_tile, x_pixels, y_pixels);
-    load_collision_rows((int16_t)(x_tile - 32), (int16_t)(y_tile - 32));
+    load_collision_rows((int16_t)(view_x_tile - collision_left_margin()),
+                        (int16_t)(y_tile - 32));
 
     /* Assembly lines 128-132: wait for any active fade to complete */
     wait_for_fade_complete();
 
     /* Assembly lines 133-142: set BG scroll positions */
-    ppu.bg_hofs[0] = x_pixels - EB_VIEWPORT_CENTER_X;
-    ppu.bg_hofs[1] = x_pixels - EB_VIEWPORT_CENTER_X;
-    ppu.bg_vofs[0] = y_pixels - EB_VIEWPORT_CENTER_Y;
-    ppu.bg_vofs[1] = y_pixels - EB_VIEWPORT_CENTER_Y;
+    ppu.bg_hofs[0] = (uint16_t)scroll_x;
+    ppu.bg_hofs[1] = (uint16_t)scroll_x;
+    ppu.bg_vofs[0] = (uint16_t)scroll_y;
+    ppu.bg_vofs[1] = (uint16_t)scroll_y;
 
     /* Assembly lines 143-146: set scroll tracking state */
     ml.screen_left_x = view_x_tile;
@@ -2615,12 +2704,13 @@ void reload_map_at_position(uint16_t x_pixels, uint16_t y_pixels) {
  * above the screen, so the bottom of the screen showed the map 256 px higher
  * up, in script 263, its only caller.) */
 void load_initial_map_data(void) {
-    /* BG1_X_POS = ppu.bg_hofs[0], BG1_Y_POS = ppu.bg_vofs[0] */
-    /* (BG1_X_POS - 128) >> 3 and (BG1_Y_POS - 128) >> 3 (LSR: unsigned), with
-     * BG1_X/Y_POS the SNES band's corner (the wide viewport's plus its pad) */
-    uint16_t x0 = (uint16_t)(ppu.bg_hofs[0] + EB_VIEWPORT_PAD_LEFT - 128) >> 3;
+    /* BG1_X_POS = ppu.bg_hofs[0], BG1_Y_POS = ppu.bg_vofs[0].
+     * Y uses (BG1_Y_POS - 128) >> 3 of the SNES band corner; X uses the wide
+     * view origin with the collision ring's initial left margin. */
+    int16_t view_x_tile = (int16_t)((int16_t)ppu.bg_hofs[0] >> 3);
     uint16_t y0 = (uint16_t)(ppu.bg_vofs[0] + EB_VIEWPORT_PAD_TOP - 128) >> 3;
-    load_collision_rows((int16_t)x0, (int16_t)y0);
+    load_collision_rows((int16_t)(view_x_tile - collision_left_margin()),
+                        (int16_t)y0);
 }
 
 /* --- SPAWN_NPCS_IN_COLUMN ---
@@ -2637,7 +2727,7 @@ static void spawn_npcs_in_column(int16_t x_tile, int16_t y_tile_start) {
 
     uint16_t npc_sector_x = (uint16_t)x_tile >> 5;
     uint16_t prev_sector_y = 0x8000;  /* sentinel: impossible sector */
-    int16_t limit = y_tile_start + (EB_VIEWPORT_HEIGHT / 8 + 4);
+    int16_t limit = y_tile_start + EB_VIEWPORT_HEIGHT / 8 + npc_bottom_tiles() + 3;
 
     for (int16_t y = y_tile_start; y != limit; y++) {
         if (y < 0) continue;
@@ -2663,8 +2753,8 @@ static void spawn_npcs_in_row(int16_t left_x_tile, int16_t row_y_tile) {
 
     uint16_t npc_sector_y = (uint16_t)row_y_tile >> 5;
     uint16_t prev_sector_x = 0x8000;  /* sentinel */
-    int16_t start_x = left_x_tile - 2;
-    int16_t limit = left_x_tile + (EB_VIEWPORT_WIDTH / 8 + 4);
+    int16_t start_x = left_x_tile - npc_side_tiles();
+    int16_t limit = left_x_tile + EB_VIEWPORT_WIDTH / 8 + npc_side_tiles() + 2;
 
     for (int16_t x = start_x; x != limit; x++) {
         if (x < 0) continue;
@@ -2784,10 +2874,9 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
      * Assembly lines 21-54: @VIRTUAL04 = scroll_x >> 3, @VIRTUAL02 = scroll_y >> 3. */
     int16_t target_x_tile = scroll_x >> 3;
     int16_t target_y_tile = scroll_y >> 3;
-    /* The collision loads use the SNES band's SCREEN_LEFT_X/TOP_Y and target
-     * tiles (ml.screen_left_x/top_y are the wide viewport's corner), so they
-     * stream the same world rows and columns at any viewport size. */
-    int16_t band_target_x = (int16_t)(target_x_tile + EB_VIEWPORT_PAD_LEFT / 8);
+    /* Horizontal coverage tracks the wide view. Vertical streaming keeps
+     * the SNES band's row offsets. */
+    int16_t collision_x0 = (int16_t)(target_x_tile - collision_left_margin());
     int16_t band_target_y = (int16_t)(target_y_tile + EB_VIEWPORT_PAD_TOP / 8);
 
     /* Step 3: X-axis scroll — move ml.screen_left_x toward target one tile
@@ -2798,8 +2887,9 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
             /* Scrolling RIGHT: SCREEN_LEFT_X < target.
              * Assembly lines 58-97. */
             ml.screen_left_x++;
-            load_collision_column((int16_t)(band_left() + 41), (int16_t)(band_target_y - 16));
-            spawn_npcs_in_column(ml.screen_left_x + (EB_VIEWPORT_WIDTH / 8 + 2 + EB_VIEWPORT_PAD_LEFT / 8), target_y_tile - 1);
+            load_collision_column((int16_t)(ml.screen_left_x + collision_right_tile_offset()),
+                                  (int16_t)(band_target_y - 16));
+            spawn_npcs_in_column(ml.screen_left_x + EB_VIEWPORT_WIDTH / 8 + npc_side_tiles(), target_y_tile - 1);
             /* Assembly lines 89-96: SPAWN_VERTICAL */
             spawn_vertical((uint16_t)(ml.screen_left_x + (EB_VIEWPORT_WIDTH / 8 + 8)),
                            (uint16_t)(target_y_tile - 8));
@@ -2807,8 +2897,8 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
             /* Scrolling LEFT: SCREEN_LEFT_X > target.
              * Assembly lines 99-137. */
             ml.screen_left_x--;
-            load_collision_column((int16_t)(band_left() - 16), (int16_t)(band_target_y - 16));
-            spawn_npcs_in_column(ml.screen_left_x - 3 - EB_VIEWPORT_PAD_LEFT / 8, target_y_tile - 1);
+            load_collision_column((int16_t)(ml.screen_left_x - collision_left_margin()), (int16_t)(band_target_y - 16));
+            spawn_npcs_in_column(ml.screen_left_x - npc_side_tiles() - 1, target_y_tile - 1);
             /* Assembly lines 130-137: SPAWN_VERTICAL */
             spawn_vertical((uint16_t)(ml.screen_left_x - 8),
                            (uint16_t)(target_y_tile - 8));
@@ -2823,8 +2913,8 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
             /* Scrolling DOWN: SCREEN_TOP_Y < target.
              * Assembly lines 147-188. */
             ml.screen_top_y++;
-            load_collision_row((int16_t)(band_top() + 41), (int16_t)(band_target_x - 16));
-            spawn_npcs_in_row(target_x_tile, ml.screen_top_y + (EB_VIEWPORT_HEIGHT / 8 + 1 + EB_VIEWPORT_PAD_TOP / 8));
+            load_collision_row((int16_t)(band_top() + 41), collision_x0);
+            spawn_npcs_in_row(target_x_tile, ml.screen_top_y + EB_VIEWPORT_HEIGHT / 8 + npc_bottom_tiles());
             /* Assembly lines 181-188: SPAWN_HORIZONTAL */
             spawn_horizontal((uint16_t)(target_x_tile - 8),
                              (uint16_t)(ml.screen_top_y + (EB_VIEWPORT_HEIGHT / 8 + 8)));
@@ -2832,20 +2922,21 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
             /* Scrolling UP: SCREEN_TOP_Y > target.
              * Assembly lines 191-228. */
             ml.screen_top_y--;
-            load_collision_row((int16_t)(band_top() - 16), (int16_t)(band_target_x - 16));
-            spawn_npcs_in_row(target_x_tile, ml.screen_top_y - 1 - EB_VIEWPORT_PAD_TOP / 8);
+            load_collision_row((int16_t)(band_top() - 16), collision_x0);
+            spawn_npcs_in_row(target_x_tile, ml.screen_top_y - 1);
             /* Assembly lines 221-228: SPAWN_HORIZONTAL */
             spawn_horizontal((uint16_t)(target_x_tile - 8),
                              (uint16_t)(ml.screen_top_y - 8));
         }
     }
 
-    /* Step 5: Refill tilemaps centered on camera.
-     * The assembly streams individual columns/rows via LOAD_MAP_COLUMN_TO_VRAM /
-     * LOAD_MAP_ROW_TO_VRAM. The C port refills the entire tilemap instead. */
-    int16_t view_x_tile = (int16_t)(cam_x_pixels >> 3) - (EB_VIEWPORT_CENTER_X / 8);
-    int16_t view_y_tile = (int16_t)(cam_y_pixels >> 3) - (EB_VIEWPORT_CENTER_Y / 8);
-    fill_tilemaps(view_x_tile, view_y_tile, cam_x_pixels, cam_y_pixels);
+    /* Step 5: Refill the 64x32 tilemap window from the scroll origin (the tile
+     * at viewport x=0), the same origin the BG scroll registers just set. The
+     * visible span fits the window for every viewport allowed by
+     * src/core/types.h (<= 496x240). The assembly streams individual columns/
+     * rows via LOAD_MAP_COLUMN_TO_VRAM / LOAD_MAP_ROW_TO_VRAM; the C port
+     * refills the whole window instead. */
+    fill_tilemaps(target_x_tile, target_y_tile, cam_x_pixels, cam_y_pixels);
 }
 
 /* =========================================================================
@@ -3764,7 +3855,7 @@ void resolve_map_sector_music(uint16_t x_coord, uint16_t y_coord) {
     uint16_t offset = ptr - EVENT_MUSIC_TABLE_LOWORD;
 
     /* Walk event flag entries (4 bytes each: flag_word, music_word) */
-    while (offset + 4 <= event_music_table_size) {
+    while ((size_t)offset + 4 <= event_music_table_size) {
         uint16_t flag_word = read_u16_le(&event_music_table[offset]);
 
         if (flag_word == 0) {
@@ -3832,7 +3923,7 @@ void apply_next_map_music(void) {
         change_music(ml.next_map_music_track);
 
         /* Read byte 3 of the matched entry (APU port 1 parameter) */
-        if (event_music_table && ml.loaded_map_music_entry_offset + 4 <= event_music_table_size) {
+        if (event_music_table && (size_t)ml.loaded_map_music_entry_offset + 4 <= event_music_table_size) {
             uint8_t apu_param = event_music_table[ml.loaded_map_music_entry_offset + 3];
             write_apu_port1(apu_param);
         }

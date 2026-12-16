@@ -142,7 +142,7 @@ def generate_music_header(json_path: Path, header_path: Path) -> None:
     lines.append("")
 
     header_path.parent.mkdir(parents=True, exist_ok=True)
-    header_path.write_text("\n".join(lines))
+    header_path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
 def _snake_to_display(name: str) -> str:

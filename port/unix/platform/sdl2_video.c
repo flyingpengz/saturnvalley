@@ -1,7 +1,13 @@
 #include "platform/platform.h"
+#include "sdl2_video.h"
+#include "sdl2_settings.h"
+#include "sdl2_menu.h"
+#include "core/viewport.h"
 #include "game/smooth_camera.h"
+#include "game/qol.h"
 #include "snes/ppu.h"
 #include <SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,13 +20,33 @@
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
+static int texture_w, texture_h; /* the size `texture` was made at */
+
+/* ---- Scaling to the window (sharp-bilinear) ----------------------------------
+ * The frame is first drawn with nearest-neighbour at a whole-number factor N
+ * into prescale_tex (W*N x H*N), then that texture is drawn once with linear
+ * filtering to the output rectangle. Every source pixel comes out the same
+ * size (to within the one blended edge pixel), with no blur inside pixels:
+ * crisp at any window or screen size, where plain nearest-neighbour at a
+ * fractional factor makes pixels of uneven width and plain linear blurs. N is
+ * the output scale rounded up, so the linear pass only ever shrinks a little;
+ * at an exact integer scale it is a 1:1 copy, i.e. plain nearest-neighbour.
+ *
+ * The output rectangle keeps the frame's aspect ratio, except that it fills
+ * the window when the two differ by at most 1% (400x224 on a 16:9 screen is
+ * 0.45% wider than 16:9): a sub-1% stretch is invisible, a 2-3 px black band
+ * is not. */
+static SDL_Texture *prescale_tex;
+static int prescale_n = EB_WINDOW_SCALE;
+#define PRESCALE_MAX 8
+#define FILL_ASPECT_TOLERANCE 1.01f
 
 /* Locked texture state (valid between begin_frame and end_frame) */
 static pixel_t *locked_pixels;
 static int locked_pitch;
 
 /* Headless render target, so debug dumps (scripted playtests) have pixels */
-static pixel_t headless_fb[EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT];
+static pixel_t headless_fb[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT];
 
 /* Count of frames rendered, so scripted screenshots can tell whether the
  * current frame reached the framebuffer (sdl2_input_script.c) */
@@ -42,9 +68,12 @@ int video_frames_rendered;
  * expensive step on some renderers (~1 ms on macOS Metal); the normal
  * texture is not touched on those frames. */
 static SDL_Texture *smooth_tex;      /* EB_VIEWPORT_WIDTH x 2*EB_VIEWPORT_HEIGHT */
-static pixel_t scenery_fb[EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT];
-static uint8_t party_mask[EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT];
+static pixel_t scenery_fb[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT];
+static uint8_t party_mask[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT];
 static bool smooth_pending;          /* this frame presents smoothed */
+/* Whether the last presented frame was the smoothed composite (its pixels are
+ * in scenery_fb/headless_fb, not in `texture`), for platform_video_present_again. */
+static bool last_frame_smooth;
 static uint16_t smooth_frac_x, smooth_frac_y;
 
 /* Headless capture of the final scaled output (EB_SMOOTH_CAMERA_CAPTURE=PATH):
@@ -56,8 +85,8 @@ static FILE *capture_out;
 static SDL_Surface *capture_surface;
 static SDL_Renderer *capture_renderer;
 static SDL_Texture *capture_texture;
-static uint8_t capture_rgb[EB_VIEWPORT_WIDTH * EB_WINDOW_SCALE *
-                           EB_VIEWPORT_HEIGHT * EB_WINDOW_SCALE * 3];
+static uint8_t capture_rgb[EB_VIEWPORT_MAX_WIDTH * EB_WINDOW_SCALE *
+                           EB_VIEWPORT_MAX_HEIGHT * EB_WINDOW_SCALE * 3];
 
 /* Optional timing report (EB_SMOOTH_CAMERA_PROFILE=1) */
 static bool smooth_profile;
@@ -123,10 +152,11 @@ static void open_capture(const char *path) {
 /* The scale the frame will be presented at (0 = not presented) */
 static float present_scale(void) {
     float sx = 0, sy = 0;
-    SDL_Renderer *r = platform_headless ? capture_renderer : renderer;
-    if (!r)
+    if (!platform_headless)
+        return renderer ? (float)prescale_n : 0;
+    if (!capture_renderer)
         return 0;
-    SDL_RenderGetScale(r, &sx, &sy);
+    SDL_RenderGetScale(capture_renderer, &sx, &sy);
     return sx < sy ? sx : sy;
 }
 
@@ -214,11 +244,15 @@ void platform_render_frame(scanline_stamp_cb_t fps_overlay_cb) {
     }
 }
 
-/* Draw this frame onto r: the normal texture, or the smoothed composite. */
-static void present_to(SDL_Renderer *r, SDL_Texture *normal_tex) {
+/* Draw this frame onto r at k output pixels per frame pixel (rects are
+ * scaled here rather than with SDL_RenderSetScale, whose effect on render
+ * targets differs between SDL2 and sdl2-compat): the normal texture, or the
+ * smoothed composite. */
+static void present_to(SDL_Renderer *r, SDL_Texture *normal_tex, int k) {
+    const SDL_Rect full = {0, 0, EB_VIEWPORT_WIDTH * k, EB_VIEWPORT_HEIGHT * k};
     SDL_RenderClear(r);
     if (!smooth_pending) {
-        SDL_RenderCopy(r, normal_tex, NULL, NULL);
+        SDL_RenderCopy(r, normal_tex, NULL, &full);
         return;
     }
 
@@ -247,28 +281,31 @@ static void present_to(SDL_Renderer *r, SDL_Texture *normal_tex) {
     float ox = SDL_roundf((float)smooth_frac_x * scale / 65536.0f) / scale;
     float oy = SDL_roundf((float)smooth_frac_y * scale / 65536.0f) / scale;
 
-    SDL_Rect clip = {0, 0, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT};
-    SDL_RenderSetClipRect(r, &clip);
+    SDL_RenderSetClipRect(r, &full);
     /* Underlay at the integer position: fills the < 1 px strip the shifted
      * copy uncovers at the right/bottom edge with the neighbouring rendered
      * column/row instead of black. */
     const SDL_Rect scenery_src = {0, 0, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT};
     const SDL_Rect party_src = {0, EB_VIEWPORT_HEIGHT, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT};
-    SDL_RenderCopy(r, smooth_tex, &scenery_src, NULL);
-    SDL_FRect dst = {-ox, -oy, (float)EB_VIEWPORT_WIDTH, (float)EB_VIEWPORT_HEIGHT};
+    SDL_RenderCopy(r, smooth_tex, &scenery_src, &full);
+    SDL_FRect dst = {-ox * k, -oy * k, (float)full.w, (float)full.h};
     SDL_RenderCopyF(r, smooth_tex, &scenery_src, &dst);
-    SDL_RenderCopy(r, smooth_tex, &party_src, NULL);
+    SDL_RenderCopy(r, smooth_tex, &party_src, &full);
     SDL_RenderSetClipRect(r, NULL);
 }
 
 bool record_is_paused(void); /* sdl2_record.c: --record-paused / 'record on|off' */
+
+bool platform_video_capture_active(void) {
+    return capture_out != NULL;
+}
 
 static void capture_frame(void) {
     if (record_is_paused())
         return;
     if (!smooth_pending)
         SDL_UpdateTexture(capture_texture, NULL, headless_fb, EB_VIEWPORT_WIDTH * sizeof(pixel_t));
-    present_to(capture_renderer, capture_texture);
+    present_to(capture_renderer, capture_texture, 1);
     SDL_RenderPresent(capture_renderer);
     const int w = EB_VIEWPORT_WIDTH * EB_WINDOW_SCALE;
     const int h = EB_VIEWPORT_HEIGHT * EB_WINDOW_SCALE;
@@ -276,7 +313,7 @@ static void capture_frame(void) {
         memcpy(&capture_rgb[(size_t)y * w * 3],
                (const uint8_t *)capture_surface->pixels + (size_t)y * capture_surface->pitch,
                (size_t)w * 3);
-    fwrite(capture_rgb, 1, sizeof(capture_rgb), capture_out);
+    fwrite(capture_rgb, 1, (size_t)w * h * 3, capture_out);
 }
 
 /* The last rendered frame (headless_fb also mirrors windowed frames) */
@@ -288,6 +325,9 @@ bool platform_video_init(void) {
     const char *env = getenv("EB_SMOOTH_CAMERA");
     if (env && env[0] && strcmp(env, "0") != 0)
         smooth_camera_enabled = true;
+    if (settings_get(SETTING_SMOOTH_CAMERA))
+        smooth_camera_enabled = true;
+    qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
 
@@ -301,21 +341,29 @@ bool platform_video_init(void) {
     window = SDL_CreateWindow(
         "EarthBound",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        EB_VIEWPORT_WIDTH * EB_WINDOW_SCALE, EB_VIEWPORT_HEIGHT * EB_WINDOW_SCALE,
-        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE
+        EB_VIEWPORT_WIDTH * settings_get(SETTING_WINDOW_SCALE),
+        EB_VIEWPORT_HEIGHT * settings_get(SETTING_WINDOW_SCALE),
+        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE |
+            (settings_get(SETTING_FULLSCREEN) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0)
     );
     if (!window) return false;
+
+    SDL_DisplayMode mode;
+    int display = SDL_GetWindowDisplayIndex(window);
+    if (display >= 0 && SDL_GetDesktopDisplayMode(display, &mode) == 0) {
+        printf("DISPLAY %d: %dx%d @ %d Hz; viewport %dx%d\n", display, mode.w, mode.h,
+               mode.refresh_rate, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+        fflush(stdout);
+    }
 
     renderer = SDL_CreateRenderer(window, -1,
         SDL_RENDERER_ACCELERATED);
     if (!renderer) return false;
 
-    /* Enable VSync — use runtime call for reliable driver support */
-    SDL_RenderSetVSync(renderer, 1);
+    /* VSync (setting) — use runtime call for reliable driver support */
+    SDL_RenderSetVSync(renderer, settings_get(SETTING_VSYNC) ? 1 : 0);
 
-    /* Integer scaling for crisp pixels */
-    SDL_RenderSetLogicalSize(renderer, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
-    SDL_RenderSetIntegerScale(renderer, SDL_TRUE);
+    /* Textures default to nearest-neighbour; only prescale_tex is linear */
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
     texture = SDL_CreateTexture(renderer,
@@ -323,9 +371,14 @@ bool platform_video_init(void) {
         SDL_TEXTUREACCESS_STREAMING,
         EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
     if (!texture) return false;
+    texture_w = EB_VIEWPORT_WIDTH;
+    texture_h = EB_VIEWPORT_HEIGHT;
 
     if (smooth_camera_enabled && !create_smooth_textures(renderer))
         return false;
+
+    if (!menu_init(window, renderer))
+        fprintf(stderr, "settings menu: init failed\n");
 
     return true;
 }
@@ -339,6 +392,9 @@ void platform_video_shutdown(void) {
     capture_out = NULL;
     free(pixel_to_argb);
     pixel_to_argb = NULL;
+    menu_shutdown();
+    if (prescale_tex) SDL_DestroyTexture(prescale_tex);
+    prescale_tex = NULL;
     if (texture)  SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window)   SDL_DestroyWindow(window);
@@ -347,11 +403,161 @@ void platform_video_shutdown(void) {
     window = NULL;
 }
 
+/* Output rectangle for the frame in an ow x oh window (see the comment at
+ * prescale_tex). */
+static SDL_Rect output_rect(int ow, int oh) {
+    float sx = (float)ow / EB_VIEWPORT_WIDTH;
+    float sy = (float)oh / EB_VIEWPORT_HEIGHT;
+    float s = sx < sy ? sx : sy;
+    float smax = sx < sy ? sy : sx;
+    if (settings_get(SETTING_SCALING) == SCALING_INTEGER) {
+        int k = (int)s;
+        if (k < 1) k = 1;
+        s = (float)k;
+    } else if (smax <= s * FILL_ASPECT_TOLERANCE) {
+        return (SDL_Rect){0, 0, ow, oh};
+    }
+    int w = (int)lroundf(EB_VIEWPORT_WIDTH * s);
+    int h = (int)lroundf(EB_VIEWPORT_HEIGHT * s);
+    return (SDL_Rect){(ow - w) / 2, (oh - h) / 2, w, h};
+}
+
+/* Draw the frame to the window: nearest-neighbour into prescale_tex at the
+ * whole-number factor prescale_n, then one linear pass to the output rect. */
+static void draw_game(void) {
+    int ow = 0, oh = 0;
+    if (SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0)
+        return;
+    SDL_Rect dst = output_rect(ow, oh);
+
+    /* Integer and nearest scaling: one nearest-neighbour copy. The smoothed
+     * composite still goes through the prescale target (at the nearest
+     * whole-number factor), as it needs a render target to draw into. */
+    bool direct = settings_get(SETTING_SCALING) != SCALING_SHARP_BILINEAR;
+
+    float need = fmaxf((float)dst.w / EB_VIEWPORT_WIDTH, (float)dst.h / EB_VIEWPORT_HEIGHT);
+    int n = (int)ceilf(need - 0.001f);
+    if (n < 1) n = 1;
+    if (n > PRESCALE_MAX) n = PRESCALE_MAX;
+    if (!prescale_tex || n != prescale_n) {
+        if (prescale_tex)
+            SDL_DestroyTexture(prescale_tex);
+        prescale_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                         SDL_TEXTUREACCESS_TARGET,
+                                         EB_VIEWPORT_WIDTH * n, EB_VIEWPORT_HEIGHT * n);
+        prescale_n = n;
+    }
+    if (prescale_tex)
+        SDL_SetTextureScaleMode(prescale_tex, direct ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+    if (direct && !smooth_pending) {
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_RenderCopy(renderer, texture, NULL, &dst);
+        return;
+    }
+
+    if (prescale_tex && SDL_SetRenderTarget(renderer, prescale_tex) == 0) {
+        present_to(renderer, texture, n);
+        SDL_SetRenderTarget(renderer, NULL);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        SDL_RenderCopy(renderer, prescale_tex, NULL, &dst);
+        return;
+    }
+    /* No render-target support: nearest-neighbour straight to the rect */
+    SDL_RenderClear(renderer);
+    SDL_RenderCopy(renderer, texture, NULL, &dst);
+}
+
+
+/* Window pixel (wx, wy) -> game-picture pixel (gx, gy) in viewport
+ * coordinates. The window may be any size, fullscreen, and on a high-DPI
+ * display (renderer output pixels differ from window points), so the point is
+ * mapped through the output pixel size and the picture's output rectangle. */
+bool platform_video_pointer_to_game(int wx, int wy, int *gx, int *gy) {
+    if (platform_headless || !window || !renderer)
+        return false;
+    int ww = 0, wh = 0, ow = 0, oh = 0;
+    SDL_GetWindowSize(window, &ww, &wh);
+    if (ww <= 0 || wh <= 0 || SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0)
+        return false;
+    float px = (float)wx * ow / ww;
+    float py = (float)wy * oh / wh;
+    SDL_Rect dst = output_rect(ow, oh);
+    if (dst.w <= 0 || dst.h <= 0 || px < dst.x || py < dst.y ||
+        px >= dst.x + dst.w || py >= dst.y + dst.h)
+        return false;
+    int x = (int)((px - dst.x) * EB_VIEWPORT_WIDTH / dst.w);
+    int y = (int)((py - dst.y) * EB_VIEWPORT_HEIGHT / dst.h);
+    if (x >= EB_VIEWPORT_WIDTH) x = EB_VIEWPORT_WIDTH - 1;
+    if (y >= EB_VIEWPORT_HEIGHT) y = EB_VIEWPORT_HEIGHT - 1;
+    *gx = x;
+    *gy = y;
+    return true;
+}
+
+/* The game picture, then the settings menu at the window's own resolution */
+static void present_window(void) {
+    last_frame_smooth = smooth_pending;
+    draw_game();
+    menu_render();
+}
+
+void platform_video_present_again(void) {
+    if (!renderer)
+        return;
+    smooth_pending = last_frame_smooth;
+    draw_game();
+    menu_render();
+    smooth_pending = false;
+    SDL_RenderPresent(renderer);
+}
+
+/* The viewport size changed (the aspect-ratio setting took effect at a map
+ * load): resize the frame textures, and the window when it is not fullscreen,
+ * so the window keeps its scale. */
+static void follow_viewport_size(void) {
+    if (texture_w == EB_VIEWPORT_WIDTH && texture_h == EB_VIEWPORT_HEIGHT)
+        return;
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_BGR565, SDL_TEXTUREACCESS_STREAMING,
+                                       EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+    if (!t) {
+        fprintf(stderr, "video: cannot resize the frame to %dx%d: %s\n",
+                EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT, SDL_GetError());
+        return;
+    }
+    SDL_DestroyTexture(texture);
+    texture = t;
+    texture_w = EB_VIEWPORT_WIDTH;
+    texture_h = EB_VIEWPORT_HEIGHT;
+    if (prescale_tex) {
+        SDL_DestroyTexture(prescale_tex); /* recreated at the new size by draw_game */
+        prescale_tex = NULL;
+    }
+    if (smooth_tex) {
+        SDL_DestroyTexture(smooth_tex);
+        smooth_tex = NULL;
+        if (!create_smooth_textures(renderer))
+            smooth_camera_enabled = false;
+    }
+    smooth_pending = false;
+    last_frame_smooth = false;
+    platform_video_apply_setting(SETTING_WINDOW_SCALE);
+}
+
 void platform_video_begin_frame(void) {
     video_frames_rendered++;
+    if (!platform_headless && renderer)
+        follow_viewport_size();
     if (platform_headless) {
         locked_pixels = headless_fb;
         locked_pitch = EB_VIEWPORT_WIDTH * sizeof(pixel_t);
+        return;
+    }
+    if (texture_w != EB_VIEWPORT_WIDTH || texture_h != EB_VIEWPORT_HEIGHT) {
+        /* Resize failed. Keep the old texture untouched and retry next frame. */
+        smooth_pending = false;
+        locked_pixels = NULL;
         return;
     }
     if (smooth_pending) {
@@ -398,10 +604,61 @@ void platform_video_end_frame(void) {
         SDL_UnlockTexture(texture);
     locked_pixels = NULL;
     uint64_t t0 = SDL_GetPerformanceCounter();
-    present_to(renderer, texture);
+    present_window();
     prof_present_ticks += smooth_pending ? SDL_GetPerformanceCounter() - t0 : 0;
     SDL_RenderPresent(renderer);
     smooth_pending = false;
+}
+
+void platform_video_toggle_fullscreen(void) {
+    if (!window)
+        return;
+    bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+    settings_set(SETTING_FULLSCREEN, !full);
+}
+
+void platform_video_apply_setting(int id) {
+    if (id == SETTING_ASPECT) {
+        /* Taken up at the next map load (core/viewport.h); the frame
+         * textures and the window follow in follow_viewport_size() */
+        int w, h;
+        settings_aspect_size(settings_get(SETTING_ASPECT), &w, &h);
+        viewport_request(w, h);
+        return;
+    }
+    if (!window)
+        return;
+    switch (id) {
+    case SETTING_FULLSCREEN:
+        if (SDL_SetWindowFullscreen(window, settings_get(SETTING_FULLSCREEN)
+                                              ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) == 0 &&
+            !settings_get(SETTING_FULLSCREEN))
+            platform_video_apply_setting(SETTING_WINDOW_SCALE);
+        break;
+    case SETTING_WINDOW_SCALE:
+        if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
+            int k = settings_get(SETTING_WINDOW_SCALE);
+            SDL_SetWindowSize(window, EB_VIEWPORT_WIDTH * k, EB_VIEWPORT_HEIGHT * k);
+            SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
+        break;
+    case SETTING_VSYNC:
+        SDL_RenderSetVSync(renderer, settings_get(SETTING_VSYNC) ? 1 : 0);
+        break;
+    case SETTING_SMOOTH_CAMERA:
+        if (settings_get(SETTING_SMOOTH_CAMERA) && !smooth_tex &&
+            !create_smooth_textures(renderer)) {
+            smooth_camera_enabled = false;
+            break;
+        }
+        smooth_camera_enabled = settings_get(SETTING_SMOOTH_CAMERA) != 0;
+        break;
+    case SETTING_FASTER_TEXT:
+        qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
+        break;
+    default:
+        break;
+    }
 }
 
 void platform_video_set_vsync(bool enabled) {

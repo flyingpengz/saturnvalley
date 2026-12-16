@@ -1,0 +1,38 @@
+#ifndef SDL2_MENU_H
+#define SDL2_MENU_H
+
+/* In-game settings menu (port/unix/platform/sdl2_menu.cpp, Dear ImGui).
+ *
+ * Opened with F1 (or a controller's Guide button, or Back+Start; Esc also
+ * closes it); the
+ * game is paused while it is open (sdl2_input.c runs the menu's own loop). It
+ * is drawn over the scaled game picture at the window's real resolution, so it
+ * stays crisp in fullscreen. Not created in headless runs. */
+
+#include <SDL.h>
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+bool menu_init(SDL_Window *window, SDL_Renderer *renderer);
+void menu_shutdown(void);
+
+/* Feed every SDL event. Returns true if the event opened/closed the menu or
+ * belongs to it (the game should ignore it). */
+bool menu_handle_event(const SDL_Event *event);
+
+bool menu_is_open(void);
+bool menu_restart_requested(void);
+void menu_set_open(bool open);
+
+/* Draw the menu (or the first-launch hint) on the current render target,
+ * after the game picture and before SDL_RenderPresent. */
+void menu_render(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1219,7 +1219,9 @@ def _generate_text_refs_header(
     lines.append("#endif /* DATA_TEXT_REFS_H */")
     lines.append("")
 
-    header_path.write_text("\n".join(lines))
+    # Explicit UTF-8 + LF: the default (locale encoding, CRLF on Windows) mangles
+    # the em dashes above and makes the header differ from the committed copy.
+    header_path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"  Generated {header_path} ({len(flat_label_offsets)} defines)")
 
 

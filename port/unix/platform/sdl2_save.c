@@ -103,8 +103,12 @@ bool platform_save_write(const void *src, size_t offset, size_t size) {
         return false;
     }
     if (rf) {
-        fread(buf, 1, existing, rf);
+        size_t got = fread(buf, 1, existing, rf);
         fclose(rf);
+        if (got != existing) {
+            free(buf);
+            return false;
+        }
     }
     memcpy(buf + offset, src, size);
 

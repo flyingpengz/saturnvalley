@@ -7,6 +7,7 @@
 
 #include "snes/ppu.h"
 #include "game/window.h"
+#include "sdl2_fs.h"
 
 static int debug_dump_counter = 0;
 
@@ -57,14 +58,14 @@ static void write_bmp(const char *path, const uint32_t *fb, int w, int h) {
 /* Dump PPU state to files in debug/ directory.
  * Called with the current framebuffer (from locked texture or local buffer). */
 void platform_debug_dump_ppu(const pixel_t *framebuffer) {
-    mkdir("debug", 0755);
+    make_dir("debug");
 
     char path[256];
 
     /* Screenshot — convert RGB565 framebuffer to RGB888 for BMP */
     snprintf(path, sizeof(path), "debug/screenshot_%03d.bmp", debug_dump_counter);
     {
-        static uint32_t screenshot_rgb888[EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT];
+        static uint32_t screenshot_rgb888[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT];
         for (int i = 0; i < EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT; i++)
             screenshot_rgb888[i] = pixel_to_rgb888(framebuffer[i]);
         write_bmp(path, screenshot_rgb888, EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
@@ -147,7 +148,7 @@ void platform_debug_dump_ppu(const pixel_t *framebuffer) {
 /* Render VRAM tiles as an image for visual inspection.
    Renders 4bpp tiles in a 16-tile-wide grid. */
 void platform_debug_dump_vram_image(void) {
-    mkdir("debug", 0755);
+    make_dir("debug");
 
     /* Render as 4bpp: 64KB / 32 bytes per tile = 2048 tiles
        Arrange as 32 columns x 64 rows = 2048 tiles

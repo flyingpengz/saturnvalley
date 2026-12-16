@@ -2754,8 +2754,7 @@ StepResult mode_step_use_item(ModeState *ms) {
         case UI_EXEC_STEP_DONE: {
             /* Copy afflictions from battler back to char_struct (assembly
              * lines 436-468). Note: assembly uses the loop counter for the
-             * party_characters index, not the member_id. Ported faithfully
-             * per CLAUDE.md. */
+             * party_characters index, not the member_id. Ported faithfully. */
             for (int g = 0; g < AFFLICTION_GROUP_COUNT; g++) {
                 party_characters[st->exec_i].afflictions[g] =
                     bt.battlers_table[1].afflictions[g];
@@ -3947,8 +3946,10 @@ void print_number(int value, int min_digits) {
                                 (uint16_t)(w->text_x * 8 + pad_pixels +
                                            dt.last_text_pixel_offset_set));
     } else if (min_digits > digit_count) {
-        /* No window padding — fallback to caller-specified min_digits */
-        snprintf(buf, sizeof(buf), "%*d", min_digits, value);
+        /* No window padding — fallback to caller-specified min_digits.
+         * value is at most 7 digits; cap the width to what buf can hold. */
+        int width = min_digits < (int)sizeof(buf) - 1 ? min_digits : (int)sizeof(buf) - 1;
+        snprintf(buf, sizeof(buf), "%*d", width, value);
     }
 
     print_string(buf);
@@ -4819,8 +4820,68 @@ void initialize_window_flavour_palette(void) {
     ow.redraw_all_windows = 1;
 }
 
+/* Decode separately from VRAM so the overlay also works during the intro.
+ * Cursor tile numbers match window.c. The second frame is relocated by
+ * +0x1000 bytes during text_load_window_gfx, so use its original offsets. */
+static uint8_t overlay_border[2][3 * 16];
+static uint8_t overlay_cursor[2][2 * 16];
+
+static bool load_overlay_tiles(bool flavoured) {
+    static bool loaded[2];
+    if (loaded[flavoured])
+        return true;
+    int id = flavoured ? ASSET_GRAPHICS_FLAVOURED_TEXT_GFX_LZHAL
+                       : ASSET_GRAPHICS_TEXT_WINDOW_GFX_LZHAL;
+    const uint8_t *data = ASSET_DATA(id);
+    uint8_t buf[BUF_TEXT_GFX_SIZE];
+    if (!data)
+        return false;
+    size_t size = decomp(data, ASSET_SIZE(id), buf, sizeof(buf));
+    if (size < (flavoured ? sizeof(overlay_border[0]) : 0x19E0))
+        return false;
+    memcpy(overlay_border[flavoured], buf + (flavoured ? 0 : 0x100), sizeof(overlay_border[0]));
+    if (!flavoured) {
+        for (int row = 0; row < 2; ++row) {
+            memcpy(overlay_cursor[0] + row * 16, buf + 0x410 + row * 0x100, 16);
+            memcpy(overlay_cursor[1] + row * 16, buf + 0x18D0 + row * 0x100, 16);
+        }
+    }
+    loaded[flavoured] = true;
+    return true;
+}
+
+const uint8_t *text_window_border_tiles(void) {
+    bool flavoured = game_state.text_flavour >= 2 && game_state.text_flavour <= 5;
+    return load_overlay_tiles(flavoured) ? overlay_border[flavoured] : NULL;
+}
+
+const uint8_t *text_window_cursor_tiles(bool large) {
+    return load_overlay_tiles(false) ? overlay_cursor[large] : NULL;
+}
+
+/* The last sub-palette (4 colours) of each flavour block is the window
+ * itself: transparent, light border, shadow, background (see
+ * asm/data/text_window_flavour_palettes.asm). */
+bool text_window_colours(uint16_t colours[3]) {
+    if (!flavour_palettes) {
+        const uint8_t *pal_data = ASSET_DATA(ASSET_GRAPHICS_TEXT_WINDOW_FLAVOUR_PALETTES_PAL);
+        if (!pal_data)
+            return false;
+        flavour_palettes = (const uint16_t *)pal_data;
+    }
+    uint8_t flavour_raw = game_state.text_flavour;  /* 1-indexed (1=Plain) */
+    if (flavour_raw == 0 || flavour_raw > 5)
+        flavour_raw = 1;
+    const uint16_t *window = &flavour_palettes[(flavour_raw - 1) * 32 + 29];
+    colours[0] = window[0];
+    colours[1] = window[1];
+    colours[2] = window[2];
+    return true;
+}
+
 /*
- * RESET_HPPP_OPTIONS_AND_LOAD_PALETTE — Port of asm/text/hp_pp_window/reset_hppp_options_and_load_palette.asm.
+ * RESET_HPPP_OPTIONS_AND_LOAD_PALETTE — Port of
+ asm/text/hp_pp_window/reset_hppp_options_and_load_palette.asm.
  *
  * Nearly identical to initialize_window_flavour_palette but loads sub-palette 3
  * (byte offset +24 = uint16 index +12) instead of sub-palette 5 (offset +40).

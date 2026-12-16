@@ -256,7 +256,7 @@ StepResult mode_step_title_screen(ModeState *st) {
          * reveal (@POST_INPUT_LOOP: quick mode 0, actionscript state 0) the
          * press runs RUN_TITLE_SEQUENCE, which snaps to the finished title and
          * waits again; otherwise it goes to file select (result 1). */
-        if (platform_input_get_pad_new() & (PAD_A | PAD_B | PAD_START)) {
+        if ((platform_input_get_pad_new() & (PAD_A | PAD_B | PAD_START)) || platform_input_mouse_clicked()) {
             if (!s->quick_mode && ert.actionscript_state == 0) {
                 /* RUN_TITLE_SEQUENCE opens with FORCE_BLANK_AND_WAIT_VBLANK (a bare
                  * NEW_FRAME_STARTED spin, no joypad read); its setup runs after it */

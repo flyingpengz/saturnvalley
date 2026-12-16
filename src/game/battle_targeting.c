@@ -57,6 +57,34 @@ static uint16_t check_battle_action_targetable(uint16_t row, uint16_t index,
 }
 
 
+/* The (row << 8) | index of the enemy under a game-picture pixel (viewport
+ * coordinates), or -1. action_param is the action's index for the
+ * targetability check, or 0xFFFF to accept any enemy in the row (row
+ * selection). The battler's sprite_x/sprite_y are the SNES-space pixel
+ * position the battle renderer draws it at (battle_ui.c). */
+static int enemy_at_pixel(int mx, int my, uint16_t action_param) {
+    for (int row = 0; row < 2; row++) {
+        uint16_t count = row == 0 ? bt.num_battlers_in_front_row : bt.num_battlers_in_back_row;
+        const uint8_t *arr = row == 0 ? bt.front_row_battlers : bt.back_row_battlers;
+        for (uint16_t i = 0; i < count; i++) {
+            const Battler *b = &bt.battlers_table[arr[i] & 0xFF];
+            if (action_param != 0xFFFF &&
+                !check_battle_action_targetable((uint16_t)row, i, action_param))
+                continue;
+            if (b->sprite == 0)
+                continue;
+            int sx = EB_VIEWPORT_PAD_LEFT + (int)b->sprite_x - bt.screen_effect_horizontal_offset;
+            int sy = EB_VIEWPORT_PAD_TOP + (int)b->sprite_y - bt.screen_effect_vertical_offset;
+            int w = (int)get_battle_sprite_width(b->sprite) * 8;
+            int h = (int)get_battle_sprite_height(b->sprite) * 8;
+            if (w > 0 && h > 0 && mx >= sx && mx < sx + w && my >= sy && my < sy + h)
+                return (row << 8) | (int)i;
+        }
+    }
+    return -1;
+}
+
+
 /*
  * FIND_NEXT_BATTLER_IN_ROW (asm/battle/ui/find_next_battler_in_row.asm)
  *
@@ -404,6 +432,29 @@ StepResult mode_step_battle_enemy_select(ModeState *ms) {
         bool change = false;
         bool refresh = false;
 
+        /* Mouse: hovering a targetable enemy highlights it, clicking picks it */
+        bool mouse_confirm = false;
+        {
+            int mx, my;
+            bool mmoved = false, mclicked = false;
+            if (platform_input_mouse(&mx, &my, &mmoved, &mclicked) && (mmoved || mclicked)) {
+                int hit = enemy_at_pixel(mx, my, s->action_param);
+                if (hit >= 0) {
+                    uint16_t hr = (uint16_t)(hit >> 8), hi = (uint16_t)(hit & 0xFF);
+                    if (s->current_row != hr || s->current_enemy != hi) {
+                        s->current_row = hr;
+                        s->current_enemy = hi;
+                        change = true;
+                    }
+                    if (mclicked) {
+                        mouse_confirm = true;
+                        pressed = 0;
+                        change = false;
+                    }
+                }
+            }
+        }
+
         if ((pressed & PAD_UP) && s->current_row == 0 &&
             bt.num_battlers_in_back_row != 0) {
             /* switch_row to the back row */
@@ -474,7 +525,7 @@ StepResult mode_step_battle_enemy_select(ModeState *ms) {
         /* A/L: confirm selection. Tested after the directions (asm lines
          * 55-147): a direction that changed or refreshed the target already
          * returned above, so a same-frame A is ignored, as in the original. */
-        if (pressed & PAD_CONFIRM) {
+        if (mouse_confirm || (pressed & PAD_CONFIRM)) {
             enemy_flashing_off();
             play_sfx(1);  /* SFX::CURSOR1 */
             /* CLOSE_FOCUS_WINDOW's tick is a frame of its own before the
@@ -606,6 +657,30 @@ StepResult mode_step_battle_row_select(ModeState *ms) {
         uint16_t pressed = platform_input_get_pad_new();
         uint16_t target_row = 0xFFFF;
 
+        /* Mouse: hovering an enemy row picks that row, clicking confirms it */
+        bool mouse_confirm = false;
+        {
+            int mx, my;
+            bool mmoved = false, mclicked = false;
+            if (platform_input_mouse(&mx, &my, &mmoved, &mclicked) && (mmoved || mclicked)) {
+                int hit = enemy_at_pixel(mx, my, 0xFFFF);
+                if (hit >= 0) {
+                    uint16_t hr = (uint16_t)(hit >> 8);
+                    bool valid = hr == 0 ? bt.num_battlers_in_front_row != 0
+                                         : bt.num_battlers_in_back_row != 0;
+                    if (valid) {
+                        if (mclicked) {
+                            s->current_row = hr;
+                            mouse_confirm = true;
+                            pressed = 0;
+                        } else if (s->current_row != hr) {
+                            target_row = hr == 0 ? 0 : 1;
+                        }
+                    }
+                }
+            }
+        }
+
         /* Asm lines 33-48: UP is tested first and wins over DOWN. */
         if (pressed & PAD_UP)
             target_row = 1;  /* want back row */
@@ -634,7 +709,7 @@ StepResult mode_step_battle_row_select(ModeState *ms) {
         }
 
         /* A/L: confirm */
-        if (pressed & PAD_CONFIRM) {
+        if (mouse_confirm || (pressed & PAD_CONFIRM)) {
             clear_battler_flashing();
             play_sfx(1);  /* SFX::CURSOR1 */
             /* CLOSE_FOCUS_WINDOW's tick frame, as in the enemy select */

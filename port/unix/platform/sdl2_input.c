@@ -1,12 +1,28 @@
 #include "platform/platform.h"
 #include "include/pad.h"
+#include "sdl2_video.h"
+#include "sdl2_menu.h"
+#include "sdl2_settings.h"
+#include "sdl2_audio.h"
+#include "sdl2_bindings.h"
+#include "sdl2_input.h"
+#include "game/qol.h"
 #include <SDL.h>
 #include <signal.h>
 
 static uint16_t pad_state;
 static uint16_t pad_prev;
 static uint16_t aux_state;
+static bool text_mode; /* naming keyboard: modifier keys are typing, not buttons */
 static volatile sig_atomic_t quit_requested;
+
+/* ---- Devices ----
+ * Game controllers are opened as they are plugged in (SDL sends an ADDED event
+ * for each pad present at start-up too). Every open pad drives the same SNES
+ * pad, as does the keyboard. */
+#define MAX_PADS 8
+#define STICK_DEADZONE 16000   /* left stick as a d-pad; triggers as buttons */
+static SDL_GameController *pads[MAX_PADS];
 
 /* Scripted playback (sdl2_input_script.c) */
 bool input_script_active(void);
@@ -28,15 +44,232 @@ bool platform_input_init(void) {
     pad_state = 0;
     pad_prev = 0;
     aux_state = 0;
+    text_mode = false;
     quit_requested = 0;
     signal(SIGINT, signal_handler);
     signal(SIGTERM, signal_handler);
+    /* Pad buttons by position on every pad (Nintendo layouts are handled in
+     * sdl2_bindings.c, by label); pads present now arrive as ADDED events */
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     return true;
 }
 
 void platform_input_shutdown(void) {
-    /* nothing to clean up */
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (pads[i])
+            SDL_GameControllerClose(pads[i]);
+        pads[i] = NULL;
+    }
+}
+
+static InputDevice last_device = INPUT_DEVICE_KEYBOARD;
+static uint16_t menu_held_pad, menu_held_aux;
+static PadStyle last_pad_style = PADSTYLE_XBOX;
+
+/* Mouse pointer, in game-picture pixels (viewport coordinates), and its
+ * per-frame edges (sdl2_video.c maps the window pixel to the picture) */
+static bool mouse_valid;
+static bool mouse_injected; /* scripted playtest pointer (headless) */
+
+/* Scripted playtest Run action ('run on|off' in an input script) */
+static bool run_injected, run_injected_held;
+static int mouse_x, mouse_y;
+static bool mouse_moved, mouse_clicked;
+
+/* Text typed this frame (naming keyboard): printable ASCII from SDL_TEXTINPUT
+ * and '\b' from the Backspace key. Scripted playtests inject it like the
+ * mouse, after the poll's event loop. */
+#define TEXT_INPUT_MAX 32
+static char text_buf[TEXT_INPUT_MAX + 1];
+static int text_len;
+
+static bool text_modifier_key(SDL_Scancode sc) {
+    switch (sc) {
+    case SDL_SCANCODE_LSHIFT: case SDL_SCANCODE_RSHIFT:
+    case SDL_SCANCODE_LCTRL:  case SDL_SCANCODE_RCTRL:
+    case SDL_SCANCODE_LALT:   case SDL_SCANCODE_RALT:
+    case SDL_SCANCODE_LGUI:   case SDL_SCANCODE_RGUI:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void text_append(char c) {
+    if (text_len < TEXT_INPUT_MAX)
+        text_buf[text_len++] = c;
+    text_buf[text_len] = '\0';
+}
+
+static void pad_added(int device_index) {
+    if (!SDL_IsGameController(device_index))
+        return;
+    SDL_GameController *pad = SDL_GameControllerOpen(device_index);
+    if (!pad)
+        return;
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (pads[i] == pad)
+            return; /* already open */
+    }
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (!pads[i]) {
+            pads[i] = pad;
+            return;
+        }
+    }
+    SDL_GameControllerClose(pad);
+}
+
+static void pad_removed(SDL_JoystickID id) {
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (pads[i] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads[i])) == id) {
+            SDL_GameControllerClose(pads[i]);
+            pads[i] = NULL;
+        }
+    }
+}
+
+static void note_pad_used(SDL_JoystickID id) {
+    SDL_GameController *pad = SDL_GameControllerFromInstanceID(id);
+    last_device = INPUT_DEVICE_PAD;
+    if (pad)
+        last_pad_style = bindings_pad_style(pad);
+}
+
+/* Which pad inputs (label space) are held on any open pad, as a bit set
+ * indexed by pad input (buttons 0..63, triggers 64/65) */
+typedef struct { uint64_t buttons; uint8_t triggers; int16_t stick_x, stick_y; } PadHeld;
+
+static PadHeld pads_held(void) {
+    PadHeld h = {0, 0, 0, 0};
+    for (int i = 0; i < MAX_PADS; i++) {
+        SDL_GameController *pad = pads[i];
+        if (!pad)
+            continue;
+        PadStyle style = bindings_pad_style(pad);
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX && b < 64; b++)
+            if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b))
+                h.buttons |= (uint64_t)1 << bindings_pad_input_from_sdl(b, style);
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > STICK_DEADZONE)
+            h.triggers |= 1;
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > STICK_DEADZONE)
+            h.triggers |= 2;
+        int x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+        int y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+        if (x < -STICK_DEADZONE || x > STICK_DEADZONE) h.stick_x = (int16_t)(x < 0 ? -1 : 1);
+        if (y < -STICK_DEADZONE || y > STICK_DEADZONE) h.stick_y = (int16_t)(y < 0 ? -1 : 1);
+    }
+    return h;
+}
+
+static bool padin_held(const PadHeld *h, int padin) {
+    if (padin == PADIN_LEFT_TRIGGER) return (h->triggers & 1) != 0;
+    if (padin == PADIN_RIGHT_TRIGGER) return (h->triggers & 2) != 0;
+    if (padin < 0 || padin >= 64) return false;
+    return (h->buttons >> padin) & 1;
+}
+
+/* Whether action a is held on the keyboard or a pad */
+static bool action_held(InputAction a, const Uint8 *kb, bool alt, const PadHeld *h) {
+    for (int s = 0; s < BIND_KEYS; s++) {
+        SDL_Scancode sc = bindings_key(a, s);
+        if (sc == SDL_SCANCODE_UNKNOWN || !kb[sc])
+            continue;
+        if (alt && sc == SDL_SCANCODE_RETURN)
+            continue; /* Alt+Enter is fullscreen, not this action */
+        if (text_mode && text_modifier_key(sc))
+            continue; /* Shift/Ctrl/Alt only change typed text */
+        return true;
+    }
+    return padin_held(h, bindings_pad(a));
+}
+
+InputDevice input_last_device(void) {
+    return last_device;
+}
+
+PadStyle input_last_pad_style(void) {
+    return last_pad_style;
+}
+
+bool input_pad_connected(void) {
+    for (int i = 0; i < MAX_PADS; i++)
+        if (pads[i])
+            return true;
+    return false;
+}
+
+/* Edge-triggered port actions (menu toggling is the menu's, sdl2_menu.cpp) */
+static void port_action_pressed(InputAction a) {
+    if (a == ACT_FULLSCREEN)
+        platform_video_toggle_fullscreen();
+}
+
+/* Any key or pad input: remember which device was used last (button prompts) */
+static void note_device(const SDL_Event *e) {
+    if (e->type == SDL_KEYDOWN)
+        last_device = INPUT_DEVICE_KEYBOARD;
+    else if (e->type == SDL_CONTROLLERBUTTONDOWN)
+        note_pad_used(e->cbutton.which);
+    else if (e->type == SDL_CONTROLLERAXISMOTION &&
+             (e->caxis.value > STICK_DEADZONE || e->caxis.value < -STICK_DEADZONE))
+        note_pad_used(e->caxis.which);
+}
+
+/* A key or pad button went down: the port's own actions */
+static void handle_press(const SDL_Event *e) {
+    if (e->type == SDL_KEYDOWN) {
+        if (e->key.repeat)
+            return;
+        SDL_Scancode sc = e->key.keysym.scancode;
+        if (sc == SDL_SCANCODE_RETURN && (e->key.keysym.mod & KMOD_ALT)) {
+            platform_video_toggle_fullscreen(); /* Alt+Enter, always */
+            return;
+        }
+        if (bindings_key_is(ACT_FULLSCREEN, sc))
+            port_action_pressed(ACT_FULLSCREEN);
+    } else if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        SDL_GameController *pad = SDL_GameControllerFromInstanceID(e->cbutton.which);
+        int padin = bindings_pad_input_from_sdl(e->cbutton.button,
+                                                pad ? bindings_pad_style(pad) : PADSTYLE_XBOX);
+        if (padin != PADIN_NONE && bindings_pad(ACT_FULLSCREEN) == padin)
+            port_action_pressed(ACT_FULLSCREEN);
+    }
+}
+
+static void handle_device_event(const SDL_Event *e) {
+    if (e->type == SDL_CONTROLLERDEVICEADDED)
+        pad_added(e->cdevice.which);
+    else if (e->type == SDL_CONTROLLERDEVICEREMOVED)
+        pad_removed(e->cdevice.which);
+}
+
+/* The settings menu is open: the game is paused here (no frame advances, audio
+ * stopped) and only the menu runs, until it is closed or the window is. Held
+ * game buttons are released, so nothing carries over when play resumes. */
+static void run_menu(void) {
+    platform_audio_set_paused(true);
+    pad_state = 0;
+    aux_state = 0;
+    while (menu_is_open() && !quit_requested) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT) {
+                quit_requested = 1;
+                break;
+            }
+            handle_device_event(&event);
+            note_device(&event);
+            if (menu_handle_event(&event))
+                continue; /* the menu's (a key being captured for a binding, too) */
+            handle_press(&event);
+        }
+        platform_video_present_again();
+        if (!settings_get(SETTING_VSYNC))
+            SDL_Delay(8); /* vsync paces the loop otherwise */
+    }
+    platform_audio_set_paused(false);
 }
 
 void platform_input_poll(void) {
@@ -45,55 +278,109 @@ void platform_input_poll(void) {
     record_frame(); /* --record-video/--record-audio: this frame is rendered */
 
     pad_prev = pad_state;
+    mouse_moved = false;
+    mouse_clicked = false;
+    mouse_injected = false;
+    text_len = 0;
+    text_buf[0] = '\0';
 
     while (SDL_PollEvent(&event)) {
-        switch (event.type) {
-        case SDL_QUIT:
+        handle_device_event(&event);
+        note_device(&event);
+        if (menu_handle_event(&event))
+            continue;
+        if (event.type == SDL_QUIT) {
             quit_requested = 1;
-            break;
-        case SDL_KEYDOWN:
-        case SDL_KEYUP: {
-            uint16_t bit = 0;
-            uint16_t aux_bit = 0;
-            switch (event.key.keysym.scancode) {
-            case SDL_SCANCODE_X:      bit = PAD_A;      break;
-            case SDL_SCANCODE_Z:      bit = PAD_B;      break;
-            case SDL_SCANCODE_S:      bit = PAD_X;      break;
-            case SDL_SCANCODE_A:      bit = PAD_Y;      break;
-            case SDL_SCANCODE_Q:      bit = PAD_L;      break;
-            case SDL_SCANCODE_W:      bit = PAD_R;      break;
-            case SDL_SCANCODE_RETURN: bit = PAD_START;  break;
-            case SDL_SCANCODE_RSHIFT: bit = PAD_SELECT; break;
-            case SDL_SCANCODE_UP:     bit = PAD_UP;            break;
-            case SDL_SCANCODE_DOWN:   bit = PAD_DOWN;          break;
-            case SDL_SCANCODE_LEFT:   bit = PAD_LEFT;          break;
-            case SDL_SCANCODE_RIGHT:  bit = PAD_RIGHT;         break;
-            case SDL_SCANCODE_F1:     aux_bit = AUX_DEBUG_DUMP;   break;
-            case SDL_SCANCODE_F2:     aux_bit = AUX_VRAM_DUMP;    break;
-            case SDL_SCANCODE_F3:     aux_bit = AUX_FPS_TOGGLE;   break;
-            case SDL_SCANCODE_F6:     aux_bit = AUX_SAVESTATE;    break;
-            case SDL_SCANCODE_F7:     aux_bit = AUX_LOAD_STATE;   break;
-            case SDL_SCANCODE_TAB:    aux_bit = AUX_FAST_FORWARD; break;
-            case SDL_SCANCODE_F5:     aux_bit = AUX_DEBUG_TOGGLE; break;
-            default: break;
+        } else if (event.type == SDL_MOUSEMOTION) {
+            int gx, gy;
+            mouse_valid = platform_video_pointer_to_game(event.motion.x, event.motion.y, &gx, &gy);
+            if (mouse_valid) {
+                mouse_x = gx;
+                mouse_y = gy;
+                mouse_moved = true;
             }
-            if (event.type == SDL_KEYDOWN) {
-                pad_state |= bit;
-                aux_state |= aux_bit;
-            } else {
-                pad_state &= ~bit;
-                aux_state &= ~aux_bit;
+        } else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
+            int gx, gy;
+            mouse_valid = platform_video_pointer_to_game(event.button.x, event.button.y, &gx, &gy);
+            if (mouse_valid) {
+                mouse_x = gx;
+                mouse_y = gy;
+                mouse_clicked = true;
             }
-            break;
-        }
+        } else if (event.type == SDL_TEXTINPUT) {
+            for (const char *p = event.text.text; *p; p++)
+                if ((unsigned char)*p >= 0x20 && (unsigned char)*p < 0x7F)
+                    text_append(*p);
+        } else if (event.type == SDL_KEYDOWN && event.key.keysym.scancode == SDL_SCANCODE_BACKSPACE) {
+            text_append('\b');
+        } else {
+            handle_press(&event);
         }
     }
 
-    if (input_script_active()) {
-        uint16_t aux = 0;
-        pad_state = input_script_next(&aux);
-        aux_state = aux;
+    bool was_in_menu = false;
+    if (menu_is_open()) {
+        run_menu();
+        was_in_menu = true;
+        mouse_moved = false;
+        mouse_clicked = false; /* clicks in the menu never reach the game */
+        text_len = 0;
+        text_buf[0] = '\0';    /* nor do keys typed there */
     }
+
+    /* The SNES pad and the port's held actions, from the keyboard and pads */
+    const Uint8 *kb = SDL_GetKeyboardState(NULL);
+    bool alt = (SDL_GetModState() & KMOD_ALT) != 0;
+    PadHeld held = pads_held();
+    uint16_t pad = 0;
+    for (int a = 0; a < ACT_COUNT; a++) {
+        uint16_t bit = bindings_action((InputAction)a)->pad_bit;
+        if (bit && action_held((InputAction)a, kb, alt, &held))
+            pad |= bit;
+    }
+    if (held.stick_x < 0) pad |= PAD_LEFT;
+    if (held.stick_x > 0) pad |= PAD_RIGHT;
+    if (held.stick_y < 0) pad |= PAD_UP;
+    if (held.stick_y > 0) pad |= PAD_DOWN;
+    uint16_t aux = 0;
+    if (action_held(ACT_FAST_FORWARD, kb, alt, &held)) aux |= AUX_FAST_FORWARD;
+    if (action_held(ACT_QUICK_SAVE, kb, alt, &held)) aux |= AUX_SAVESTATE;
+    if (action_held(ACT_QUICK_LOAD, kb, alt, &held)) aux |= AUX_LOAD_STATE;
+    /* Debug keys (fixed): F3 FPS, F5 debug mode, F8/F9 PPU/VRAM dumps */
+    if (kb[SDL_SCANCODE_F3]) aux |= AUX_FPS_TOGGLE;
+    if (kb[SDL_SCANCODE_F5]) aux |= AUX_DEBUG_TOGGLE;
+    if (kb[SDL_SCANCODE_F8]) aux |= AUX_DEBUG_DUMP;
+    if (kb[SDL_SCANCODE_F9]) aux |= AUX_VRAM_DUMP;
+    /* Buttons still held from the menu (Enter on "Close", a pad's A) do not
+     * reach the game until they are let go */
+    if (was_in_menu) {
+        menu_held_pad = pad;
+        menu_held_aux = aux;
+    }
+    menu_held_pad &= pad;
+    menu_held_aux &= aux;
+    pad &= (uint16_t)~menu_held_pad;
+    aux &= (uint16_t)~menu_held_aux;
+    pad_state = pad;
+    aux_state = aux;
+
+    if (input_script_active()) {
+        uint16_t script_aux = 0;
+        pad_state = input_script_next(&script_aux);
+        aux_state = script_aux;
+    }
+
+    /* QOL run button: the bound Run action, only when the option is on. An
+     * input script can hold it with the 'run on' command. */
+    bool run = action_held(ACT_RUN, kb, alt, &held);
+    if (run_injected)
+        run = run_injected_held;
+    qol_run_held = settings_get(SETTING_RUN_BUTTON) && run;
+}
+
+void platform_input_run_inject(bool held) {
+    run_injected = true;
+    run_injected_held = held;
 }
 
 uint16_t platform_input_get_pad(void) {
@@ -106,6 +393,43 @@ uint16_t platform_input_get_pad_new(void) {
 
 uint16_t platform_input_get_aux(void) {
     return aux_state;
+}
+
+bool platform_input_mouse(int *x, int *y, bool *moved, bool *clicked) {
+    if (x) *x = mouse_x;
+    if (y) *y = mouse_y;
+    if (moved) *moved = mouse_moved;
+    if (clicked) *clicked = mouse_clicked;
+    return mouse_valid && (!platform_headless || mouse_injected);
+}
+
+void platform_input_mouse_inject(int x, int y, bool clicked) {
+    mouse_valid = true;
+    mouse_injected = true;
+    mouse_x = x;
+    mouse_y = y;
+    mouse_moved = true;
+    mouse_clicked = clicked;
+}
+
+bool platform_input_mouse_clicked(void) {
+    return mouse_valid && mouse_clicked;
+}
+
+const char *platform_input_text(void) {
+    return text_buf;
+}
+
+void platform_input_text_mode(bool on) {
+    text_mode = on;
+}
+
+void platform_input_text_inject(const char *s) {
+    text_len = 0;
+    if (s)
+        for (; *s && text_len < TEXT_INPUT_MAX; s++)
+            text_buf[text_len++] = *s;
+    text_buf[text_len] = '\0';
 }
 
 bool platform_input_quit_requested(void) {

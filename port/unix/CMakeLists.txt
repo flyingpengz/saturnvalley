@@ -1,13 +1,23 @@
 cmake_minimum_required(VERSION 3.16)
-project(earthbound C)
+project(earthbound C CXX)
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 
 # Emit compile_commands.json so clangd/IDEs resolve include paths and types.
 # A root-level symlink (../../compile_commands.json) points at this file.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(EB_VIEWPORT_WIDTH 256 CACHE STRING "Viewport width in pixels")
+# Viewport. The desktop port defaults to 16:9 widescreen (400x224): the
+# original 256x224 picture with 72 px side gutters. Override with
+# -DEB_VIEWPORT_WIDTH=... -DEB_VIEWPORT_HEIGHT=... (320x240, 400x240 and
+# 432x240 also work; the size must be tile-aligned, see src/core/types.h).
+# 256x224 shows the original SNES frame with no gutters.
+set(EB_VIEWPORT_WIDTH 400 CACHE STRING "Viewport width in pixels")
 set(EB_VIEWPORT_HEIGHT 224 CACHE STRING "Viewport height in pixels")
+# The aspect ratio can be changed in the settings menu (Video > Aspect ratio):
+# the viewport size is chosen at runtime, and the size above is only the
+# starting one. -DEB_RUNTIME_VIEWPORT=OFF fixes it at the size above.
+option(EB_RUNTIME_VIEWPORT "Viewport size chosen at runtime (up to 496x240)" ON)
 
 # The desktop build is warning-clean: warnings fail it (-DEB_WERROR=OFF to relax).
 option(EB_WERROR "Treat compiler warnings as errors" ON)
@@ -27,6 +37,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(EB_LOST_FRAME_CHECK ON CACHE BOOL "Log frames whose inline window ticks were never presented")
 endif()
 
+# Load assets at runtime from a pack built from the player's ROM on first
+# launch (src/data/asset_pack.h), so the build itself needs no ROM or ebtools.
+# -DEB_RUNTIME_ASSETS=OFF embeds them with INCBIN as before.
+option(EB_RUNTIME_ASSETS "Load game assets from a runtime pack instead of embedding them" ON)
+
 # Build game library from src/
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../src
                  ${CMAKE_CURRENT_BINARY_DIR}/game_lib)
@@ -45,13 +60,35 @@ endif()
 # link. GLOB_RECURSE + CONFIGURE_DEPENDS works there and matches src/CMakeLists.txt.
 # platform/ has no subdirectories, so this is equivalent to a flat glob.
 file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platform/*.c")
-add_executable(earthbound main.c ${PLATFORM_SOURCES})
+add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
 
 target_link_libraries(earthbound earthbound_game)
 
+# Dear ImGui (vendor/imgui, MIT): the in-game settings menu (platform/sdl2_menu.cpp),
+# drawn with the SDL_Renderer the port already uses. Third-party code, so it is
+# built without the project's warning flags.
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/vendor/imgui)
+add_library(imgui STATIC
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer2.cpp)
+target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+target_link_libraries(earthbound imgui)
+
 if(TARGET SDL2::SDL2)
+    # On Windows SDL.h renames main() to SDL_main(); SDL2main supplies the
+    # real WinMain/main entry point that calls it. It must precede SDL2.
+    if(TARGET SDL2::SDL2main)
+        target_link_libraries(earthbound SDL2::SDL2main)
+    endif()
     target_link_libraries(earthbound SDL2::SDL2)
+    target_link_libraries(imgui PUBLIC SDL2::SDL2)
 else()
+    target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIRS})
     target_include_directories(earthbound PRIVATE ${SDL2_INCLUDE_DIRS})
     target_link_libraries(earthbound ${SDL2_LIBRARIES})
     target_link_directories(earthbound PRIVATE ${SDL2_LIBRARY_DIRS})

@@ -192,7 +192,7 @@ StepResult mode_step_intro_logo(ModeState *st) {
         /* APE/HAL (idx > 0) skip on any button (post-yield read), exactly like
          * the former wait_frames_or_until_pressed(); Nintendo (idx 0) is a plain
          * 180-frame hold with no button check. */
-        if (s->logo_idx > 0 && platform_input_get_pad_new()) {
+        if (s->logo_idx > 0 && (platform_input_get_pad_new() || platform_input_mouse_clicked())) {
             s->skipping = 1;
             s->phase = LG_DONE_FADE;
             return intro_logo_push_fade(MF_OUT, 2, 1); /* fast skip fade-out */

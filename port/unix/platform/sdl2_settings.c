@@ -1,0 +1,206 @@
+#include "sdl2_settings.h"
+#include "sdl2_video.h"
+#include "sdl2_bindings.h"
+#include "platform/platform.h"
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SV_ORG "SaturnValley"
+#define SV_APP "SaturnValley"
+
+static const char *const scaling_choices[SCALING_COUNT] = {
+    "Sharp (fill screen)", "Integer only", "Nearest",
+};
+
+static const char *const aspect_choices[ASPECT_COUNT] = {
+    "Original (256x224)", "4:3 (320x240)", "16:10 (384x240)", "16:9 (400x224)", "Ultrawide (496x224)",
+    "Wide (432x240)",
+};
+static const short aspect_sizes[ASPECT_COUNT][2] = {
+    {256, 224}, {320, 240}, {384, 240}, {400, 224}, {496, 224}, {432, 240},
+};
+
+void settings_aspect_size(int aspect, int *w, int *h) {
+    if (aspect < 0 || aspect >= ASPECT_COUNT)
+        aspect = ASPECT_16_9;
+    *w = aspect_sizes[aspect][0];
+    *h = aspect_sizes[aspect][1];
+}
+
+/* The choice matching the build's starting size (16:9 if none does). Only a
+ * runtime-viewport build shows the option. */
+#ifdef EB_RUNTIME_VIEWPORT
+#  define VP_W EB_VIEWPORT_DEFAULT_WIDTH
+#  define VP_H EB_VIEWPORT_DEFAULT_HEIGHT
+#  define ASPECT_TAB "Video"
+#else
+#  define VP_W EB_VIEWPORT_WIDTH
+#  define VP_H EB_VIEWPORT_HEIGHT
+#  define ASPECT_TAB NULL
+#endif
+#define ASPECT_DEFAULT (VP_W == 256 && VP_H == 224 ? ASPECT_ORIGINAL \
+                      : VP_W == 320 && VP_H == 240 ? ASPECT_4_3      \
+                      : VP_W == 384 && VP_H == 240 ? ASPECT_16_10    \
+                      : VP_W == 432 && VP_H == 240 ? ASPECT_WIDE_240 \
+                      : VP_W == 496 && VP_H == 224 ? ASPECT_ULTRAWIDE : ASPECT_16_9)
+
+static const char *const glyph_choices[GLYPHS_COUNT] = {
+    "Auto (last device used)", "Keyboard", "Xbox", "PlayStation", "Nintendo",
+};
+
+static const SettingInfo infos[SETTING_COUNT] = {
+    [SETTING_FULLSCREEN] = {"video.fullscreen", "Fullscreen", "Video", SETTING_BOOL, 0, 0, 1, NULL,
+                            "Borderless fullscreen on the current display (F11 or Alt+Enter)"},
+    [SETTING_WINDOW_SCALE] = {"video.window_scale", "Window size", "Video", SETTING_INT, 3, 1, 8, NULL,
+                              "Window size in multiples of the game picture"},
+    [SETTING_SCALING] = {"video.scaling", "Scaling", "Video", SETTING_ENUM, SCALING_SHARP_BILINEAR, 0,
+                         SCALING_COUNT - 1, scaling_choices,
+                         "Sharp: even pixels, fills the screen. Integer: exact pixels, black borders. "
+                         "Nearest: fills, but pixels differ in size"},
+    [SETTING_ASPECT] = {"video.aspect", "Aspect ratio", ASPECT_TAB, SETTING_ENUM, ASPECT_DEFAULT, 0,
+                        ASPECT_COUNT - 1, aspect_choices,
+                        "How much of the world the screen shows. Original is the SNES picture. "
+                        "Takes effect at the next door or map change"},
+    [SETTING_VSYNC] = {"video.vsync", "VSync", "Video", SETTING_BOOL, 1, 0, 1, NULL,
+                       "Wait for the display's refresh (prevents tearing)"},
+    [SETTING_SMOOTH_CAMERA] = {"video.smooth_camera", "Smooth camera", "Video", SETTING_BOOL, 0, 0, 1, NULL,
+                               "Scroll the scenery by sub-pixels while walking (the original judders)"},
+    [SETTING_MASTER_VOLUME] = {"audio.master_volume", "Master volume", "Audio", SETTING_INT, 100, 0, 100,
+                               NULL, "Volume of music and sound effects together"},
+    [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
+                        GLYPHS_COUNT - 1, glyph_choices,
+                        "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
+    [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Gameplay", SETTING_BOOL, 0, 0, 1, NULL,
+                             "Hold the Run button to walk faster on the overworld (bind it in Controls)"},
+    [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Gameplay", SETTING_BOOL, 0, 0, 1, NULL,
+                              "Show dialogue text all at once instead of letter by letter"},
+    [SETTING_MENU_HINT_SHOWN] = {"ui.menu_hint_shown", "Menu hint shown", NULL, SETTING_BOOL, 0, 0, 1,
+                                 NULL, NULL},
+};
+
+static int values[SETTING_COUNT];
+static char path[1024];
+
+const SettingInfo *settings_info(SettingId id) {
+    return (unsigned)id < SETTING_COUNT ? &infos[id] : NULL;
+}
+
+const char *settings_path(void) {
+    return path;
+}
+
+int settings_get(SettingId id) {
+    return (unsigned)id < SETTING_COUNT ? values[id] : 0;
+}
+
+static int clamp(SettingId id, int v) {
+    if (v < infos[id].min) return infos[id].min;
+    if (v > infos[id].max) return infos[id].max;
+    return v;
+}
+
+static void save(void) {
+    if (!path[0])
+        return;
+    char tmp[sizeof(path) + 8];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "wb");
+    if (!f)
+        return;
+    fprintf(f, "# SaturnValley settings. Delete this file to restore the defaults.\n");
+    const char *section = "";
+    size_t section_len = 0;
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        const char *dot = strchr(infos[i].key, '.');
+        size_t len = (size_t)(dot - infos[i].key);
+        if (section_len != len || strncmp(section, infos[i].key, len) != 0) {
+            fprintf(f, "\n[%.*s]\n", (int)len, infos[i].key);
+            section = infos[i].key;
+            section_len = len;
+        }
+        fprintf(f, "%s=%d\n", dot + 1, values[i]);
+    }
+    bindings_save(f);
+    if (fclose(f) != 0) {
+        remove(tmp);
+        return;
+    }
+    remove(path); /* rename() does not replace on Windows */
+    rename(tmp, path);
+}
+
+static void load(void) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    char line[256], section[64] = "";
+    while (fgets(line, sizeof(line), f)) {
+        char *s = line;
+        while (*s == ' ' || *s == '\t') s++;
+        s[strcspn(s, "\r\n")] = 0;
+        if (*s == '#' || *s == ';' || !*s)
+            continue;
+        if (*s == '[') {
+            char *end = strchr(s, ']');
+            if (end) {
+                *end = 0;
+                snprintf(section, sizeof(section), "%s", s + 1);
+            }
+            continue;
+        }
+        char *eq = strchr(s, '=');
+        if (!eq)
+            continue;
+        *eq = 0;
+        if (bindings_load_line(section, s, eq + 1))
+            continue;
+        char key[128];
+        snprintf(key, sizeof(key), "%.63s.%.63s", section, s);
+        for (int i = 0; i < SETTING_COUNT; i++) {
+            if (strcmp(key, infos[i].key) == 0) {
+                values[i] = clamp((SettingId)i, atoi(eq + 1));
+                break;
+            }
+        }
+    }
+    fclose(f);
+}
+
+void settings_save(void) {
+    save();
+}
+
+void settings_reset_defaults(void) {
+    for (int i = 0; i < SETTING_COUNT; i++)
+        values[i] = infos[i].def;
+}
+
+void settings_init(void) {
+    settings_reset_defaults();
+    if (platform_headless)
+        return;
+    char *dir = SDL_GetPrefPath(SV_ORG, SV_APP);
+    if (!dir)
+        return;
+    snprintf(path, sizeof(path), "%ssettings.ini", dir);
+    SDL_free(dir);
+    load();
+}
+
+void settings_override(SettingId id, int value) {
+    if ((unsigned)id < SETTING_COUNT)
+        values[id] = clamp(id, value);
+}
+
+void settings_set(SettingId id, int value) {
+    if ((unsigned)id >= SETTING_COUNT)
+        return;
+    value = clamp(id, value);
+    if (values[id] == value)
+        return;
+    values[id] = value;
+    save();
+    platform_video_apply_setting(id);
+}

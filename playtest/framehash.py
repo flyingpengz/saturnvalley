@@ -51,6 +51,9 @@ from PIL import Image, ImageDraw
 SNES_W, SNES_H = 256, 224
 RECORD_LINE = re.compile(rb"RECORD video (\d+)x(\d+)")
 CHUNK = 1 << 20
+# Windows has no FIFOs (os.mkfifo): both games record to a plain temp file
+# there, which is read as it grows (the recorder flushes in ~1 MB blocks).
+IS_WIN = os.name == "nt"
 
 _live = set()  # every game Popen still running, killed at exit
 _live_lock = threading.Lock()
@@ -99,8 +102,12 @@ class GameRun:
     def __init__(self, binary, workdir, save, script, args=()):
         self.binary, self.workdir = str(Path(binary).resolve()), Path(workdir)
         self.workdir.mkdir(parents=True)
-        self.fifo = self.workdir / "video.fifo"
-        os.mkfifo(self.fifo)
+        if IS_WIN:
+            self.fifo = self.workdir / "video.raw"
+            self._fpos = 0
+        else:
+            self.fifo = self.workdir / "video.fifo"
+            os.mkfifo(self.fifo)
         if save:
             shutil.copy(save, self.workdir / "save.srm")
         else:
@@ -117,13 +124,14 @@ class GameRun:
         self.log = self.workdir / "log.txt"
 
     def start(self):
-        # Reader first, non-blocking (never waits for a writer); then a placeholder writer, so the
-        # game's open() for writing returns at once and our reads see no EOF before the game opens
-        # the FIFO. The placeholder is closed once the game has exited, which lets EOF through.
-        self.rfd = os.open(self.fifo, os.O_RDONLY | os.O_NONBLOCK)
-        self.wfd = os.open(self.fifo, os.O_WRONLY | os.O_NONBLOCK)
+        if not IS_WIN:
+            # Reader first, non-blocking (never waits for a writer); then a placeholder writer, so the
+            # game's open() for writing returns at once and our reads see no EOF before the game opens
+            # the FIFO. The placeholder is closed once the game has exited, which lets EOF through.
+            self.rfd = os.open(self.fifo, os.O_RDONLY | os.O_NONBLOCK)
+            self.wfd = os.open(self.fifo, os.O_WRONLY | os.O_NONBLOCK)
         cmd = [self.binary, "--headless", *self.args, "--save", "save.srm", "--input", "input.play"]
-        cmd += ["--record-video", "video.fifo"]
+        cmd += ["--record-video", self.fifo.name]
         with self.log.open("wb") as logf:
             self.proc = subprocess.Popen(  # noqa: S603
                 cmd, cwd=self.workdir, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT
@@ -138,6 +146,25 @@ class GameRun:
 
     def _fill(self, deadline):
         """Read what is available (waiting at most until ``deadline``); False at EOF."""
+        if IS_WIN:
+            left = deadline - time.monotonic()
+            if left <= 0 or _abort.is_set():
+                raise CaseTimeoutError
+            try:
+                with self.fifo.open("rb") as f:
+                    f.seek(self._fpos)
+                    chunk = f.read(CHUNK)
+            except FileNotFoundError:
+                chunk = b""
+            if chunk:
+                self.buf += chunk
+                self._fpos += len(chunk)
+                return True
+            if self.proc.poll() is not None:
+                self.eof = True
+                return False
+            time.sleep(min(0.02, left))
+            return True
         self._release_writer_if_exited()
         left = deadline - time.monotonic()
         if left <= 0 or _abort.is_set():
@@ -355,9 +382,10 @@ def run(cases, bin_a, bin_b, outdir, jobs=None, timeout=None, max_png=0, list_ma
         raise KeyboardInterrupt
 
     # SIGTERM/SIGHUP (and SIGINT, even when inherited as ignored) unwind like Ctrl-C, so the games
-    # get killed and the temp dirs removed
-    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, interrupted)
+    # get killed and the temp dirs removed. SIGHUP does not exist on Windows.
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), interrupted)
     results = []
     ex = ThreadPoolExecutor(max_workers=jobs)
     try:

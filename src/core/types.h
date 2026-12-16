@@ -30,17 +30,50 @@
 #define SNES_WIDTH  256
 #define SNES_HEIGHT 224
 
-/* Viewport dimensions (configurable via -DEB_VIEWPORT_WIDTH=N -DEB_VIEWPORT_HEIGHT=N) */
-#ifndef EB_VIEWPORT_WIDTH
-#define EB_VIEWPORT_WIDTH  SNES_WIDTH
-#endif
-#ifndef EB_VIEWPORT_HEIGHT
-#define EB_VIEWPORT_HEIGHT SNES_HEIGHT
+/* Viewport dimensions.
+ *
+ * Fixed at compile time with -DEB_VIEWPORT_WIDTH=N -DEB_VIEWPORT_HEIGHT=N, or,
+ * with EB_RUNTIME_VIEWPORT, chosen while the game runs (the desktop port's
+ * aspect-ratio setting): EB_VIEWPORT_WIDTH/HEIGHT then read variables set by
+ * viewport_set() (src/core/viewport.c), and EB_VIEWPORT_MAX_WIDTH/HEIGHT size
+ * the buffers. Anything that needs a constant (array sizes, static data) uses
+ * the MAX values. */
+#ifdef EB_RUNTIME_VIEWPORT
+#  ifndef EB_VIEWPORT_MAX_WIDTH
+#    define EB_VIEWPORT_MAX_WIDTH  496
+#  endif
+#  ifndef EB_VIEWPORT_MAX_HEIGHT
+#    define EB_VIEWPORT_MAX_HEIGHT 240
+#  endif
+#  ifndef EB_VIEWPORT_DEFAULT_WIDTH
+#    define EB_VIEWPORT_DEFAULT_WIDTH  SNES_WIDTH
+#  endif
+#  ifndef EB_VIEWPORT_DEFAULT_HEIGHT
+#    define EB_VIEWPORT_DEFAULT_HEIGHT SNES_HEIGHT
+#  endif
+extern int eb_viewport_width;
+extern int eb_viewport_height;
+#  define EB_VIEWPORT_WIDTH  eb_viewport_width
+#  define EB_VIEWPORT_HEIGHT eb_viewport_height
+#else
+#  ifndef EB_VIEWPORT_WIDTH
+#    define EB_VIEWPORT_WIDTH  SNES_WIDTH
+#  endif
+#  ifndef EB_VIEWPORT_HEIGHT
+#    define EB_VIEWPORT_HEIGHT SNES_HEIGHT
+#  endif
+#  define EB_VIEWPORT_MAX_WIDTH  EB_VIEWPORT_WIDTH
+#  define EB_VIEWPORT_MAX_HEIGHT EB_VIEWPORT_HEIGHT
 #endif
 
 /* Padding from SNES area to viewport edges (0 at native resolution) */
 #define EB_VIEWPORT_PAD_LEFT  ((EB_VIEWPORT_WIDTH - SNES_WIDTH) / 2)
 #define EB_VIEWPORT_PAD_TOP   ((EB_VIEWPORT_HEIGHT - SNES_HEIGHT) / 2)
+
+/* The largest pads the build can show: what code and buffers that only exist
+ * for a wide view test (equal to the pads above in a fixed-size build) */
+#define EB_VIEWPORT_MAX_PAD_LEFT ((EB_VIEWPORT_MAX_WIDTH - SNES_WIDTH) / 2)
+#define EB_VIEWPORT_MAX_PAD_TOP  ((EB_VIEWPORT_MAX_HEIGHT - SNES_HEIGHT) / 2)
 
 /* Viewport center coordinates */
 #define EB_VIEWPORT_CENTER_X  (EB_VIEWPORT_WIDTH / 2)
@@ -48,7 +81,39 @@
 
 /* Internal line buffer width: at least SNES_WIDTH to hold non-filling content
  * without overflow when the viewport is narrower than the SNES native res. */
-#define LINE_BUF_WIDTH  (EB_VIEWPORT_WIDTH > SNES_WIDTH ? EB_VIEWPORT_WIDTH : SNES_WIDTH)
+#define LINE_BUF_WIDTH  (EB_VIEWPORT_MAX_WIDTH > SNES_WIDTH ? EB_VIEWPORT_MAX_WIDTH : SNES_WIDTH)
+
+/* Viewport constraints for a widescreen (larger than SNES) view.
+ *
+ * The overworld tilemaps are one 64x32-tile hardware window (two 32x32
+ * nametables side by side, one high = 512x256 px), and the map/town-map code
+ * places the SNES band inside the viewport with a tile-aligned pad. So the
+ * extra width and height must each be a multiple of 16 px (an 8 px pad on each
+ * side), and with fine scroll the visible span must still fit the tile window:
+ * 16:9 at 224 lines is 400x224; 432x240 (16:9 at 240 lines) and 496x240 (the
+ * widest usable view) also work. Raising these limits needs a larger map
+ * streaming window in src/game/map_loader.c first. */
+#ifdef EB_RUNTIME_VIEWPORT
+#  define EB_VP_CHECK_W EB_VIEWPORT_DEFAULT_WIDTH
+#  define EB_VP_CHECK_H EB_VIEWPORT_DEFAULT_HEIGHT
+#  if EB_VIEWPORT_MAX_WIDTH > 496 || EB_VIEWPORT_MAX_HEIGHT > 240
+#    error "EB_VIEWPORT_MAX_WIDTH > 496 or EB_VIEWPORT_MAX_HEIGHT > 240 exceeds the 64x32-tile map streaming window"
+#  endif
+#else
+#  define EB_VP_CHECK_W EB_VIEWPORT_WIDTH
+#  define EB_VP_CHECK_H EB_VIEWPORT_HEIGHT
+#endif
+#if ((EB_VP_CHECK_W - SNES_WIDTH) % 16) != 0
+#error "EB_VIEWPORT_WIDTH - 256 must be a multiple of 16 (tile-aligned side gutters; e.g. 400 or 432)"
+#endif
+#if ((EB_VP_CHECK_H - SNES_HEIGHT) % 16) != 0
+#error "EB_VIEWPORT_HEIGHT - 224 must be a multiple of 16 (tile-aligned top/bottom pads; e.g. 240)"
+#endif
+#if EB_VP_CHECK_W > 496 || EB_VP_CHECK_H > 240
+#error "EB_VIEWPORT_WIDTH > 496 or EB_VIEWPORT_HEIGHT > 240 exceeds the 64x32-tile map streaming window"
+#endif
+#undef EB_VP_CHECK_W
+#undef EB_VP_CHECK_H
 
 /* Target framerate */
 #define TARGET_FPS 60

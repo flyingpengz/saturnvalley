@@ -36,6 +36,72 @@ What works well today:
 - **Locale separation** (US/JP) handled transparently
 - `ebtools pack-all` repacks everything from JSON to binary
 
+## Drop-in asset folders (mod loader)
+
+The desktop game loads mods at startup, without a rebuild. Each folder in the
+`mods` folder next to `assets.svpack` (`%APPDATA%\SaturnValley\SaturnValley\mods`
+on Windows, `~/.local/share/SaturnValley/SaturnValley/mods` on Linux) is one mod.
+A mod holds asset files under their paths from
+`src/data/runtime/asset_list.txt`, for example:
+
+```
+mods/my-mod/US/data/file_select_text_start_new_game.bin
+mods/my-mod/US/fonts/main.gfx
+```
+
+After the pack loads (`port/unix/platform/sdl2_assets.c`), the game replaces
+each asset whose path matches a file in a mod folder (`asset_pack_find` and
+`asset_pack_override` in `src/data/asset_pack.c`). Mods apply in saved order, with new folders appended in case-insensitive
+folder-name order (A to Z), so when two mods replace the same file, the later folder wins.
+A file whose path is not in the asset list is skipped with a message. `--mods DIR`
+uses another mods folder. The files are the compiled outputs the game loads (the
+same bytes `ebtools pack ...` / `ebtools pack-all` write under `asm/bin` and
+`packed/`), not the JSON or YAML sources.
+
+### Managing desktop mods
+
+In F1 > Mods, click a name or highlight it and press Enter to select it.
+Use Move earlier or Move later to reorder it. Left enables the focused mod
+and Right disables it. You can also click On or Off. Changes save immediately
+and take effect after restarting. Choose Restart Game in Mods after saving
+your progress. Confirm Restart to reopen with the same launch options. The details show counts from the current run
+and the most recent conflict. See the console for the complete file list.
+
+Use --no-mods to bypass all mods for one session without changing saved choices.
+This takes priority over --mods. The optional saturnvalley.order file in the
+mods root contains one folder per line, in load order. Prefix the exact folder
+name with + to enable it or - to disable it.
+
+    +Base
+    -Alternate
+    +My changes
+
+A later enabled replacement wins. The console lists both folders and the
+asset path for each conflict. Each mod can include a plain text mod.ini
+alongside its asset directories.
+
+    name=My changes
+    author=Example
+    version=1.0
+    description=Changes the new game label.
+
+The loader checks byte counts for palettes, raw graphics, fonts and data/
+tables, and checks LZHAL command boundaries and termination. It skips empty
+replacements of nonempty assets. These checks do not validate all dialogue,
+music, script or compressed data contents.
+
+For a standalone example, run the following from the repository root with
+Python 3. It writes an original label using the game character encoding.
+
+    from pathlib import Path
+    folder = Path("example-mods/Hello/US/data")
+    folder.mkdir(parents=True, exist_ok=True)
+    label = bytes(ord(c) + 48 for c in "Begin") + bytes(1)
+    (folder / "file_select_text_start_new_game.bin").write_bytes(label)
+
+Run the desktop executable with --mods example-mods from the same directory.
+The file menu should say Begin.
+
 ## Gaps
 
 ### ~~1. Text/Dialogue~~ — IMPLEMENTED
