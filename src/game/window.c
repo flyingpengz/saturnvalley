@@ -505,9 +505,9 @@ void set_window_title(uint16_t window_id, const char *title, int max_len) {
     write_window_title(window_id, title, max_len, true);
 }
 
-void set_speaker_title(const char *title) {
+void set_speaker_title(uint16_t window_id, const char *title) {
     /* The dialogue window already has its own presentation schedule. */
-    write_window_title(WINDOW_TEXT_STANDARD, title, -1, false);
+    write_window_title(window_id, title, -1, false);
 }
 
 /* ADD_MENU_OPTION's allocation (asm/text/menu/add_menu_option.asm): take the

@@ -2,27 +2,74 @@
 
 **EarthBound, running natively on your PC.**
 
-SaturnValley is a desktop port of EarthBound (SNES, 1995). It isn't an emulator:
-the game's logic is C code compiled into a real Windows (or Linux) program, and
-everything that belongs to Nintendo (graphics, music, maps, text) is read from
-your own copy of the game the first time you start it. Nothing copyrighted ships
-with SaturnValley.
+SaturnValley runs EarthBound natively on desktop PCs. The engine is written in C.
+First launch builds game data from your own US EarthBound ROM. The private
+v0.2.6 build includes a partial Redux preview. No ROM or save is included.
 
 The goal is the definitive way to play EarthBound on PC, with the original game
 as the default and modern extras you can switch on.
 
-## Planned features
+## What's complete in [v0.2.6](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.6)
 
-| Feature | Status |
-|---|---|
-| Native Windows build, no emulator | ✅ Done |
-| Game data built from your ROM on first launch | ✅ Done |
-| Widescreen (16:9 and wider) | 🚧 In progress |
-| In-game settings menu | ✅ Done |
-| Mouse and keyboard, rebindable keys | ✅ Done |
-| Gamepad support with matching button prompts (Xbox, PlayStation, Switch) | ✅ Done |
-| Mod support (drop-in asset folders) | ✅ Done |
-| Quality-of-life options, all off by default | 🚧 In progress |
+- **Native Windows build** with first-launch setup that extracts game data from your own ROM.
+- **In-game F1 menu** with video, audio, controls, enhancements and mod settings.
+- **Mouse, keyboard and gamepad support** with rebindable controls and Xbox, PlayStation and Switch prompts.
+- **Drop-in asset mods** loaded from folders.
+- **Eleven optional [enhancements](#settings)** including Run Button, Faster Text,
+  equipping gear from Goods, speaker names, battle sprites and three battle fixes.
+  All eleven are off by default.
+
+Widescreen support is available and still in progress. The Redux-inspired preset
+enables the eleven enhancements in EarthBound. The full MaternalBound Redux
+experience is planned.
+
+## Choose your game at startup
+
+In v0.2.6, choose **EarthBound** or **MaternalBound Redux
+(Preview)**. MaternalBound Redux is a built-in game: setup prepares both games
+automatically from your original EarthBound ROM, with no Redux download or
+patch import. Use Up/Down and
+Enter, the controller D-pad and Start, or click an entry.
+
+Open **Options** on the selector to reduce motion, enable high contrast,
+or turn menu music and navigation sounds on or off. These settings
+save immediately. The selector uses the theme from Ness's house and sound effects
+from your game data. F1 > Audio also controls these sounds and master volume.
+
+**Remember my choice** skips the selector on future launches. Save your game
+before using **F1 > Video > Change Game**. Confirm Restart to return to the
+selector once, even with a remembered choice. Cancel keeps the game running.
+To see the selector on every launch, turn off Skip game selector in F1 > Video.
+
+### Built-in Redux setup (Preview)
+
+This partial port uses [MaternalBound Redux](https://github.com/ShadowOne333/MaternalBound-Redux)
+fonts, item records, growth changes, selected enemy fields, relocated dialogue
+and native battle fixes. **The story, maps, sprites, intro and other dialogue
+are still EarthBound's.** Some descriptions can disagree with changed items.
+Use a test save. The EarthBound Redux-inspired enhancement preset is a separate
+feature. The Preview label stays until Redux compatibility is fully verified.
+
+Player setup prepares both EarthBound and Redux from the original EarthBound
+ROM and a built-in update generated against the verified base pack. Windows
+players upgrading an existing installation can select the same ROM to repair
+missing or outdated Redux data. Cancel to continue with EarthBound.
+No separate download or patch selection is needed. The internal builder
+(`ebtools.redux_preview`) remains for development and accuracy tests only.
+
+Each game has independent settings, mods, saves, snapshots, quick states and
+game data. Only the launch destination is shared. Start normally to use the
+selector, or use `--game redux` for direct testing. Custom save, mod, pack and
+ROM paths disable switching to Redux. Headless runs still default to
+EarthBound.
+
+### Longer-term plans
+
+- Improve scripted speaker labels, movement, battle mechanics and teleport behavior.
+- Add reduced flashing, animation fixes, separate music and sound effect volume,
+  and optional music packs with seamless looping and original-track fallback.
+- Randomizer - planned
+- Multiplayer - Probably Not but will try
 
 ## Playing
 
@@ -36,10 +83,11 @@ without setting up the game. For automated setup, pass `--rom FILE`.
 On Linux, put the ROM beside the executable before starting the game.
 
 The first launch takes about a minute while `saturnvalley-setup.exe` builds the
-game data from your ROM. It saves the result to
-`%APPDATA%\SaturnValley\SaturnValley\assets.svpack` (on Linux,
-`~/.local/share/SaturnValley/SaturnValley/`). After that the game starts
-straight away. To rebuild the data, delete that file.
+game data for both EarthBound and MaternalBound Redux from your ROM. It saves
+the EarthBound data to `%APPDATA%\SaturnValley\SaturnValley\assets.svpack` and
+the Redux data to `%APPDATA%\SaturnValley\MaternalBoundRedux\assets.svpack`
+(on Linux, under `~/.local/share/SaturnValley/`). After that the game starts
+straight away. To rebuild the data, delete those files.
 
 ### Controls
 
@@ -147,7 +195,22 @@ cmake -S port/unix -B port/unix/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build port/unix/build
 ```
 
-Build the setup tool, which needs Python through uv:
+### Developer inputs for building the setup tool
+
+Players only need their original ROM. Developers freezing a new setup tool
+need verified reference packs for both profiles. The build reads the default
+profile locations or accepts explicit `--base-pack PATH --redux-pack PATH`.
+It computes copy ranges and edits, verifies reconstruction against pinned
+SHA-256 hashes and embeds only the update. Keep reference inputs private.
+
+To bootstrap reference packs locally with the supported developer IPS, use
+`ebtools build-pack ROM BASE.svpack` followed by
+`python -m ebtools.redux_preview ROM PRIVATE.ips BASE.svpack REDUX.svpack`.
+Use fresh output paths. See `ebtools/redux_preview.py` for pinned hashes.
+The unfrozen development fallback uses the private reference IPS under
+`third_party/MaternalBound-Redux` or a local `redux.svdelta`.
+
+Build the setup tool with Python through uv:
 
 ```sh
 uv venv
@@ -209,8 +272,12 @@ with or endorsed by Nintendo. Please buy the game.
 
 ## License
 
-See [LICENSE](LICENSE). It covers SaturnValley's own changes. The upstream
-projects above keep their own terms.
+SaturnValley is licensed under the GNU General Public License v3. See
+[LICENSE](LICENSE). Bundled third-party components keep their own licenses,
+including MaternalBound Redux under the GPLv3 (source and license are in
+`third_party/MaternalBound-Redux`), ImGui (MIT), LakeSnes (MIT) and tamp
+(Apache-2.0). Full credits for MaternalBound Redux and its contributors will
+be listed in this README for the 1.0 release.
 
 ## Package a Windows release
 
@@ -222,4 +289,5 @@ Use new paths for each release. Omit --play to produce only the ZIP.
     .\.venv\Scripts\python.exe tools/package_windows.py ..\SaturnValley-Windows-x64.zip --play D:\SaturnValley-Play
 
 Test the extracted SaturnValley.exe with your own US ROM before publishing.
-Upload only the generated ZIP. Never re-zip a played folder containing saves or game data.
+Keep these builds private pending the [distribution review](DISTRIBUTION.md).
+Never re-zip a played folder containing saves or game data.

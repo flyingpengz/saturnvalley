@@ -531,6 +531,7 @@ extern BattleState bt;
 /* ---- Battle action table (loaded from ROM) ---- */
 
 extern const BattleAction *battle_action_table;
+bool battle_has_native_action(uint32_t address);
 
 /* ---- Enemy configuration table (loaded from ROM) ---- */
 

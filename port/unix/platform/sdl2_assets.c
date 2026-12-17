@@ -48,12 +48,7 @@
 extern char **environ;
 #endif
 
-#define PACK_FILE_NAME "assets.svpack"
-#define MODS_DIR_NAME "mods"
-#define SV_ORG "SaturnValley"
-#define SV_APP "SaturnValley"
-
-bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override);
+#include "sdl2_profile.h"
 
 static void report(bool error, const char *title, const char *msg) {
     fprintf(stderr, "%s: %s\n", title, msg);
@@ -137,18 +132,21 @@ static bool find_rom_in(const char *dir, char *out, size_t out_size) {
 #endif
 }
 
-/* Run `tool [prefix_arg] rom out`; returns the tool's exit status (-1 if it could not start). */
-static int run_tool(const char *tool, const char *prefix_arg, const char *rom, const char *out, bool search_path) {
+/* Run a tool with a NULL-terminated argument list; returns exit status (-1 if it could not start). */
+static int run_tool(char *const args[], bool search_path) {
 #ifdef _WIN32
     /* Quote every argument; paths here never contain '"'. */
     char cmd[4096];
-    if (prefix_arg)
-        snprintf(cmd, sizeof(cmd), "\"%s\" %s \"%s\" \"%s\"", tool, prefix_arg, rom, out);
-    else
-        snprintf(cmd, sizeof(cmd), "\"%s\" \"%s\" \"%s\"", tool, rom, out);
+    size_t len = 0;
+    for (int i = 0; args[i]; i++) {
+        int n = snprintf(cmd + len, sizeof(cmd) - len, "%s\"%s\"", i ? " " : "", args[i]);
+        if (n < 0 || (size_t)n >= sizeof(cmd) - len)
+            return -1;
+        len += (size_t)n;
+    }
     WCHAR command[4096], program[1024];
     if (!MultiByteToWideChar(CP_UTF8, 0, cmd, -1, command, SDL_arraysize(command)) ||
-        !MultiByteToWideChar(CP_UTF8, 0, tool, -1, program, SDL_arraysize(program)))
+        !MultiByteToWideChar(CP_UTF8, 0, args[0], -1, program, SDL_arraysize(program)))
         return -1;
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
@@ -164,17 +162,9 @@ static int run_tool(const char *tool, const char *prefix_arg, const char *rom, c
     CloseHandle(pi.hProcess);
     return (int)code;
 #else
-    char *argv[5];
-    int n = 0;
-    argv[n++] = (char *)tool;
-    if (prefix_arg)
-        argv[n++] = (char *)prefix_arg;
-    argv[n++] = (char *)rom;
-    argv[n++] = (char *)out;
-    argv[n] = NULL;
     pid_t pid;
-    int rc = search_path ? posix_spawnp(&pid, tool, NULL, NULL, argv, environ)
-                         : posix_spawn(&pid, tool, NULL, NULL, argv, environ);
+    int rc = search_path ? posix_spawnp(&pid, args[0], NULL, NULL, args, environ)
+                         : posix_spawn(&pid, args[0], NULL, NULL, args, environ);
     if (rc != 0)
         return -1;
     int status = 0;
@@ -184,18 +174,40 @@ static int run_tool(const char *tool, const char *prefix_arg, const char *rom, c
 #endif
 }
 
-/* Build the pack with the bundled setup tool, or `ebtools build-pack` from PATH. */
-static bool build_pack(const char *base_dir, const char *rom, const char *pack) {
+/* Build both packs with the bundled setup tool, or `ebtools build-pack` from PATH. */
+static bool build_pack(const char *base_dir, const char *rom, const char *pack, const char *redux_out, bool repair) {
     fprintf(stderr, "Building game data from %s (first launch; this takes a minute)...\n", rom);
     int rc = -1;
+    char *args[8];
+    int n = 0;
     if (base_dir) {
         char setup[1024];
         snprintf(setup, sizeof(setup), "%s%s", base_dir, SETUP_EXE);
-        if (file_exists(setup))
-            rc = run_tool(setup, NULL, rom, pack, false);
+        if (file_exists(setup)) {
+            args[n++] = setup;
+            args[n++] = (char *)rom;
+            args[n++] = (char *)pack;
+            if (redux_out && *redux_out)
+                args[n++] = (char *)redux_out;
+            if (repair) args[n++] = (char *)"--redux-only";
+            args[n] = NULL;
+            rc = run_tool(args, false);
+        }
     }
-    if (rc == -1)
-        rc = run_tool("ebtools", "build-pack", rom, pack, true);
+    if (rc == -1) {
+        n = 0;
+        args[n++] = (char *)"ebtools";
+        args[n++] = (char *)"build-pack";
+        if (repair) args[n++] = (char *)"--redux-only";
+        if (redux_out && *redux_out) {
+            args[n++] = (char *)"--redux-out";
+            args[n++] = (char *)redux_out;
+        }
+        args[n++] = (char *)rom;
+        args[n++] = (char *)pack;
+        args[n] = NULL;
+        rc = run_tool(args, true);
+    }
     if (rc != 0)
         fprintf(stderr, "Asset setup %s (status %d)\n", rc == -1 ? "tool not found" : "failed", rc);
     return rc == 0;
@@ -530,31 +542,48 @@ static void apply_mods(const char *mods_dir) {
     free(mods);
 }
 
-bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override) {
-    char *pref_dir = SDL_GetPrefPath(SV_ORG, SV_APP);
+bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override, bool interactive) {
+    const char *pref_dir = profile.dir;
     char *base_dir = SDL_GetBasePath();
-    char pack[1024];
+    const char *pack = pack_override ? pack_override : profile.pack;
     char rom[1024];
-    char mods[1024];
+    char redux_pack[1024] = "";
+
     char err[256] = "";
     char msg[2048];
     bool ok = false;
 
-    if (pack_override)
-        snprintf(pack, sizeof(pack), "%s", pack_override);
-    else if (pref_dir)
-        snprintf(pack, sizeof(pack), "%s%s", pref_dir, PACK_FILE_NAME);
-    else {
-        report(true, "SaturnValley", "Cannot find a folder to store the game data in.");
+    /* A foreign pack is never an invitation to overwrite it with a new one. */
+    AssetPackStatus probe = asset_pack_probe(pack, profile.variant);
+    if (probe == ASSET_PACK_WRONG_GAME) {
+        report(true, "SaturnValley", "This pack does not belong to this game. Its files were left untouched.");
         goto done;
     }
-
-    if (asset_pack_probe(pack) != ASSET_PACK_OK) {
+    if (profile.variant == GAME_REDUX && probe != ASSET_PACK_OK) {
+        report(true, "SaturnValley", "Redux is not set up. Start SaturnValley normally and select your ROM to prepare both games.");
+        goto done;
+    }
+    bool need_eb = probe != ASSET_PACK_OK;
+    bool need_redux = false;
+    GameProfile rp;
+    if (profile.variant == GAME_EARTHBOUND && !pack_override &&
+        (interactive || rom_override) && profile_locate(&rp, GAME_REDUX)) {
+        AssetPackStatus status = asset_pack_probe(rp.pack, GAME_REDUX);
+        if (status == ASSET_PACK_WRONG_GAME) {
+            fprintf(stderr, "Foreign Redux profile data left untouched.\n");
+        } else if (status != ASSET_PACK_OK) {
+            need_redux = true;
+            snprintf(redux_pack, sizeof(redux_pack), "%s", rp.pack);
+        }
+    }
+    if (need_eb || need_redux) {
         bool have_rom = false;
 #ifdef _WIN32
-        if (!platform_headless && !rom_override) {
-            if (!choose_rom(rom, sizeof(rom)))
-                goto done;
+        if (!platform_headless && !rom_override && (need_eb || interactive)) {
+            if (!choose_rom(rom, sizeof(rom))) {
+                if (need_eb) goto done;
+                goto load_existing;
+            }
             have_rom = true;
         }
 #endif
@@ -571,43 +600,42 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
             have_rom = file_exists(rom);
         }
         if (!have_rom) {
-            snprintf(msg, sizeof(msg),
-                     "SaturnValley builds its game data from your own EarthBound (USA) ROM "
-                     "the first time it starts, and no ROM was found.\n\n"
-                     "Copy your .sfc (or .smc) file into this folder:\n\n%s\n\n"
-                     "or into:\n\n%s\n\nthen start the game again.",
-                     base_dir ? base_dir : "(the game's folder)", pref_dir ? pref_dir : "(unavailable)");
-            report(true, "SaturnValley - ROM needed", msg);
-            goto done;
-        }
-        if (!build_pack(base_dir, rom, pack)) {
+            if (need_eb) {
+                snprintf(msg, sizeof(msg),
+                         "SaturnValley builds its game data from your own EarthBound (USA) ROM "
+                         "the first time it starts, and no ROM was found.\n\n"
+                         "Copy your .sfc (or .smc) file into this folder:\n\n%s\n\n"
+                         "or into:\n\n%s\n\nthen start the game again.",
+                         base_dir ? base_dir : "(the game's folder)", pref_dir ? pref_dir : "(unavailable)");
+                report(true, "SaturnValley - ROM needed", msg);
+                goto done;
+            }
+            fprintf(stderr, "Redux data is missing, and no ROM was found to prepare it. EarthBound will start without Redux.\n");
+        } else if (!build_pack(base_dir, rom, pack, need_redux ? redux_pack : NULL, !need_eb)) {
             snprintf(msg, sizeof(msg),
                      "Could not build the game data from:\n\n%s\n\n"
                      "It must be an unmodified EarthBound (USA) ROM. If the setup tool "
                      "(%s) is missing from the game's folder, reinstall the game.",
                      rom, SETUP_EXE);
             report(true, "SaturnValley - setup failed", msg);
-            goto done;
+            if (need_eb) goto done;
         }
     }
 
+#ifdef _WIN32
+load_existing:;
+#endif
     AssetPackStatus st = asset_pack_load(pack, err, sizeof(err));
     if (st != ASSET_PACK_OK) {
-        snprintf(msg, sizeof(msg), "Could not load the game data (%s):\n\n%s\n\nDelete it to rebuild it.", err, pack);
+        snprintf(msg, sizeof(msg), "Could not load the game data (%s):\n\n%s\n\nCheck the selected game and its asset pack.", err, pack);
         report(true, "SaturnValley", msg);
         goto done;
     }
 
-    if (mods_override)
-        apply_mods(mods_override);
-    else if (pref_dir) {
-        snprintf(mods, sizeof(mods), "%s%s", pref_dir, MODS_DIR_NAME);
-        apply_mods(mods);
-    }
+    apply_mods(mods_override ? mods_override : profile.mods);
     ok = true;
 
 done:
-    SDL_free(pref_dir);
     SDL_free(base_dir);
     return ok;
 }

@@ -7,8 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SV_ORG "SaturnValley"
-#define SV_APP "SaturnValley"
+#include "sdl2_profile.h"
 
 static const char *const scaling_choices[SCALING_COUNT] = {
     "Sharp (fill screen)", "Integer only", "Nearest",
@@ -69,6 +68,10 @@ static const SettingInfo infos[SETTING_COUNT] = {
                                "Scroll the scenery by sub-pixels while walking (the original judders)"},
     [SETTING_MASTER_VOLUME] = {"audio.master_volume", "Master volume", "Audio", SETTING_INT, 100, 0, 100,
                                NULL, "Volume of music and sound effects together"},
+    [SETTING_STARTUP_JINGLE] = {"audio.startup_jingle", "Menu music", "Audio", SETTING_BOOL, 1, 0, 1, NULL,
+                                "Play the theme from Ness's house on the game selector"},
+    [SETTING_SELECTOR_SOUNDS] = {"audio.selector_sounds", "Selector sounds", "Audio", SETTING_BOOL, 1, 0, 1, NULL,
+                                 "Play EarthBound sounds when moving or choosing a game"},
     [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
                         GLYPHS_COUNT - 1, glyph_choices,
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
@@ -99,6 +102,10 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_BRAIN_STONE] = {"gameplay.brain_stone", "Brain Stone", "Enhancements",
                            SETTING_BOOL, 0, 0, 1, NULL,
                            "Protect the holder from losing concentration when distracted."},
+    [SETTING_REDUCE_SELECTOR_MOTION] = {"ui.selector_reduce_motion", "Reduced motion", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
+    [SETTING_SELECTOR_CONTRAST] = {"ui.selector_contrast", "High contrast", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
+    [SETTING_SKIP_SELECTOR] = {"ui.skip_selector", "Skip game selector", "Video", SETTING_BOOL, 0, 0, 1, NULL,
+                               "Start this game directly. Change Game opens the selector once."},
     [SETTING_MENU_HINT_SHOWN] = {"ui.menu_hint_shown", "Menu hint shown", NULL, SETTING_BOOL, 0, 0, 1,
                                  NULL, NULL},
 };
@@ -204,11 +211,7 @@ void settings_init(void) {
     settings_reset_defaults();
     if (platform_headless)
         return;
-    char *dir = SDL_GetPrefPath(SV_ORG, SV_APP);
-    if (!dir)
-        return;
-    snprintf(path, sizeof(path), "%ssettings.ini", dir);
-    SDL_free(dir);
+    snprintf(path, sizeof(path), "%s", profile.settings);
     load();
 }
 

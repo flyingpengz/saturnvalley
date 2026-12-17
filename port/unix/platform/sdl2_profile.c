@@ -1,0 +1,86 @@
+#include "sdl2_profile.h"
+#include <SDL.h>
+#ifdef EB_RUNTIME_ASSETS
+#include "data/asset_pack.h"
+#endif
+#include <stdio.h>
+#include <string.h>
+
+GameProfile profile;
+
+bool profile_paths(GameProfile *out, GameVariant variant, const char *pref_dir) {
+    if (!pref_dir || !*pref_dir || (variant != GAME_EARTHBOUND && variant != GAME_REDUX))
+        return false;
+    /* SDL supplies a trailing separator. Leave room for filenames, temp
+     * suffixes and numbered state slots, never accept a truncated root. */
+    size_t len = strlen(pref_dir);
+    if (len > sizeof(out->dir) - 128 || !strchr("/\\", pref_dir[len-1]))
+        return false;
+    bool redux = variant == GAME_REDUX;
+    *out = (GameProfile){.variant = variant};
+    memcpy(out->dir, pref_dir, len + 1);
+    snprintf(out->settings, sizeof(out->settings), "%ssettings.ini", pref_dir);
+    snprintf(out->pack, sizeof(out->pack), "%sassets.svpack", pref_dir);
+    snprintf(out->mods, sizeof(out->mods), "%smods", pref_dir);
+    /* Existing EarthBound installs keep working-directory saves and states. */
+    snprintf(out->save, sizeof(out->save), "%s%s", redux ? pref_dir : "",
+             redux ? "redux.srm" : "earthbound.srm");
+    snprintf(out->states, sizeof(out->states), "%ssavestate.bin", redux ? pref_dir : "");
+    snprintf(out->snapshots, sizeof(out->snapshots), "%ssnaps", redux ? pref_dir : "");
+    return true;
+}
+
+#ifdef SV_ISOLATED_TEST
+#define PROFILE_ORG "SaturnValleyQA37fccf"
+#else
+#define PROFILE_ORG "SaturnValley"
+#endif
+
+bool profile_locate(GameProfile *result, GameVariant variant) {
+    const char *app = variant == GAME_REDUX ? "MaternalBoundRedux" : "SaturnValley";
+    char *dir = SDL_GetPrefPath(PROFILE_ORG, app);
+    bool ok = profile_paths(result, variant, dir);
+    SDL_free(dir);
+    return ok;
+}
+
+bool profile_init(GameVariant variant) {
+    return profile_locate(&profile, variant);
+}
+
+bool profile_redux_ready(void) {
+#ifdef EB_RUNTIME_ASSETS
+    GameProfile redux;
+    return profile_locate(&redux, GAME_REDUX) && asset_pack_probe(redux.pack, GAME_REDUX) == ASSET_PACK_OK;
+#else
+    return false;
+#endif
+}
+
+/* Only the launch destination is shared. Never open the other game's INI. */
+static SDL_RWops *choice_file(const char *mode) {
+    char *dir = SDL_GetPrefPath(PROFILE_ORG, "Launcher");
+    if (!dir) return NULL;
+    char path[1024];
+    int n = snprintf(path, sizeof(path), "%sstartup.game", dir);
+    SDL_free(dir);
+    return n > 0 && (size_t)n < sizeof(path) ? SDL_RWFromFile(path, mode) : NULL;
+}
+
+StartupChoice profile_choice(void) {
+    SDL_RWops *file = choice_file("rb");
+    if (!file) return START_LEGACY;
+    Uint8 choice = SDL_ReadU8(file);
+    SDL_RWclose(file);
+    return choice >= START_ASK && choice <= START_REDUX ? (StartupChoice)choice : START_ASK;
+}
+
+void profile_remember(GameVariant game, bool remember) {
+    StartupChoice choice = remember ? (game == GAME_REDUX ? START_REDUX : START_EARTHBOUND) : START_ASK;
+    StartupChoice previous = profile_choice();
+    if (previous == choice) return;
+    SDL_RWops *file = choice_file("wb");
+    bool ok = file && SDL_WriteU8(file, (Uint8)choice) == 1;
+    if (file && SDL_RWclose(file) != 0) ok = false;
+    if (!ok) SDL_Log("Could not save startup choice: %s", SDL_GetError());
+}

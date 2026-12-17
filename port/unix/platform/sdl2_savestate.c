@@ -9,6 +9,7 @@
  * src/platform/platform.h for the interface contract.
  */
 #include "platform/platform.h"
+#include "sdl2_profile.h"
 #include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
@@ -20,10 +21,10 @@
 
 /* Slot files are "<prefix>.0" / "<prefix>.1". The playtest harness points the
  * prefix at a named snapshot (snaps/NAME) around a snap/restore. */
-static char slot_prefix[200] = "savestate.bin";
+static char slot_prefix[1024];
 
 void platform_savestate_set_path(const char *prefix) {
-    snprintf(slot_prefix, sizeof(slot_prefix), "%s", prefix ? prefix : "savestate.bin");
+    snprintf(slot_prefix, sizeof(slot_prefix), "%s", prefix ? prefix : profile.states);
 }
 
 static const char *slot_path(int slot) {

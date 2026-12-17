@@ -15,6 +15,11 @@
 
 static SDL_AudioDeviceID audio_device;
 static SDL_mutex *audio_mutex;
+static SDL_atomic_t selector_mix;
+
+void platform_audio_selector_mix(bool enabled) {
+    SDL_AtomicSet(&selector_mix, enabled);
+}
 
 /* Overflow buffer for fractional frames between SDL callbacks.
    audio_generate_samples always produces exactly SAMPLES_PER_FRAME samples
@@ -71,8 +76,12 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
 
     /* Master volume (setting): scale the mixed output; 100% leaves it untouched */
     int volume = settings_get(SETTING_MASTER_VOLUME);
-    if (volume < 100) {
-        int32_t gain = volume * 65536 / 100;
+    // The SPC delivers music and SFX together. Keep the selector theme
+    // in the background and restore normal gain before the intro.
+    int32_t gain = volume * 65536 / 100;
+    if (SDL_AtomicGet(&selector_mix))
+        gain = gain * 28 / 100;
+    if (gain < 65536) {
         for (int i = 0; i < total_samples * 2; i++)
             out[i] = (int16_t)(((int32_t)out[i] * gain) >> 16);
     }
@@ -105,6 +114,16 @@ bool platform_audio_init(void) {
     return true;
 }
 
+/* Discard pending selector commands and fractional samples before the intro. */
+void platform_audio_reset_after_selector(void) {
+    SDL_LockAudioDevice(audio_device);
+    overflow_count = 0;
+    platform_audio_selector_mix(false);
+    audio_shutdown();
+    audio_init();
+    SDL_UnlockAudioDevice(audio_device);
+}
+
 void platform_audio_shutdown(void) {
     if (audio_device) {
         SDL_PauseAudioDevice(audio_device, 1);
@@ -135,6 +154,8 @@ void platform_audio_unlock(void) {
 
 bool platform_audio_init(void) { return true; }
 void platform_audio_shutdown(void) {}
+void platform_audio_reset_after_selector(void) {}
+void platform_audio_selector_mix(bool enabled) { (void)enabled; }
 void platform_audio_lock(void) {}
 void platform_audio_unlock(void) {}
 void platform_audio_set_paused(bool paused) { (void)paused; }

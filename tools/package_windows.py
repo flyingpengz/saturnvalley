@@ -19,8 +19,11 @@ Save in game before restarting. Back up earthbound.srm in your launch
 folder before updating. Extract upgrades to a new folder and copy your
 save there. Keep your original ROM backup.
 
-Settings and generated game data live in %APPDATA%\SaturnValley\SaturnValley.
-Mods go in the mods subfolder there. No ROM or save is included.
+Setup prepares both games. Existing players can reselect their original
+ROM to repair missing Redux data or cancel to continue with EarthBound.
+Under %APPDATA%\SaturnValley, EarthBound uses SaturnValley and Redux uses
+MaternalBoundRedux. Each has its own settings, assets and mods. Redux saves
+are in its profile. No ROM or save is included.
 """
 
 
@@ -40,7 +43,10 @@ def main():
     files = {
         "SaturnValley.exe": BUILD / "earthbound.exe",
         "saturnvalley-setup.exe": BUILD / "saturnvalley-setup.exe",
-        "licenses/SaturnValley-changes.txt": ROOT / "LICENSE",
+        "licenses/GPL-3.0.txt": ROOT / "LICENSE",
+        "licenses/MaternalBound-Redux.txt": ROOT / "third_party/MaternalBound-Redux/LICENSE",
+        "licenses/MaternalBound-Redux-credits.md": ROOT / "third_party/MaternalBound-Redux/README.md",
+        "licenses/tamp.txt": ROOT / "src/vendor/tamp/LICENSE",
         "licenses/ImGui.txt": ROOT / "port/unix/vendor/imgui/LICENSE.txt",
         "licenses/LakeSnes.txt": ROOT / "src/vendor/lakesnes/LICENSE.txt",
     }

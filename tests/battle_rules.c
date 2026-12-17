@@ -1,4 +1,4 @@
-/* gcc -Isrc -Isrc/include -Isrc/data/runtime tests/battle_rules.c src/game/qol.c -o .git/battle_rules.exe */
+/* gcc -Isrc -Isrc/include -Isrc/data/runtime tests/battle_rules.c src/game/qol.c src/game/variant.c -o .git/battle_rules.exe */
 #include "game/battle_rules.h"
 #include <assert.h>
 
@@ -18,6 +18,27 @@ int main(void) {
     assert(enemy_miss_threshold(&attacker, 0) == 0);
     assert(!brain_stone_blocks_distraction(&target));
 
+    assert(game_variant == GAME_EARTHBOUND);
+    assert(random_food_stat_count() == 4);
+    assert(cure_poison_message(&target) == 0);
+    uint8_t *status = &target.afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL];
+    *status = STATUS_0_POISONED;
+    assert(cure_poison_message(&target) == MSG_BTL5_CURED_POISONED && !*status);
+
+    game_variant = GAME_REDUX;
+    assert(random_food_stat_count() == 5);
+    assert(survival_guts(&attacker, &target) == 90);
+    assert(enemy_miss_threshold(&attacker, 0) == 8);
+    assert(brain_stone_blocks_distraction(&target));
+    assert(cure_poison_message(&target) == MSG_BTL4_RESULT_HEAL_NO_EFFECT);
+    *status = STATUS_0_COLD;
+    assert(cure_poison_message(&target) == MSG_BTL4_RESULT_HEAL_NO_EFFECT);
+    assert(*status == STATUS_0_COLD);
+    *status = STATUS_0_POISONED;
+    assert(cure_poison_message(&target) == MSG_BTL5_CURED_POISONED && !*status);
+
+    game_variant = GAME_EARTHBOUND;
+    assert(!qol_defender_guts && !qol_enemy_crying && !qol_brain_stone);
     qol_defender_guts = true;
     assert(survival_guts(&attacker, &target) == 90);
     assert(survival_guts(&target, &attacker) == 12);
@@ -28,6 +49,8 @@ int main(void) {
     assert(enemy_miss_threshold(&attacker, 3) == 3);
 
     qol_brain_stone = true;
+    assert(random_food_stat_count() == 4);
+    assert(cure_poison_message(&target) == 0);
     assert(brain_stone_blocks_distraction(&target));
     target.ally_or_enemy = 1;
     assert(!brain_stone_blocks_distraction(&target));

@@ -238,7 +238,7 @@ static void handle_press(const SDL_Event *e) {
     }
 }
 
-static void handle_device_event(const SDL_Event *e) {
+void input_handle_device_event(const SDL_Event *e) {
     if (e->type == SDL_CONTROLLERDEVICEADDED)
         pad_added(e->cdevice.which);
     else if (e->type == SDL_CONTROLLERDEVICEREMOVED)
@@ -259,7 +259,7 @@ static void run_menu(void) {
                 quit_requested = 1;
                 break;
             }
-            handle_device_event(&event);
+            input_handle_device_event(&event);
             note_device(&event);
             if (menu_handle_event(&event))
                 continue; /* the menu's (a key being captured for a binding, too) */
@@ -285,7 +285,7 @@ void platform_input_poll(void) {
     text_buf[0] = '\0';
 
     while (SDL_PollEvent(&event)) {
-        handle_device_event(&event);
+        input_handle_device_event(&event);
         note_device(&event);
         if (menu_handle_event(&event))
             continue;

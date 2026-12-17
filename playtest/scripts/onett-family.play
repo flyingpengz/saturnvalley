@@ -1,0 +1,54 @@
+# Use a scratch copy of Debug Saves/locations.srm in each isolated profile.
+# Default settings. Redux WIN w1 titles should be Mom, Tracy and the saved dog name.
+# Vanilla should have no titles. Decline storage and return to idle after each talk.
+until in:SELECTION_MENU 2000 START|-
+wait 15
+press A
+wait 120
+press A
+wait 120
+until idle 1000
+wait 30
+state loaded
+flag 469 1
+flag 531 1
+flag 304 1
+teleport 7584 368 0
+20 UP
+state npc
+press A
+wait 30
+press A
+wait 115
+text
+shot mom
+state speaking
+until idle 1200 advance
+state finished
+teleport 7512 360 0
+20 UP
+state npc
+press A
+wait 30
+press A
+wait 115
+text
+shot tracy
+state speaking
+until in:SELECTION_MENU 900 advance
+wait 20
+press B
+until idle 1200 advance
+state finished
+teleport 7684 368 0
+20 UP
+state npc
+press A
+wait 30
+press A
+wait 115
+text
+shot pet
+state speaking
+until idle 1200 advance
+state finished

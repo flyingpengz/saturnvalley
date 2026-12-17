@@ -3,7 +3,7 @@
 ``tests/c/battle_cases.txt`` holds cases recorded from the original game by
 ``tests/c/battle_oracle.py`` (each asm routine called in the playtest emulator
 with chosen inputs). ``test_port_matches_rom_cases`` builds the host-only
-``battle_math_test`` (libgame + a no-op platform) and replays them; it needs the
+``battle_math_test`` (libgame + a no-op platform) and replays them; use EB_TEST_PACK for a runtime US pack or the
 extracted assets libgame embeds. ``test_cases_file_is_current`` re-records the
 cases in the emulator and checks the committed file is what the ROM produces;
 it needs the emulator core, ``make`` and the story saves.
@@ -19,7 +19,8 @@ import pytest
 
 ROOT = Path(__file__).parent.parent
 C_DIR = ROOT / "tests" / "c"
-BUILD_DIR = C_DIR / "build"
+RUNTIME_PACK = os.environ.get("EB_TEST_PACK")
+BUILD_DIR = C_DIR / "build" / "runtime" if RUNTIME_PACK else C_DIR / "build"
 CASES = C_DIR / "battle_cases.txt"
 MANIFEST = ROOT / "asm" / "bin" / "assets.manifest"
 CORE = Path(os.environ.get("EB_EMU_CORE", ROOT / "playtest" / "emu" / "build" / "snes9x_libretro.dylib"))
@@ -38,8 +39,8 @@ def _core_present() -> bool:
 
 
 needs_assets = pytest.mark.skipif(
-    not MANIFEST.exists() or shutil.which("cmake") is None or shutil.which("ebtools") is None,
-    reason="needs extracted assets (ebtools extract), cmake and ebtools on PATH",
+    shutil.which("cmake") is None or (not RUNTIME_PACK and (not MANIFEST.exists() or shutil.which("ebtools") is None)),
+    reason="needs cmake and either EB_TEST_PACK or extracted assets and ebtools",
 )
 needs_emu = pytest.mark.skipif(
     not (
@@ -55,7 +56,8 @@ needs_emu = pytest.mark.skipif(
 def _build() -> Path:
     if not (BUILD_DIR / "CMakeCache.txt").exists():
         subprocess.run(  # noqa: S603
-            ["cmake", "-S", str(C_DIR), "-B", str(BUILD_DIR), "-DCMAKE_BUILD_TYPE=Release"],  # noqa: S607
+            ["cmake", "-S", str(C_DIR), "-B", str(BUILD_DIR), "-DCMAKE_BUILD_TYPE=Release",
+             f"-DEB_RUNTIME_ASSETS={'ON' if RUNTIME_PACK else 'OFF'}"],  # noqa: S607
             check=True,
             capture_output=True,
         )

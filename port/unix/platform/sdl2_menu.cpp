@@ -7,6 +7,7 @@
 
 extern "C" {
 #include "sdl2_settings.h"
+#include "sdl2_profile.h"
 #include "sdl2_mods.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
@@ -14,6 +15,10 @@ extern "C" {
 #include "platform/platform.h"
 #include "core/viewport.h"
 #include "game/text.h"
+#include "game/audio.h"
+#include "music_generated.h"
+#include "sdl2_audio.h"
+#include "sdl2_battle_sprites.h"
 }
 
 #include "imgui.h"
@@ -155,14 +160,10 @@ static void draw_window_frame(ImDrawList *dl, ImVec2 a, ImVec2 b, float scale) {
 
 /* Use the selection menu's two frames at ten 60 Hz ticks per frame.
  * The game clock is paused while settings are open. */
-static void draw_cursor(ImVec2 pos) {
-    const uint8_t *tiles = text_window_cursor_tiles(((uint64_t)SDL_GetTicks() * 6 / 1000) % 2);
+static void draw_game_arrow(ImDrawList *dl, ImVec2 pos, float u, ImU32 light, ImU32 shadow, bool still) {
+    const uint8_t *tiles = text_window_cursor_tiles(still || ((uint64_t)SDL_GetTicks() * 6 / 1000) % 2);
     if (!tiles)
         return;
-    float u = ImGui::GetFontSize() / 16;
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    ImU32 light = ImGui::GetColorU32(ImGuiCol_Text);
-    ImU32 shadow = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     for (int y = 0; y < 16; ++y) {
         for (int x = 0; x < 8; ++x) {
             int bit = 7 - x;
@@ -172,6 +173,11 @@ static void draw_cursor(ImVec2 pos) {
                                   ImVec2(pos.x + (x+1)*u, pos.y + (y+1)*u), ink == 1 ? light : shadow);
         }
     }
+}
+
+static void draw_cursor(ImVec2 pos) {
+    draw_game_arrow(ImGui::GetWindowDrawList(), pos, ImGui::GetFontSize() / 16,
+                    ImGui::GetColorU32(ImGuiCol_Text), ImGui::GetColorU32(ImGuiCol_TextDisabled), false);
 }
 
 static bool cursor_drawn;
@@ -858,17 +864,17 @@ static void setting_widget(SettingId id) {
     ImGui::PopID();
 }
 
-#ifdef EB_RUNTIME_ASSETS
-static void restart_button(void) {
-    if (ImGui::Button("Restart Game"))
-        ImGui::OpenPopup("Restart?");
+static void restart_button(bool choose_game) {
+    const char *popup = choose_game ? "Change Game?" : "Restart?";
+    if (ImGui::Button(choose_game ? "Change Game" : "Restart Game"))
+        ImGui::OpenPopup(popup);
     item_cursor();
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopup("Restart?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::BeginPopup(popup, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
         return;
     ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
     draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
-    ImGui::TextUnformatted("Restart Game?");
+    ImGui::TextUnformatted(choose_game ? "Restart at the game selector?" : "Restart Game?");
     ImGui::TextUnformatted("Unsaved progress will be lost.");
     if (ImGui::Button("Cancel"))
         ImGui::CloseCurrentPopup();
@@ -877,13 +883,19 @@ static void restart_button(void) {
     ImGui::SameLine(0, ImGui::GetFontSize());
     if (ImGui::Button("Restart")) {
         ImGui::CloseCurrentPopup();
-        restart_requested = true;
-        platform_request_quit();
+        if (choose_game && SDL_setenv("SATURNVALLEY_SELECT_ONCE", "1", 1) != 0) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
+                                     "Could not request the selector. Your game is still running.", menu_window);
+        } else {
+            restart_requested = true;
+            platform_request_quit();
+        }
     }
     item_cursor();
     ImGui::EndPopup();
 }
 
+#ifdef EB_RUNTIME_ASSETS
 static void draw_mods(void) {
     if (mods_bypassed()) {
         ImGui::TextWrapped("Mods are off for this launch. Start without --no-mods to manage them.");
@@ -1058,6 +1070,8 @@ static void draw_menu(void) {
             ImGui::TextUnformatted("Gameplay");
         }
         const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
+        if (enhancements && game_variant == GAME_REDUX)
+            ImGui::TextWrapped("Preview: Guts, crying and Brain Stone fixes are always active.");
         if (enhancements) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
                                     3 * ImGui::GetFrameHeightWithSpacing();
@@ -1082,7 +1096,9 @@ static void draw_menu(void) {
             draw_controls();
             shown++;
         }
-        if (SDL_strcmp(tab, "Video") == 0) {
+        // At 1x keep the actions on screen ahead of optional display details.
+        const bool compact = vp->Size.y < ImGui::GetFontSize() * 19;
+        if (!compact && SDL_strcmp(tab, "Video") == 0) {
             int rw, rh;
             viewport_requested(&rw, &rh);
             if (rw != EB_VIEWPORT_WIDTH || rh != EB_VIEWPORT_HEIGHT)
@@ -1109,7 +1125,7 @@ static void draw_menu(void) {
         ImGui::Spacing();
 #ifdef EB_RUNTIME_ASSETS
         if (SDL_strcmp(tab, "Mods") == 0) {
-            restart_button();
+            restart_button(false);
             ImGui::SameLine(0, ImGui::GetFontSize());
         } else
 #endif
@@ -1124,14 +1140,20 @@ static void draw_menu(void) {
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
+        if (SDL_strcmp(tab, "Video") == 0) {
+            restart_button(true);
+            ImGui::SameLine(0, ImGui::GetFontSize());
+        }
         if (ImGui::Button("Close"))
             menu_set_open(false);
         item_cursor();
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        glyph_menu_toggle();
-        ImGui::SameLine();
-        ImGui::TextDisabled("closes");
+        if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 20) {
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            glyph_menu_toggle();
+            ImGui::SameLine();
+            ImGui::TextDisabled("closes");
+        }
         if (!cursor_drawn)
             draw_cursor(tab_cursor);
     }
@@ -1159,6 +1181,8 @@ static void draw_hint(void) {
     }
     ImGui::End();
 }
+
+#include "sdl2_selector.inl"
 
 void menu_render(void) {
     if (!ready)

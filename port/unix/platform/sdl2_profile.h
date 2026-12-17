@@ -1,0 +1,26 @@
+#ifndef SDL2_PROFILE_H
+#define SDL2_PROFILE_H
+
+#include <stdbool.h>
+#include "game/variant.h"
+
+typedef struct {
+    GameVariant variant;
+    char dir[1024], settings[1024], pack[1024], mods[1024];
+    char save[1024], states[1024], snapshots[1024];
+} GameProfile;
+
+/* One profile per process. Storage stays valid through atexit handlers. */
+extern GameProfile profile;
+bool profile_locate(GameProfile *result, GameVariant variant);
+bool profile_init(GameVariant variant);
+bool profile_redux_ready(void);
+typedef enum { START_LEGACY, START_ASK, START_EARTHBOUND, START_REDUX } StartupChoice;
+StartupChoice profile_choice(void);
+void profile_remember(GameVariant game, bool remember);
+bool profile_paths(GameProfile *out, GameVariant variant, const char *pref_dir);
+
+#ifdef EB_RUNTIME_ASSETS
+bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override, bool interactive);
+#endif
+#endif

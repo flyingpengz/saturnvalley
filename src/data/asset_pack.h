@@ -14,7 +14,7 @@
  *   12     4    entry count (== ASSET_COUNT)
  *   16     8    ASSET_SET_HASH of the asset path list the pack was built for
  *   24     20   SHA-1 of the ROM (headerless) it was built from
- *   44     4    reserved (0)
+ *   44     4    zero (EarthBound) or RDX1 (Redux preview)
  *   48     ...  index: per AssetId, in enum order:
  *                 u32 offset (from file start), u32 size, u16 path length, path
  *                 (a family gap has offset 0, size 0 and an empty path)
@@ -28,6 +28,7 @@
 #define DATA_ASSET_PACK_H
 
 #include <stdbool.h>
+#include "game/variant.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -37,13 +38,14 @@
 
 typedef enum {
     ASSET_PACK_OK = 0,
+    ASSET_PACK_WRONG_GAME, /* foreign ROM identity or variant tag */
     ASSET_PACK_MISSING,  /* file absent or unreadable */
     ASSET_PACK_INVALID,  /* not a pack, wrong version, or corrupt */
     ASSET_PACK_STALE,    /* a valid pack for a different asset set (ASSET_SET_HASH) */
 } AssetPackStatus;
 
 /* Check a pack's header without loading it. */
-AssetPackStatus asset_pack_probe(const char *path);
+AssetPackStatus asset_pack_probe(const char *path, GameVariant variant);
 
 /* Load a pack and point embedded_assets[] at its data. On failure, writes a
  * one-line reason to err (if given) and leaves the table untouched. The data

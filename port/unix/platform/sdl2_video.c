@@ -1,4 +1,5 @@
 #include "platform/platform.h"
+#include "sdl2_profile.h"
 #include "sdl2_video.h"
 #include "sdl2_battle_sprites.h"
 #include "sdl2_settings.h"
@@ -348,7 +349,7 @@ bool platform_video_init(void) {
     }
 
     window = SDL_CreateWindow(
-        "EarthBound",
+        game_variant == GAME_REDUX ? "MaternalBound Redux Preview - EarthBound story" : "EarthBound",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         EB_VIEWPORT_WIDTH * settings_get(SETTING_WINDOW_SCALE),
         EB_VIEWPORT_HEIGHT * settings_get(SETTING_WINDOW_SCALE),
@@ -632,6 +633,11 @@ void platform_video_toggle_fullscreen(void) {
 }
 
 void platform_video_apply_setting(int id) {
+    if (id == SETTING_SKIP_SELECTOR) {
+        if (!platform_headless)
+            profile_remember(game_variant, settings_get(SETTING_SKIP_SELECTOR));
+        return;
+    }
     if (id == SETTING_ASPECT) {
         /* Taken up at the next map load (core/viewport.h); the frame
          * textures and the window follow in follow_viewport_size() */

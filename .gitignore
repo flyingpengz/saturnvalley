@@ -53,3 +53,12 @@ docs/plans/
 playtest/saves/
 playtest/out/
 !port/unix/vendor/imgui/LICENSE.txt
+
+# Player-supplied patches and local data probes
+*.svdata
+*.ips
+*.bps
+/third_party/MaternalBound-Redux/*
+!/third_party/MaternalBound-Redux/LICENSE
+!/third_party/MaternalBound-Redux/README.md
+*.svdelta

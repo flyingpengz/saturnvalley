@@ -3,6 +3,7 @@
 
 #include "sdl2_bindings.h"
 #include <stdbool.h>
+#include <SDL_events.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,6 +16,7 @@ typedef enum { INPUT_DEVICE_KEYBOARD, INPUT_DEVICE_PAD } InputDevice;
 InputDevice input_last_device(void);
 PadStyle input_last_pad_style(void);
 bool input_pad_connected(void);
+void input_handle_device_event(const SDL_Event *event);
 
 /* Scripted playtests (headless): set the pointer for this frame, in
  * game-picture pixels. moved is implied; clicked sets the left-click edge. */

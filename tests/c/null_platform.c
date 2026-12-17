@@ -19,6 +19,13 @@ void platform_video_end_frame(void) {}
 void platform_video_set_vsync(bool enabled) { (void)enabled; }
 
 void platform_input_poll(void) {}
+bool platform_input_mouse(int *x, int *y, bool *moved, bool *clicked) {
+    (void)x; (void)y; (void)moved; (void)clicked;
+    return false;
+}
+bool platform_input_mouse_clicked(void) { return false; }
+const char *platform_input_text(void) { return ""; }
+void platform_input_text_mode(bool on) { (void)on; }
 uint16_t platform_input_get_pad(void) { return 0; }
 uint16_t platform_input_get_pad_new(void) { return 0; }
 uint16_t platform_input_get_aux(void) { return 0; }

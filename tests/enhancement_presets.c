@@ -3,6 +3,7 @@
 #include "../port/unix/platform/sdl2_settings.c"
 #include <assert.h>
 
+GameProfile profile;
 bool platform_headless = true;
 static int instant;
 void platform_video_apply_setting(int id) {

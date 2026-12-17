@@ -97,6 +97,7 @@
  */
 #include "core/viewport.h"
 #include "platform/platform.h"
+#include "sdl2_profile.h"
 #include "sdl2_input.h"
 #include "sdl2_video.h"
 #include "include/pad.h"
@@ -1453,9 +1454,13 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             script_error("usage: snap|restore NAME%s", "");
             return true;
         }
-        char prefix[128];
-        make_dir("snaps");
-        snprintf(prefix, sizeof(prefix), "snaps/%s", arg);
+        char prefix[1024];
+        if (strchr(arg, '\\') || strchr(arg, ':') ||
+            snprintf(prefix, sizeof(prefix), "%s/%s", profile.snapshots, arg) >= (int)sizeof(prefix)) {
+            script_error("invalid snapshot name: %s", arg);
+            return true;
+        }
+        make_dir(profile.snapshots);
         snprintf(capture_name, sizeof(capture_name), "%s", arg);
         capture_is_load = cmd[0] == 'r';
         platform_savestate_set_path(prefix);

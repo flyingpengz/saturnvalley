@@ -11,6 +11,8 @@
  */
 
 #include "game/display_text.h"
+#include "game/dialogue_layout.h"
+#include "game/variant.h"
 #include "core/lost_frame_check.h"
 #include "game/display_text_internal.h"
 #include "game/game_state.h"
@@ -87,6 +89,8 @@ static size_t inline_string_table_size = 0;
 #define DIALOGUE_BLOB_BASE 0x100000
 static const uint8_t *dialogue_blob = NULL;
 static size_t dialogue_blob_size = 0;
+
+static DialogueLayout layout;
 
 /* Status window text asset (forward-declared here; assigned lazily near its first
  * use). Referenced by the TextSource helpers below. */
@@ -552,16 +556,48 @@ typedef struct {
  *
  * *out_block receives the data source for size-remaining calculation.
  * Returns NULL if the address cannot be resolved. */
+static bool redux_alias_lookup(uint32_t addr, uint32_t *out) {
+    size_t lo = 0, hi = layout.alias_count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        const uint8_t *e = dialogue_blob + layout.script_end + mid * 8;
+        uint32_t key = dialogue_u32(e), value = dialogue_u32(e + 4);
+        if (addr == key) { *out = value; return true; }
+        if (addr < key) hi = mid; else lo = mid + 1;
+    }
+    return false;
+}
+
+static const uint8_t *resolve_redux_text(uint32_t addr, TextBlock **out_block) {
+    if (!layout.region_size || addr < REDUX_TEXT_BASE ||
+        (size_t)(addr - REDUX_TEXT_BASE) >= layout.region_size)
+        return NULL;
+    static TextBlock redux_block = {0};
+    redux_block.data = dialogue_blob;
+    redux_block.size = layout.script_end;
+    if (out_block) *out_block = &redux_block;
+    return dialogue_blob + layout.base_end + (size_t)(addr - REDUX_TEXT_BASE);
+}
+
 static const uint8_t *resolve_text_addr(uint32_t addr, TextBlock **out_block) {
     static TextBlock dialogue_block = {0};
     static TextBlock string_table_block = {0};
 
+    if (layout.region_size) {
+        uint32_t mapped = 0;
+        const uint8_t *ptr = resolve_redux_text(addr, out_block);
+        if (!ptr && redux_alias_lookup(addr, &mapped))
+            ptr = resolve_redux_text(mapped, out_block);
+        if (ptr)
+            return ptr;
+    }
+
     /* Dialogue blob */
     if (addr >= DIALOGUE_BLOB_BASE && dialogue_blob != NULL) {
         uint32_t offset = addr - DIALOGUE_BLOB_BASE;
-        if (offset < dialogue_blob_size) {
+        if (offset < layout.base_end) {
             dialogue_block.data = dialogue_blob;
-            dialogue_block.size = dialogue_blob_size;
+            dialogue_block.size = layout.base_end;
             if (out_block) *out_block = &dialogue_block;
             return dialogue_blob + offset;
         }
@@ -676,6 +712,11 @@ bool display_text_init(void) {
     bool ok = true;
     if (!display_text_load_inline_strings()) ok = false;
     if (!display_text_load_dialogue_blob()) ok = false;
+    if (!dialogue_layout(&layout, dialogue_blob, dialogue_blob_size, game_variant == GAME_REDUX)) {
+        dialogue_blob_size = 0;
+        dialogue_blob = NULL;
+        return false;
+    }
     return ok;
 }
 
@@ -702,6 +743,9 @@ uint8_t script_read_byte(ScriptReader *r) {
         r->prefix_off = -1; /* prefix exhausted */
     }
     if (r->ptr_off >= r->end_off) return 0x02; /* END_BLOCK if past end */
+    /* Save states may carry a stale end offset from an earlier pack. */
+    if (r->source == TEXT_SRC_DIALOGUE && r->ptr_off >= layout.script_end)
+        return 0x02;
     return text_source_base(r->source)[r->ptr_off++];
 }
 
@@ -717,6 +761,49 @@ uint32_t script_read_dword(ScriptReader *r) {
     uint32_t b2 = script_read_byte(r);
     uint32_t b3 = script_read_byte(r);
     return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
+}
+
+/* A truncated operand must not turn the reader's synthetic END byte into
+ * a character ID, a pointer, or a money amount. */
+bool redux_operands_available(ScriptReader *r, size_t count) {
+    if (r->ptr_off <= r->end_off && count <= r->end_off - r->ptr_off)
+        return true;
+    r->ptr_off = r->end_off;
+    return false;
+}
+
+/* Redux window titles can combine a saved name with a script label.
+ * Consume the entire command before rejecting malformed data. */
+void redux_window_title(ScriptReader *r, uint8_t sub) {
+    bool has_name = sub != 0x0C, has_label = sub != 0x0B;
+    if (!redux_operands_available(r, 1 + (has_name ? 2 : 0) + (has_label ? 4 : 0)))
+        return;
+    uint8_t window = script_read_byte(r);
+    if (!window) window = win.current_focus_window;
+    uint8_t id = has_name ? script_read_byte(r) : 0;
+    size_t length = has_name ? script_read_byte(r) : 0;
+    uint32_t addr = has_label ? script_read_dword(r) : 0;
+    char name[WINDOW_TITLE_SIZE] = {0}, label[WINDOW_TITLE_SIZE] = {0};
+    if (has_name) {
+        if (!id || id > 5) return;
+        const uint8_t *saved = id == 5 ? game_state.pet_name : party_characters[id - 1].name;
+        size_t available = id == 5 ? sizeof(game_state.pet_name) : sizeof(party_characters[0].name);
+        eb_to_ascii_buf(saved, (int)(length < available ? length : available), name);
+    }
+    if (has_label) {
+        const uint8_t *src = resolve_redux_text(addr, NULL);
+        if (!src) return;
+        size_t available = layout.script_end - (size_t)(src - dialogue_blob);
+        const uint8_t *end = memchr(src, 0, available < sizeof(label) ? available : sizeof(label));
+        if (!end) return;
+        eb_to_ascii_buf(src, (int)(end - src), label);
+    }
+    char *first = sub == 0x0F ? label : name;
+    const char *second = sub == 0x0F ? name : label;
+    size_t n = strlen(first);
+    if (strlen(second) >= WINDOW_TITLE_SIZE - n) return;
+    memcpy(first + n, second, strlen(second) + 1);
+    if (*first) set_speaker_title(window, first);
 }
 
 void script_skip(ScriptReader *r, int n) {

@@ -1307,7 +1307,9 @@ StepResult mode_step_telephone_menu(ModeState *ms) {
         load_menu_title_assets();
         if (phone_call_text_data) {
             char title_buf[WINDOW_TITLE_SIZE];
-            eb_to_ascii_buf(phone_call_text_data, (int)phone_call_text_size, title_buf);
+            /* Bound the conversion itself, even for a replacement asset. */
+            int count = phone_call_text_size < 5 ? (int)phone_call_text_size : 5;
+            eb_to_ascii_buf(phone_call_text_data, count, title_buf);
             /* Assembly: LDX #sizeof(char_struct::name) = 5 for max_len */
             set_window_title(WINDOW_EQUIP_MENU_ITEMLIST, title_buf, 5);
         }

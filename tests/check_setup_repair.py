@@ -1,0 +1,48 @@
+"""Run with the clean ROM path after first launch of the isolated Windows build.
+
+Configure port/unix/build/isolated with -DCMAKE_C_FLAGS=-DSV_ISOLATED_TEST
+and put the current frozen setup tool next to its executable. Close the game.
+"""
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+
+exe = Path(__file__).resolve().parents[1] / "port/unix/build/isolated/earthbound.exe"
+rom = Path(sys.argv[1]).resolve(strict=True)
+
+
+def profile(game):
+    info = subprocess.check_output([exe, "--game", game, "--profile-info"], text=True)
+    path = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"]).resolve()
+    if path.parent.parent.name != "SaturnValleyQA37fccf":
+        raise RuntimeError("Refusing to modify a non-test profile")
+    return path
+
+
+def rebuild():
+    subprocess.run([exe, "--headless", "--no-mods", "--rom", rom, "--frames", "1"],
+                   cwd=exe.parent, check=True, timeout=300)
+
+
+eb, rd = profile("earthbound"), profile("redux")
+base, preview = eb.read_bytes(), rd.read_bytes()
+if (hashlib.sha256(base).hexdigest() != "792d8fd80f115ab1fda2fa56931a59f94cbe247146b9dcaf67b2faa524339a87"
+        or hashlib.sha256(preview).hexdigest() != "58ba6acfc3e81c27209879d2f9c2b71bbc50285b1a0a7c4db898d0f8d1ee3da6"):
+    raise RuntimeError("Expected clean test packs")
+try:
+    # EarthBound needs a rebuild while the Redux path holds a foreign pack.
+    rd.write_bytes(base)
+    eb.write_bytes(base[:16])
+    rebuild()
+    assert eb.read_bytes() == base and rd.read_bytes() == base
+    stamp = eb.stat().st_mtime_ns
+    rd.write_bytes(preview[:-1])
+    rebuild()
+    assert rd.read_bytes() == preview and eb.stat().st_mtime_ns == stamp
+finally:
+    if eb.read_bytes() != base:
+        eb.write_bytes(base)
+    if rd.read_bytes() != preview:
+        rd.write_bytes(preview)
+print("Foreign pack protection and Redux-only repair passed")

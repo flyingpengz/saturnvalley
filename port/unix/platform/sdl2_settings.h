@@ -20,6 +20,8 @@ typedef enum {
     SETTING_VSYNC,           /* bool */
     SETTING_SMOOTH_CAMERA,   /* bool: sub-pixel scenery scroll (presentation only) */
     SETTING_MASTER_VOLUME,   /* int 0..100 (%) */
+    SETTING_STARTUP_JINGLE,
+    SETTING_SELECTOR_SOUNDS,
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
     SETTING_RUN_BUTTON,      /* bool QOL: hold Run to walk faster on the overworld */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
@@ -32,6 +34,9 @@ typedef enum {
     SETTING_DEFENDER_GUTS,
     SETTING_ENEMY_CRYING,
     SETTING_BRAIN_STONE,
+    SETTING_REDUCE_SELECTOR_MOTION,
+    SETTING_SELECTOR_CONTRAST,
+    SETTING_SKIP_SELECTOR,
     SETTING_MENU_HINT_SHOWN, /* bool, not in the menu: the "Press F1" hint was seen */
     SETTING_COUNT
 } SettingId;

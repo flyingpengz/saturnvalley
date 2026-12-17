@@ -5,6 +5,7 @@
  * text script control codes (0x03-0x1F dispatchers and sub-handlers).
  */
 #include "game/display_text.h"
+#include "game/variant.h"
 #include "game/display_text_internal.h"
 #include "game/game_state.h"
 #include "game/battle.h"
@@ -1872,6 +1873,15 @@ bool cc_18_dispatch(ScriptReader *r, WindowTextAttributesCopy *state_attrs,
         /* mode == 2 is NULL_C3EF23 (no-op) */
         break;
     }
+    case 0x0B: /* Redux character or dog name */
+    case 0x0C: /* Redux null-terminated label */
+    case 0x0E: /* saved name followed by a label */
+    case 0x0F: /* label followed by a saved name */
+        if (game_variant == GAME_REDUX) {
+            redux_window_title(r, sub);
+            break;
+        }
+        /* fall through */
     default:
         FATAL("display_text: unknown CC 18 %02X\n", sub);
         break;
@@ -2360,11 +2370,59 @@ bool cc_19_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
     return false;
 }
 
+/* CCExpand queries operate on the current party order, including guests
+ * for position lookup but only playable characters for inventory counts. */
+static bool redux_query(ScriptReader *r, uint8_t sub) {
+    /* Only the slots explicitly reserved as DoNothing by CCExpand. */
+    if ((sub >= 0x12 && sub <= 0x17) || (sub >= 0x1B && sub <= 0x20)) return true;
+    if (sub == 0x21) {
+        /* Shop decisions compare both words and preserve the argument. */
+        set_working_memory(get_working_memory() == get_argument_memory());
+        return true;
+    }
+    if (sub == 0x10 || sub == 0x11) {
+        if (!redux_operands_available(r, 1)) return true;
+        uint32_t arg = script_read_byte(r);
+        if (!arg) arg = get_argument_memory();
+        unsigned result = 0;
+        for (int i = 0; i < 6 && arg; ++i) {
+            unsigned id = game_state.party_order[i];
+            if (!id) break;
+            if (sub == 0x11) {
+                if (id == arg) {
+                    result = (unsigned)i + 1;
+                    break;
+                }
+            } else {
+                if (i >= 4 || id > 4) break;
+                for (int j = 0; j < ITEM_INVENTORY_SIZE; ++j)
+                    if (party_characters[id - 1].items[j] == arg) ++result;
+            }
+        }
+        set_working_memory(result);
+        return true;
+    }
+    if (sub >= 0x18 && sub <= 0x1A) {
+        if (!redux_operands_available(r, 4)) return true;
+        uint32_t amount = script_read_dword(r);
+        if (!amount) amount = get_argument_memory();
+        uint32_t balance = sub == 0x1A ? game_state.bank_balance : game_state.money_carried;
+        uint32_t limit = sub == 0x1A ? 9999999u : 99999u;
+        uint32_t room = balance < limit ? limit - balance : 0;
+        uint32_t excess = amount > room ? amount - room : 0;
+        if (sub == 0x18 && !excess) increase_wallet_balance(amount);
+        set_working_memory(excess);
+        return true;
+    }
+    return false;
+}
+
 bool cc_1a_dispatch(ScriptReader *r, WindowTextAttributesCopy *state_attrs,
                     ModeState *out_init, GameMode *out_mode,
                     uint8_t *out_resume, uint16_t *out_window_id,
                     uint32_t *out_saved_argmem) {
     uint8_t sub = script_read_byte(r);
+    if (game_variant == GAME_REDUX && redux_query(r, sub)) return false;
 
     switch (sub) {
     case 0x00: /* fall through */

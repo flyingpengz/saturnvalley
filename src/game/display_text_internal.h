@@ -17,6 +17,8 @@
 
 /* ---- Script reader helpers (display_text.c) ---- */
 uint8_t script_read_byte(ScriptReader *r);
+bool redux_operands_available(ScriptReader *r, size_t count);
+void redux_window_title(ScriptReader *r, uint8_t sub);
 uint16_t script_read_word(ScriptReader *r);
 uint32_t script_read_dword(ScriptReader *r);
 void script_skip(ScriptReader *r, int n);

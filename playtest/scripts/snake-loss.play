@@ -1,0 +1,26 @@
+# Scratch copy of Debug Saves/locations.srm, slot 1. Never use a player save.
+until in:SELECTION_MENU 2000 START|-
+wait 15
+press A
+wait 120
+press A
+wait 120
+until idle 1000
+wait 30
+state loaded
+flag 11 0
+egroup 3
+teleport 5128 216 0
+wait 20
+state street
+until battle 600 LEFT
+wait 20
+until input 900
+state fight
+shot battle
+press RIGHT 2
+press A
+until in:GAME_OVER 10000 advance
+until in:SELECTION_MENU 2000 advance
+state after
+shot result

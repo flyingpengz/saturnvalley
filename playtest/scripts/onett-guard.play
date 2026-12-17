@@ -1,0 +1,37 @@
+# Scratch copy of Debug Saves/locations.srm, slot 1. Never use a player save.
+until in:SELECTION_MENU 2000 START|-
+wait 15
+press A
+wait 120
+press A
+wait 120
+until idle 1000
+wait 30
+state loaded
+teleport 1968 800 0
+20 UP
+state npc
+press A
+wait 30
+press A
+wait 120
+shot guard
+until in:SELECTION_MENU 900 advance
+wait 20
+state question
+press A
+until idle 900 advance
+state answer
+press A
+wait 30
+press A
+wait 120
+shot guard
+until in:SELECTION_MENU 900 advance
+wait 20
+state question
+press RIGHT
+wait 10
+press A
+until idle 900 advance
+state repeated

@@ -143,6 +143,8 @@ def build_pack(
     rom: Path,
     out: Path,
     *,
+    redux_out: Annotated[Path | None, Parameter(help="Also write the built-in MaternalBound Redux pack here")] = None,
+    redux_only: Annotated[bool, Parameter(help="Rebuild only Redux without replacing EarthBound")] = False,
     resources: Path | None = None,
     keep_workspace: Annotated[bool, Parameter(help="Keep the temporary workspace (for debugging)")] = False,
     no_verify: Annotated[bool, Parameter(help="Skip the clean-ROM SHA-1 check")] = False,
@@ -155,25 +157,39 @@ def build_pack(
         EarthBound (USA) ROM (.sfc/.smc, with or without a 512-byte copier header).
     out
         Pack file to write (written atomically).
+    redux_out
+        Optional path for the built-in MaternalBound Redux pack. It uses the
+        same ROM and the vendored GPLv3 Redux data; no user patch is needed.
     resources
         Directory holding earthbound.yml, commondefs.yml, src/custom_assets,
-        src/data/text_refs.h and src/data/runtime/asset_list.txt. Defaults to
-        the repo root (or the frozen bundle).
+        src/data/text_refs.h, src/data/runtime/asset_list.txt and the vendored
+        Redux data. Defaults to the repo root (or the frozen bundle).
     """
     try:
-        _build_pack(rom, out, resources or resources_root(), keep_workspace, not no_verify)
+        _build_pack(rom, out, resources or resources_root(), keep_workspace, not no_verify, redux_out, redux_only)
     except BuildPackError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
 
 
-def _build_pack(rom_path: Path, out: Path, res: Path, keep_workspace: bool, verify: bool) -> None:
+def _build_pack(
+    rom_path: Path, out: Path, res: Path, keep_workspace: bool, verify: bool, redux_out: Path | None = None,
+    redux_only: bool = False,
+) -> None:
     from ebtools.cli.extract import extract
     from ebtools.cli.pack_all import pack_all
 
     t0 = time.monotonic()
     rom_path = rom_path.resolve()
     out = out.resolve()
+    if redux_only and redux_out is None:
+        raise BuildPackError("Redux repair requires a destination")
+    if redux_out is not None:
+        redux_out = redux_out.resolve()
+        if redux_out in (out, rom_path):
+            raise BuildPackError("Redux output must be separate from EarthBound and the ROM")
+    if out == rom_path:
+        raise BuildPackError("Cannot replace the source ROM")
     rom = load_rom(rom_path, verify=verify)
     rom_sha1 = hashlib.sha1(rom).digest()
     print(f"ROM OK: {rom_path.name} (SHA-1 {rom_sha1.hex()})")
@@ -223,9 +239,23 @@ def _build_pack(rom_path: Path, out: Path, res: Path, keep_workspace: bool, veri
         if missing:
             raise BuildPackError(f"{len(missing)} assets were not produced, e.g. {missing[0]}")
 
+        # Regenerate a clean base in scratch during Redux-only repair.
+        if redux_only:
+            out = ws / "base.svpack"
         plan = AssetPlan(asset_list, LOCALE)
         size = write_pack(out, plan.ordered_paths(), files, asset_set_hash(asset_list), rom_sha1)
         print(f"Wrote {out} ({size} bytes, {len(plan.enum_entries)} entries) in {time.monotonic() - t0:.1f}s")
+        if redux_out is not None:
+            print("Building MaternalBound Redux data...", flush=True)
+            from ebtools.redux_preview import preview_builtin
+
+            redux_data = preview_builtin(rom, out.read_bytes(), res)
+            redux_out.parent.mkdir(parents=True, exist_ok=True)
+            redux_tmp = redux_out.with_name(redux_out.name + ".tmp")
+            with redux_tmp.open("wb") as f:
+                f.write(redux_data)
+            os.replace(redux_tmp, redux_out)
+            print(f"Wrote {redux_out} ({len(redux_data)} bytes) in {time.monotonic() - t0:.1f}s")
     except BuildPackError:
         os.chdir(cwd)
         if log_path.exists():

@@ -6,6 +6,9 @@
 #include "platform/platform.h"
 #include "platform/sdl2_video.h"
 #include "platform/sdl2_menu.h"
+#include "platform/sdl2_profile.h"
+#include "platform/sdl2_redux.h"
+#include "platform/sdl2_audio.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -24,6 +27,7 @@ void platform_save_set_path(const char *path);
 /* Unix-specific: savestate slot file prefix (defined in sdl2_savestate.c) */
 void platform_savestate_set_path(const char *prefix);
 /* Unix-specific: scripted input playback (defined in sdl2_input_script.c) */
+bool input_script_active(void);
 bool input_script_open(const char *path);
 bool input_script_open_session(const char *path);
 void input_script_root_boundary(void);
@@ -33,11 +37,6 @@ bool record_open_audio(const char *path);
 void record_start_audio(void);
 void record_set_paused(bool paused);
 #include "verify/verify.h"
-#ifdef EB_RUNTIME_ASSETS
-/* First-launch asset setup + pack load (defined in sdl2_assets.c) */
-bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override);
-#endif
-
 /* Cleanup handler registered with atexit() — runs on any exit() call. */
 static void platform_cleanup(void) {
     static bool done;
@@ -80,6 +79,11 @@ static int restart_game(char **argv) {
 }
 
 int main(int argc, char *argv[]) {
+    GameVariant variant = GAME_EARTHBOUND;
+    bool explicit_game = false;
+    bool profile_info = false;
+    const char *redux_check = NULL;
+    const char *save_override = NULL;
     bool fullscreen_arg = false;
     bool run_button_arg = false, faster_text_arg = false; /* QOL options for one run */
     int viewport_w = 0, viewport_h = 0; /* --viewport WxH */
@@ -93,7 +97,20 @@ int main(int argc, char *argv[]) {
     const char *mods_path = NULL; /* --mods: asset override folders (default: mods in the pref dir) */
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--pack") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--check-redux") == 0 && i + 1 < argc) {
+            redux_check = argv[++i];
+        } else if (strcmp(argv[i], "--profile-info") == 0) {
+            profile_info = true;
+        } else if (strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
+            explicit_game = true;
+            const char *name = argv[++i];
+            if (!strcmp(name, "earthbound")) variant = GAME_EARTHBOUND;
+            else if (!strcmp(name, "redux")) variant = GAME_REDUX;
+            else {
+                fprintf(stderr, "Unknown game: %s\n", name);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--pack") == 0 && i + 1 < argc) {
             pack_path = argv[++i];
         } else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
             rom_path = argv[++i];
@@ -113,7 +130,7 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             platform_max_frames = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--save") == 0 && i + 1 < argc) {
-            platform_save_set_path(argv[++i]);
+            save_override = argv[++i];
         } else if (strcmp(argv[i], "--input") == 0 && i + 1 < argc) {
             if (!input_script_open(argv[++i]))
                 return 1;
@@ -163,11 +180,57 @@ int main(int argc, char *argv[]) {
                 verbose_level++;
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            fprintf(stderr, "Usage: %s [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--verify ROM] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
+            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--profile-info] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--verify ROM] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
                     argv[0]);
             return 1;
         }
     }
+
+    if (redux_check) {
+        if (!redux_check_tables(redux_check, true)) {
+            fprintf(stderr, "Redux table check failed. No game data loaded.\n");
+            return 1;
+        }
+        puts("Redux table check passed. Dialogue, scripts and maps still require verification.");
+        return 0;
+    }
+    /* Resolve the destination before loading assets, settings or save data.
+     * Scripted launches always use their explicit game or EarthBound. */
+    bool interactive = !platform_headless && !platform_max_frames && !input_script_active() &&
+                       !verify_rom_path && !profile_info;
+    bool custom_paths = pack_path || save_override || mods_path || rom_path || coldload_prefix || verify_rom_path;
+    StartupChoice startup = interactive && !custom_paths ? profile_choice() : START_LEGACY;
+    const char *route = interactive ? SDL_getenv("SATURNVALLEY_ACTIVE") : NULL;
+    bool resumed = route && (!strcmp(route, "redux") || !strcmp(route, "earthbound"));
+    if (resumed)
+        variant = !strcmp(route, "redux") ? GAME_REDUX : GAME_EARTHBOUND;
+    else if (!explicit_game && startup == START_REDUX) {
+        if (profile_redux_ready()) variant = GAME_REDUX;
+        else startup = START_ASK;
+    }
+    if (!profile_init(variant)) {
+        fprintf(stderr, "No usable game profile directory.\n");
+        return 1;
+    }
+    if (profile_info) {
+        printf("settings=%s\npack=%s\nmods=%s\nsave=%s\nstates=%s\nsnapshots=%s\n",
+               profile.settings, profile.pack, profile.mods, profile.save, profile.states, profile.snapshots);
+        return 0;
+    }
+    if (variant == GAME_REDUX) {
+#ifndef EB_RUNTIME_ASSETS
+        fprintf(stderr, "Redux preview unavailable without runtime assets.\n");
+        return 1;
+#endif
+        if (custom_paths) {
+            fprintf(stderr, "Redux preview requires its own profile. Path overrides are unavailable.\n");
+            return 1;
+        }
+        fprintf(stderr, "MaternalBound Redux preview: partial data, EarthBound story and maps.\n");
+    }
+    game_variant = variant;
+    platform_save_set_path(save_override ? save_override : profile.save);
+    platform_savestate_set_path(NULL);
 
     if ((video_path || audio_path) && !platform_headless) {
         fprintf(stderr, "--record-video/--record-audio need --headless\n");
@@ -177,7 +240,7 @@ int main(int argc, char *argv[]) {
 #ifdef EB_RUNTIME_ASSETS
     /* Load the asset pack, building it from the player's ROM on first launch.
      * Runs before SDL_Init: video/audio init already read assets. */
-    if (!platform_assets_init(pack_path, rom_path, no_mods ? "" : mods_path))
+    if (!platform_assets_init(pack_path, rom_path, no_mods ? "" : mods_path, interactive && !custom_paths && !explicit_game))
         return 1;
 #else
     if (pack_path || rom_path || mods_path || no_mods)
@@ -199,6 +262,8 @@ int main(int argc, char *argv[]) {
 
     /* Settings (settings.ini in the pref path); --fullscreen wins for this run */
     settings_init();
+    if (startup != START_LEGACY)
+        settings_override(SETTING_SKIP_SELECTOR, startup == (variant == GAME_REDUX ? START_REDUX : START_EARTHBOUND));
     if (fullscreen_arg)
         settings_override(SETTING_FULLSCREEN, 1);
     if (run_button_arg)
@@ -263,11 +328,30 @@ int main(int argc, char *argv[]) {
         exit(ok ? 0 : 1);
     }
 
-    /* Initialize audio (loads audio packs from embedded assets) */
-    if (!platform_headless)
-        platform_audio_init();
-    else
-        record_start_audio(); /* the emulator only, when recording audio */
+    /* The selector shares the game audio device, but never advances gameplay. */
+    if (!platform_headless) {
+        bool audio_ready = platform_audio_init();
+        /* A confirmed Change Game overrides the saved choice for this launch
+         * only. Do not propagate it to later Mods restarts. */
+        const char *once = SDL_getenv("SATURNVALLEY_SELECT_ONCE");
+        bool select_once = once && SDL_strcmp(once, "1") == 0;
+        if (select_once)
+            SDL_setenv("SATURNVALLEY_SELECT_ONCE", "0", 1);
+        if (interactive && (select_once || (!resumed && !explicit_game && !settings_get(SETTING_SKIP_SELECTOR)))) {
+            GameVariant choice = variant;
+            if (!menu_choose_game(audio_ready, !custom_paths, &choice))
+                return 0;
+            if (choice != variant) {
+                if (SDL_setenv("SATURNVALLEY_ACTIVE", choice == GAME_REDUX ? "redux" : "earthbound", 1))
+                    return 1;
+                return restart_game(argv);
+            }
+            if (audio_ready)
+                platform_audio_reset_after_selector();
+        }
+    } else {
+        record_start_audio();
+    }
 
 #ifdef EB_ENABLE_VERIFY
     if (verify_rom_path) {

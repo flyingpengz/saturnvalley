@@ -6,6 +6,7 @@
 #ifdef EB_RUNTIME_ASSETS
 
 #include "data/asset_pack.h"
+#include "game/variant.h"
 #include "embedded_assets.h"
 
 #include <stdarg.h>
@@ -35,11 +36,46 @@ static void set_err(char *err, size_t err_size, const char *fmt, ...) {
     va_end(ap);
 }
 
+/* Only one preview dataset is mapped. Check before offering a remembered
+ * launch and again on the exact buffer handed to the engine. */
+#define REDUX_PREVIEW_BYTES 4442333u
+static bool preview_matches(const uint8_t *buf, size_t size) {
+    if (size != REDUX_PREVIEW_BYTES)
+        return false;
+    uint32_t crc = 0xffffffffu;
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= buf[i];
+        for (int b = 0; b < 8; ++b)
+            crc = (crc >> 1) ^ (0xedb88320u & -(crc & 1u));
+    }
+    return ~crc == 0x3d5e1ac4u;
+}
+
 /* Validate a pack header; `size` is the bytes available at `hdr`. */
-static AssetPackStatus check_header(const uint8_t *hdr, size_t size, char *err, size_t err_size) {
+static AssetPackStatus check_header(const uint8_t *hdr, size_t size, GameVariant variant, char *err, size_t err_size) {
+    if (size >= 8 && !memcmp(hdr, "SVRDTB01", 8)) {
+        set_err(err, err_size, "a Redux table probe is not a playable pack");
+        return ASSET_PACK_WRONG_GAME;
+    }
     if (size < ASSET_PACK_HEADER_SIZE || memcmp(hdr, ASSET_PACK_MAGIC, 8) != 0) {
         set_err(err, err_size, "not a SaturnValley asset pack");
         return ASSET_PACK_INVALID;
+    }
+    /* v1 packs from the original extractor carry the unheadered US ROM
+     * digest and a zero tag. The asset path hash alone cannot identify a game. */
+    static const uint8_t earthbound_us[20] = {
+        0xd6, 0x7a, 0x8e, 0xf3, 0x6e, 0xf6, 0x16, 0xbc, 0x39, 0x30,
+        0x6a, 0xa1, 0xb4, 0x86, 0xe1, 0xbd, 0x30, 0x47, 0x81, 0x5a
+    };
+    static const uint8_t redux_ips[20] = {
+        0x01, 0x47, 0x0c, 0x16, 0x19, 0xdd, 0x80, 0xe7, 0x3b, 0x51,
+        0x8a, 0x22, 0x95, 0x9c, 0x94, 0x4c, 0xe1, 0x1c, 0x75, 0x54
+    };
+    bool redux = variant == GAME_REDUX;
+    if (memcmp(hdr + 24, redux ? redux_ips : earthbound_us, 20) ||
+        (redux ? memcmp(hdr + 44, "RDX1", 4) != 0 : rd32(hdr + 44) != 0)) {
+        set_err(err, err_size, "pack does not match this game");
+        return ASSET_PACK_WRONG_GAME;
     }
     if (rd32(hdr + 8) != ASSET_PACK_VERSION) {
         set_err(err, err_size, "asset pack version %u, expected %u", (unsigned)rd32(hdr + 8),
@@ -53,14 +89,23 @@ static AssetPackStatus check_header(const uint8_t *hdr, size_t size, char *err, 
     return ASSET_PACK_OK;
 }
 
-AssetPackStatus asset_pack_probe(const char *path) {
+AssetPackStatus asset_pack_probe(const char *path, GameVariant variant) {
     FILE *f = fopen(path, "rb");
     if (!f)
         return ASSET_PACK_MISSING;
     uint8_t hdr[ASSET_PACK_HEADER_SIZE];
     size_t n = fread(hdr, 1, sizeof(hdr), f);
+    AssetPackStatus status = check_header(hdr, n, variant, NULL, 0);
+    if (status == ASSET_PACK_OK && variant == GAME_REDUX) {
+        uint8_t *data = malloc(REDUX_PREVIEW_BYTES);
+        if (!data || fseek(f, 0, SEEK_SET) != 0 ||
+            fread(data, 1, REDUX_PREVIEW_BYTES, f) != REDUX_PREVIEW_BYTES ||
+            fgetc(f) != EOF || ferror(f) || !preview_matches(data, REDUX_PREVIEW_BYTES))
+            status = ASSET_PACK_INVALID;
+        free(data);
+    }
     fclose(f);
-    return check_header(hdr, n, NULL, 0);
+    return status;
 }
 
 AssetPackStatus asset_pack_load(const char *path, char *err, size_t err_size) {
@@ -88,7 +133,13 @@ AssetPackStatus asset_pack_load(const char *path, char *err, size_t err_size) {
         return ASSET_PACK_MISSING;
     }
 
-    AssetPackStatus st = check_header(buf, size, err, err_size);
+    AssetPackStatus st = check_header(buf, size, game_variant, err, err_size);
+    /* Accept only the exact known preview layout. Check before publishing
+     * pointers. The CRC detects accidental corruption, not authenticity. */
+    if (st == ASSET_PACK_OK && game_variant == GAME_REDUX && !preview_matches(buf, size)) {
+        set_err(err, err_size, "unrecognized Redux preview contents");
+        st = ASSET_PACK_INVALID;
+    }
     if (st != ASSET_PACK_OK) {
         free(buf);
         return st;

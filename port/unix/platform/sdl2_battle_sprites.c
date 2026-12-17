@@ -44,44 +44,60 @@ static bool covered(int x, int y, int width, int height) {
     return false;
 }
 
-static void draw_member(pixel_t *frame, int stride, int x, int bottom, uint16_t id) {
+bool read_overworld_portrait(uint16_t id, OverworldPortrait *out) {
     if (!sprite_grouping_ptr_table || !sprite_grouping_data_buf || id >= sprite_grouping_ptr_count)
-        return;
+        return false;
     uint16_t address = read_u16_le(sprite_grouping_ptr_table + id * 4);
     if (address < 0x1A7F)
-        return;
+        return false;
     size_t offset = address - 0x1A7F;
     // First down-facing frame of the overworld group.
     size_t pose = SPRITE_GROUPING_HEADER_SIZE + sprite_direction_mapping_8dir[4] * 4;
     if (offset + pose + 2 > sprite_grouping_data_size)
-        return;
+        return false;
     const uint8_t *group = sprite_grouping_data_buf + offset;
     int cols = group[1] >> 4, rows = group[0];
     int bank = (group[8] & 0x3F) - SPRITE_BANK_FIRST;
     if (!cols || cols > 3 || !rows || rows > 3 || bank < 0 || bank >= SPRITE_BANK_COUNT)
-        return;
-    if (covered(x - cols * 4, bottom - rows * 8, cols * 8, rows * 8))
-        return;
+        return false;
     uint16_t ptr = read_u16_le(group + pose);
     size_t start = ptr & 0xFFF0;
     if (!sprite_banks[bank] || start + rows * cols * 32 > sprite_bank_sizes[bank])
-        return;
+        return false;
     int pal = (group[3] >> 1) & 7;
     const uint8_t *colors = ASSET_DATA(ASSET_OVERWORLD_SPRITES_PALETTES(pal));
     if (!colors || ASSET_SIZE(ASSET_OVERWORLD_SPRITES_PALETTES(pal)) < 32)
-        return;
+        return false;
 
     // SNES 4bpp tiles store planes 2 and 3 sixteen bytes after planes 0 and 1.
     for (int y = 0; y < rows * 8; ++y) {
-        pixel_t *dst = frame + (bottom - rows * 8 + y) * stride + x - cols * 4;
         for (int u = 0; u < cols * 8; ++u) {
             const uint8_t *line = sprite_banks[bank] + start +
                 ((y / 8) * cols + u / 8) * 32 + (y % 8) * 2;
             int bit = 7 - u % 8;
             int index = ((line[0] >> bit) & 1) | (((line[1] >> bit) & 1) << 1) |
                         (((line[16] >> bit) & 1) << 2) | (((line[17] >> bit) & 1) << 3);
+            out->indices[y][(ptr & 1) ? cols * 8 - 1 - u : u] = (uint8_t)index;
+        }
+    }
+    out->width = cols * 8;
+    out->height = rows * 8;
+    for (int i = 0; i < 16; ++i)
+        out->palette[i] = read_u16_le(colors + i * 2);
+    return true;
+}
+
+static void draw_member(pixel_t *frame, int stride, int x, int bottom, uint16_t id) {
+    OverworldPortrait pose;
+    if (!read_overworld_portrait(id, &pose) ||
+        covered(x - pose.width / 2, bottom - pose.height, pose.width, pose.height))
+        return;
+    for (int y = 0; y < pose.height; ++y) {
+        pixel_t *dst = frame + (bottom - pose.height + y) * stride + x - pose.width / 2;
+        for (int u = 0; u < pose.width; ++u) {
+            int index = pose.indices[y][u];
             if (index)
-                dst[(ptr & 1) ? cols * 8 - 1 - u : u] = bgr555_to_pixel(read_u16_le(colors + index * 2));
+                dst[u] = bgr555_to_pixel(pose.palette[index]);
         }
     }
 }

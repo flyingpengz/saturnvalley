@@ -2296,7 +2296,7 @@ static const uint8_t *battle_apply_condiment_prepare(uint32_t *out_msg) {
  *   0 = HP recovery (amount*6 with 25% variance; 0=full 30000)
  *   1 = PP recovery (amount with 25% variance; 0=full 30000)
  *   2 = HP+PP recovery (HP=amount*6; PP=amount; both 0=full 30000)
- *   3 = random stat boost (IQ/Guts/Speed/Vitality/Luck, 1 of 4 random)
+ *   3 = random stat boost (IQ/Guts/Speed/Vitality, plus Luck in Redux)
  *   4 = boost IQ
  *   5 = boost Guts
  *   6 = boost Speed
@@ -2315,9 +2315,8 @@ static const uint8_t *battle_apply_condiment_prepare(uint32_t *out_msg) {
  */
 /* The @BOOST_* tails of eat_food.asm: bump the battler stat AND the
  * char_struct boosted_* field, recalc the composite stat, and hand back the
- * stat text. which: 0=IQ 1=Guts 2=Speed 3=Vitality 4=Luck (the random
- * effect rolls rand_limit(4), so it never picks Luck — matching the
- * assembly's jump table). */
+ * stat text. which: 0=IQ 1=Guts 2=Speed 3=Vitality 4=Luck. Only Redux includes
+ * Luck in the random roll. Both variants consume one random byte. */
 static void eat_food_boost(uint16_t which, uint8_t amount,
                            BattleTailText *out) {
     Battler *tgt = battler_from_offset(bt.current_target);
@@ -2431,8 +2430,8 @@ static StepResult btlact_eat_food_step(BattleActionState *st) {
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_DISPLAY_TEXT, &g_mode_push_init);
                 continue;  /* re-dispatch at pc 2 inline */
 
-            case 3: /* Random stat boost (one of IQ/Guts/Speed/Vitality) */
-                eat_food_boost(rand_limit(4), amount, &tail);
+            case 3: /* Random stat boost */
+                eat_food_boost(rand_limit(random_food_stat_count()), amount, &tail);
                 break;
 
             case 4: eat_food_boost(0, amount, &tail); break;  /* IQ */
@@ -2792,11 +2791,7 @@ static StepResult btlact_neutralize_step(BattleActionState *st) {
  * Cure poison status (group 0 value 5) from current target.
  */
 static uint32_t heal_poison_decide(void) {
-    Battler *target = battler_from_offset(bt.current_target);
-    if (target->afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL] != STATUS_0_POISONED)
-        return 0;  /* no text */
-    target->afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL] = 0;
-    return MSG_BTL5_CURED_POISONED;
+    return cure_poison_message(battler_from_offset(bt.current_target));
 }
 
 static StepResult btlact_heal_poison_step(BattleActionState *st) {
@@ -5387,6 +5382,10 @@ static int btlact_find(uint32_t rom_addr) {
             hi = mid - 1;
     }
     return -1;
+}
+
+bool battle_has_native_action(uint32_t address) {
+    return btlact_find(address) >= 0;
 }
 
 /*

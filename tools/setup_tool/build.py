@@ -2,8 +2,7 @@
 
 Players then need no Python: the game runs it on first launch to build its
 asset pack (see port/unix/platform/sdl2_assets.c). The bundle carries the repo
-files build-pack reads (see ebtools.cli.build_pack.resources_root) and nothing
-derived from a ROM.
+files build-pack reads and a verified Redux delta. Never bundle input packs or IPS.
 
 Usage (from the repo root; needs PyInstaller in the venv: `uv pip install pyinstaller`):
     uv run --no-sync python tools/setup_tool/build.py --dest port/unix/build
@@ -33,7 +32,21 @@ RESOURCES = [
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dest", type=Path, default=ROOT / "port" / "unix" / "build")
+    profile = Path(os.environ.get("APPDATA", Path.home() / ".local/share")) / "SaturnValley"
+    ap.add_argument("--base-pack", type=Path, default=profile / "SaturnValley/assets.svpack")
+    ap.add_argument("--redux-pack", type=Path, default=profile / "MaternalBoundRedux/assets.svpack")
     args = ap.parse_args()
+    sys.path.insert(0, str(ROOT))
+    from ebtools.redux_preview import DELTA_NAME, apply_delta
+    from tools.setup_tool.redux_delta import build_delta
+
+    if not args.base_pack.is_file() or not args.redux_pack.is_file():
+        ap.error("Provide verified developer inputs with --base-pack and --redux-pack (see README)")
+    base = args.base_pack.read_bytes()
+    target = args.redux_pack.read_bytes()
+    delta = build_delta(base, target)
+    if apply_delta(base, delta) != target:
+        ap.error("Redux pack reconstruction failed")
 
     try:
         import PyInstaller.__main__ as pyinstaller
@@ -64,6 +77,9 @@ def main() -> int:
             "--exclude-module",
             "tkinter",
         ]
+        resource = work / DELTA_NAME
+        resource.write_bytes(delta)
+        argv += ["--add-data", f"{resource}{os.pathsep}resources"]
         for src, dst in RESOURCES:
             argv += ["--add-data", f"{ROOT / src}{os.pathsep}{dst}"]
         pyinstaller.run(argv)

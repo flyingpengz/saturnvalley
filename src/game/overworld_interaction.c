@@ -541,7 +541,7 @@ static void label_talk_window(void) {
         name = names[sprite];
     }
     if (name && *name)
-        set_speaker_title(name);
+        set_speaker_title(WINDOW_TEXT_STANDARD, name);
 }
 
 uint32_t talk_to(void) {

@@ -17,6 +17,11 @@
  */
 #include "core/math.h"
 #include "data/assets.h"
+#include "game/display_text.h"
+#ifdef EB_RUNTIME_ASSETS
+#include "data/asset_pack.h"
+#include <stdlib.h>
+#endif
 #include "core/mode_stack.h"
 #include "game/battle.h"
 #include "game/battle_internal.h"
@@ -437,6 +442,14 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s CASES_FILE [-v]\n", argv[0]);
         return 2;
     }
+#ifdef EB_RUNTIME_ASSETS
+    const char *pack = getenv("EB_TEST_PACK");
+    char error[256] = "set EB_TEST_PACK to a clean EarthBound pack";
+    if (!pack || asset_pack_load(pack, error, sizeof(error)) != ASSET_PACK_OK) {
+        fprintf(stderr, "%s\n", error);
+        return 2;
+    }
+#endif
     verbose = argc > 2 && !strcmp(argv[2], "-v");
     FILE *f = fopen(argv[1], "r");
     if (!f) {
@@ -444,6 +457,10 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    if (!display_text_init()) {
+        fclose(f);
+        return 2;
+    }
     battle_tables_init(); /* enemy_config_table + battle_action_table */
     /* Battle start loads the sprite size table (SETUP_BATTLE_ENEMY_SPRITES);
      * the bombs' splash range reads it through GET_BATTLE_SPRITE_WIDTH. */
