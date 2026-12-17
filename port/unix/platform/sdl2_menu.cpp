@@ -1053,9 +1053,16 @@ static void draw_menu(void) {
                     settings_apply_preset((EnhancementPreset)i);
                 item_cursor();
             }
-            ImGui::TextWrapped("Enhanced enables Run and Faster text. Redux-inspired enables all four.");
+            ImGui::TextWrapped("Enhanced enables Run and Faster text. Redux-inspired enables every option here.");
             ImGui::Separator();
             ImGui::TextUnformatted("Gameplay");
+        }
+        const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
+        if (enhancements) {
+            const float available = vp->Size.y - ImGui::GetCursorPosY() -
+                                    3 * ImGui::GetFrameHeightWithSpacing();
+            ImGui::BeginChild("EnhancementOptions", ImVec2(0, SDL_max(ImGui::GetFrameHeight(),
+                SDL_min(available, 11 * ImGui::GetFrameHeightWithSpacing()))));
         }
         int shown = 0;
         for (int i = 0; i < SETTING_COUNT; i++) {
@@ -1093,6 +1100,8 @@ static void draw_menu(void) {
                                     mode.w, mode.h,
                                     EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
         }
+        if (enhancements)
+            ImGui::EndChild();
         if (shown == 0)
             ImGui::TextDisabled("Nothing here yet.");
         ImGui::Spacing();

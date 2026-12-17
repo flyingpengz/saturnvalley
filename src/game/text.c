@@ -3390,7 +3390,6 @@ StepResult mode_step_pause_menu(ModeState *ms) {
             }
             disable_all_entities();
             play_sfx(1);
-            create_window(WINDOW_TEXT_STANDARD);
             if (pm_talk_or_check(st, text, 0, &r)) return r;
             continue;
         }

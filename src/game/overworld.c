@@ -22,6 +22,7 @@
  */
 
 #include "game/overworld_internal.h"
+#include "game/qol.h"
 #include "core/lost_frame_check.h"
 #include "game/ending.h"
 #include "game/battle.h"
@@ -1084,6 +1085,12 @@ static void load_dad_phone(void) {
     if (event_flag_get(EVENT_FLAG_DIS_2H_PAPA))
         return;
 
+    /* Skip this occurrence without leaving an overdue call on re-enable. */
+    if (qol_skip_reminder_calls) {
+        ow.dad_phone_timer = DAD_REMINDER_INTERVAL;
+        return;
+    }
+
     /* Assembly lines 22-26: Queue dad phone interaction */
     queue_interaction(10, MSG_SYS_PHONE_DAD);
     ow.dad_phone_queued = 1;
@@ -2046,7 +2053,7 @@ void initialize_overworld_state(void) {
     ow.enable_auto_sector_music_changes = 1;
 
     /* Assembly line 29-30: DAD_PHONE_TIMER = 1687 */
-    ow.dad_phone_timer = 1687;
+    ow.dad_phone_timer = DAD_REMINDER_INTERVAL;
 
     /* Assembly line 31-32: SET_IRQ_CALLBACK(PROCESS_OVERWORLD_TASKS) */
     frame_callback = process_overworld_tasks;

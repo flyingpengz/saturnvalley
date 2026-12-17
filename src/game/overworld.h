@@ -716,6 +716,7 @@ uint32_t talk_to(void);
  * Port of CHECK (asm/overworld/check.asm).
  * Returns SNES ROM address of text, or 0 if nothing to check. */
 uint32_t check_action(void);
+/* Open a dialogue window only when Talk or Check found a target. */
 uint32_t resolve_context_action(void);
 
 /* SET_TELEPORT_BOX_DESTINATION: Port of asm/misc/set_teleport_box_destination.asm.

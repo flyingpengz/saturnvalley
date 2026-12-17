@@ -11,6 +11,7 @@
 #include "game/audio.h"
 #include "game/display_text.h"
 #include "game/inventory.h"
+#include "game/battle_rules.h"
 #include "game/text.h"
 #include "game/window.h"
 
@@ -576,7 +577,7 @@ static StepResult bc_calc_damage_step(BattleCalcState *st) {
                 if (tgt->hp_target == 0) {
                     if (saved_hp > 1) {
                         Battler *atk = battler_from_offset(bt.current_attacker);
-                        uint16_t guts = atk->guts;
+                        uint16_t guts = survival_guts(atk, tgt);
                         if (guts < GUTS_FLOOR_FOR_SMAAAASH_CHANCE)
                             guts = GUTS_FLOOR_FOR_SMAAAASH_CHANCE;
                         if (battle_success_500(guts)) {
@@ -984,7 +985,7 @@ static StepResult bc_miss_calc_step(BattleCalcState *st) {
         } else {
             /* Enemy or NPC — read miss_rate from enemy config table */
             if (enemy_config_table != NULL) {
-                miss_chance = enemy_config_table[atk->id].miss_rate;
+                miss_chance = enemy_miss_threshold(atk, enemy_config_table[atk->id].miss_rate);
             } else {
                 miss_chance = 0;
             }

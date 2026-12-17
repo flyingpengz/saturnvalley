@@ -1,6 +1,9 @@
 #ifndef GAME_OVERWORLD_INTERNAL_H
 #define GAME_OVERWORLD_INTERNAL_H
 
+/* Each timer tick spans 256 frames. */
+#define DAD_REMINDER_INTERVAL 1687
+
 #include "game/overworld.h"
 
 /* SPRITE_TABLE_10_FLAGS bit masks (from include/enums.asm) */

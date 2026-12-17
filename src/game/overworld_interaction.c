@@ -16,6 +16,7 @@
  */
 
 #include "game/overworld_internal.h"
+#include "game/qol.h"
 #include "game/game_state.h"
 #include "game/map_loader.h"
 #include "game/display_text.h"
@@ -96,7 +97,7 @@ static void process_interaction_finish(ProcessInteractionState *s) {
     /* Type 10 dad-phone follow-up: if this was the dad phone message, set timer.
      * (Assembly checks the displayed message; runs right after the text.) */
     if (s->type == 10 && s->data_ptr == MSG_SYS_PHONE_DAD) {
-        ow.dad_phone_timer = 1687;
+        ow.dad_phone_timer = DAD_REMINDER_INTERVAL;
         ow.dad_phone_queued = 0;
     }
     /* Assembly lines 72-81: update pending flag and clear current type. */
@@ -136,6 +137,13 @@ StepResult mode_step_process_interaction(ModeState *st) {
         s->type = type;
         s->data_ptr = data_ptr;
         s->phase = PI_RESUME;
+
+        /* A quick state can already contain the reminder. Type 10 also
+         * carries unrelated text, so match the specific message too. */
+        if (qol_skip_reminder_calls && type == 10 && data_ptr == MSG_SYS_PHONE_DAD) {
+            process_interaction_finish(s);
+            return STEP_RESULT_POP(0);
+        }
 
         /* Assembly lines 34-71: dispatch by interaction type */
         switch (type) {
@@ -501,9 +509,47 @@ static uint32_t resolve_check_action(void) {
     return text_ptr;
 }
 
+/* Only called for a successful Talk lookup. Never infer a speaker from
+ * the last interaction during unrelated scripted text or object checks.
+ * Sprite IDs follow include/constants/overworldsprites.asm. */
+static void label_talk_window(void) {
+    uint16_t npc = ow.interacting_npc_id;
+    if (!qol_speaker_names || npc >= 0xFFFE || get_npc_config_type(npc) != NPC_TYPE_PERSON)
+        return;
+
+    static const char *const names[] = {
+        [39] = "Flying Man", [41] = "Dungeon Man", [44] = "Pokey",
+        [45] = "Picky", [46] = "Bubble Monkey", [48] = "Pokey",
+        [75] = "Captain Strong", [145] = "Mom", [146] = "Tracy",
+        [147] = "Aloysius Minch", [148] = "Lardna Minch", [153] = "Frank",
+        [154] = "Mayor Pirkle", [157] = "Everdred", [158] = "Poochyfud",
+        [159] = "Mr. Carpainter", [161] = "Brick Road", [162] = "Dr. Andonuts",
+        [164] = "Monotoli", [165] = "Venus", [175] = "Orange Kid",
+        [176] = "Apple Kid", [177] = "Talah Rama", [180] = "Everdred",
+        [182] = "Tony", [183] = "Tony", [357] = "Tony", [382] = "Picky",
+    };
+    uint16_t sprite = get_npc_config_sprite(npc);
+    char custom[7] = {0};
+    const char *name = NULL;
+    if (sprite >= 1 && sprite <= 4) {
+        eb_to_ascii_buf(party_characters[sprite - 1].name, 5, custom);
+        name = custom;
+    } else if (sprite == 40 || sprite == 359 || sprite == 399) {
+        eb_to_ascii_buf(game_state.pet_name, 6, custom);
+        name = custom;
+    } else if (sprite < sizeof(names) / sizeof(names[0])) {
+        name = names[sprite];
+    }
+    if (name && *name)
+        set_speaker_title(name);
+}
+
 uint32_t talk_to(void) {
-    create_window(0x01);  /* WINDOW::TEXT_STANDARD */
-    return resolve_talk_to();
+    create_window(WINDOW_TEXT_STANDARD);
+    uint32_t text = resolve_talk_to();
+    if (text)
+        label_talk_window();
+    return text;
 }
 
 uint32_t check_action(void) {
@@ -514,5 +560,13 @@ uint32_t check_action(void) {
 /* Defer window creation so an empty search can open the command menu. */
 uint32_t resolve_context_action(void) {
     uint32_t text = resolve_talk_to();
-    return text ? text : resolve_check_action();
+    bool talking = text != 0;
+    if (!talking)
+        text = resolve_check_action();
+    if (text) {
+        create_window(WINDOW_TEXT_STANDARD);
+        if (talking)
+            label_talk_window();
+    }
+    return text;
 }

@@ -66,8 +66,8 @@ mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 
 The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera). The Audio tab has the master volume. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
-In **F1 > Enhancements**, Original (default) turns all four options off.
-Enhanced enables Run button and Faster text. Redux-inspired enables all four.
+In **F1 > Enhancements**, Original (default) turns all eleven options off.
+Enhanced enables Run button and Faster text. Redux-inspired enables all eleven. Older profiles keep their saved choices and start with new options off.
 Other combinations show Custom. Changes apply immediately and persist under
 `[gameplay]` in `settings.ini`.
 
@@ -78,6 +78,20 @@ Other combinations show Custom. Changes apply immediately and persist under
   Y (keyboard A) opens commands directly. L still does a quick check.
 - **Equip from Goods** lets the item holder equip compatible gear through
   Goods > Use. The previous item stays in the inventory.
+- **Skip reminder calls** skips Dad's periodic two-hour break reminder.
+  Story calls and calls you make are unaffected. A call already in progress
+  finishes normally.
+- **Expanded travel** adds Dusty Dunes to PSI Teleport once the game's
+  destination flag is set. Normal PP costs and travel restrictions apply.
+- **Battle party sprites** shows each playable member above their HP/PP
+  box using the game's overworld graphics. Sprites follow the active box
+  and hide when a menu would cover them.
+- **Defender Guts** uses the defender's Guts for the chance to survive at 1 HP.
+- **Enemy crying** adds 8 to the miss threshold on a 16-point roll for crying enemies and NPCs.
+- **Brain Stone** protects its holder from losing concentration to distraction.
+- **Speaker names** labels recognized characters in direct conversations.
+  The title identifies the character you approached. It does not track
+  speaker changes within a scene.
 
 The aspect ratio sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),

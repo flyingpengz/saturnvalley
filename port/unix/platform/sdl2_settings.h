@@ -25,6 +25,13 @@ typedef enum {
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_CONTEXT_ACTION,
     SETTING_EQUIP_GOODS,
+    SETTING_SKIP_REMINDER_CALLS,
+    SETTING_EXPANDED_TRAVEL,
+    SETTING_BATTLE_SPRITES,
+    SETTING_SPEAKER_NAMES,
+    SETTING_DEFENDER_GUTS,
+    SETTING_ENEMY_CRYING,
+    SETTING_BRAIN_STONE,
     SETTING_MENU_HINT_SHOWN, /* bool, not in the menu: the "Press F1" hint was seen */
     SETTING_COUNT
 } SettingId;

@@ -51,23 +51,37 @@ int main(void) {
             assert(settings_get(SETTING_MASTER_VOLUME) == 37);
         }
     }
+    assert(!settings_get(SETTING_SKIP_REMINDER_CALLS));
+    assert(!settings_get(SETTING_EXPANDED_TRAVEL));
     settings_apply_preset(PRESET_REDUX);
     settings_reset_defaults();
     load();
     assert(settings_preset() == PRESET_REDUX);
+    assert(settings_get(SETTING_SKIP_REMINDER_CALLS));
+    assert(settings_get(SETTING_EXPANDED_TRAVEL));
     assert(settings_get(SETTING_CONTEXT_ACTION) && settings_get(SETTING_EQUIP_GOODS));
     settings_apply_preset(PRESET_ENHANCED);
     assert(!settings_get(SETTING_CONTEXT_ACTION) && !settings_get(SETTING_EQUIP_GOODS));
-    for (int mask = 0; mask < 16; ++mask) {
+    for (int mask = 0; mask < 2048; ++mask) {
         settings_set(SETTING_RUN_BUTTON, mask & 1);
         settings_set(SETTING_FASTER_TEXT, (mask >> 1) & 1);
         settings_set(SETTING_CONTEXT_ACTION, (mask >> 2) & 1);
         settings_set(SETTING_EQUIP_GOODS, (mask >> 3) & 1);
+        settings_set(SETTING_SKIP_REMINDER_CALLS, (mask >> 4) & 1);
+        settings_set(SETTING_EXPANDED_TRAVEL, (mask >> 5) & 1);
+        settings_set(SETTING_BATTLE_SPRITES, (mask >> 6) & 1);
+        settings_set(SETTING_DEFENDER_GUTS, (mask >> 8) & 1);
+        settings_set(SETTING_ENEMY_CRYING, (mask >> 9) & 1);
+        settings_set(SETTING_BRAIN_STONE, (mask >> 10) & 1);
+        settings_set(SETTING_SPEAKER_NAMES, (mask >> 7) & 1);
         settings_reset_defaults();
         load();
+        assert(settings_get(SETTING_DEFENDER_GUTS) == ((mask >> 8) & 1));
+        assert(settings_get(SETTING_ENEMY_CRYING) == ((mask >> 9) & 1));
+        assert(settings_get(SETTING_BRAIN_STONE) == ((mask >> 10) & 1));
         assert(settings_preset() == (mask == 0 ? PRESET_ORIGINAL :
                                      mask == 3 ? PRESET_ENHANCED :
-                                     mask == 15 ? PRESET_REDUX : PRESET_CUSTOM));
+                                     mask == 2047 ? PRESET_REDUX : PRESET_CUSTOM));
     }
     return 0;
 }

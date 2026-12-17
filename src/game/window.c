@@ -463,7 +463,7 @@ void set_focus_text_cursor(uint16_t x, uint16_t y) {
  * Assembly: A=window_id, X=max_chars (-1 for full string), PARAM00=title_ptr.
  * Title is rendered in TINY font on the top border by render_all_windows().
  */
-void set_window_title(uint16_t window_id, const char *title, int max_len) {
+static void write_window_title(uint16_t window_id, const char *title, int max_len, bool wait) {
     WindowInfo *w = get_window(window_id);
     if (!w || !title) return;
 
@@ -494,9 +494,20 @@ void set_window_title(uint16_t window_id, const char *title, int max_len) {
         /* US RENDER_TINY_FONT_STRING ends with 2 WAIT_UNTIL_NEXT_FRAMEs
          * (render_tiny_font_string.asm:98-99), skipped only by RENDER_WINDOW_TITLE's
          * all-slots-full return. Owed as bare frames to the caller's mode-step. */
-        note_unpresented_vblanks(2);
-        window_layer_hold();
+        if (wait) {
+            note_unpresented_vblanks(2);
+            window_layer_hold();
+        }
     }
+}
+
+void set_window_title(uint16_t window_id, const char *title, int max_len) {
+    write_window_title(window_id, title, max_len, true);
+}
+
+void set_speaker_title(const char *title) {
+    /* The dialogue window already has its own presentation schedule. */
+    write_window_title(WINDOW_TEXT_STANDARD, title, -1, false);
 }
 
 /* ADD_MENU_OPTION's allocation (asm/text/menu/add_menu_option.asm): take the

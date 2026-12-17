@@ -25,6 +25,7 @@
 #define EVENT_FLAG_MONSTER_OFF    11  /* FLG_SYS_MONSTER_OFF */
 #define EVENT_FLAG_DIS_2H_PAPA  775  /* FLG_SYS_DIS_2H_PAPA — disables dad phone */
 #define EVENT_FLAG_WIN_GIEGU     73  /* FLG_WIN_GIEGU — defeated Giygas */
+#define EVENT_FLAG_TLPT_DSRT 596 /* FLG_TLPT_DSRT - Dusty Dunes */
 #define EVENT_FLAG_DISABLE_TELEPORT 754 /* FLG_SYS_DISTLPT — disable PSI Teleport */
 
 /* Party member NPCs (from include/enums.asm PARTY_MEMBER enum) */

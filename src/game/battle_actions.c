@@ -9,6 +9,7 @@
 #include "game/game_state.h"
 #include "game/display_text.h"
 #include "game/inventory.h"
+#include "game/battle_rules.h"
 #include "game/audio.h"
 #include "game/map_loader.h"
 #include "game/overworld.h"
@@ -2749,6 +2750,9 @@ static uint32_t distract_decide(void) {
     if (!battle_success_255(target->paralysis_resist))
         return MSG_BTL4_RESULT_DID_NOT_WORK;
     if (target->afflictions[STATUS_GROUP_CONCENTRATION] != 0)
+        return MSG_BTL4_RESULT_DID_NOT_WORK;
+    /* Check after the resistance rolls so carrying the stone preserves RNG order. */
+    if (brain_stone_blocks_distraction(target))
         return MSG_BTL4_RESULT_DID_NOT_WORK;
     target->afflictions[STATUS_GROUP_CONCENTRATION] = STATUS_4_CANT_CONCENTRATE4;
     return MSG_BTL5_STATUS_PSI_BLOCKED;

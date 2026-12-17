@@ -311,6 +311,7 @@ void set_focus_text_cursor(uint16_t x, uint16_t y);
  * Pass max_len == -1 to copy the full string (up to WINDOW_TITLE_SIZE-1).
  * Assembly: A=window_id, X=max_chars, PARAM00=title_pointer. */
 void set_window_title(uint16_t window_id, const char *title, int max_len);
+void set_speaker_title(const char *title);
 
 /* SET_FILE_SELECT_TEXT_HIGHLIGHT (asm/text/set_file_select_text_highlight.asm):
  * from the focus window's text cursor, set (or clear) curr_tile_attributes on
