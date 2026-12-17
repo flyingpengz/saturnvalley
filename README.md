@@ -30,8 +30,10 @@ You need a ROM of **EarthBound (USA)** dumped from your own cartridge. It must b
 the unmodified US release (SHA-1 `D67A8EF36EF616BC39306AA1B486E1BD3047815A`).
 A copier header is fine.
 
-1. Put the ROM (`.sfc` or `.smc`) in the same folder as `earthbound.exe`.
-2. Start `earthbound.exe`.
+On Windows, launch `SaturnValley.exe` (`earthbound.exe` in a development build)
+and select your .sfc or .smc file in the first-launch dialog. Cancel to quit
+without setting up the game. For automated setup, pass `--rom FILE`.
+On Linux, put the ROM beside the executable before starting the game.
 
 The first launch takes about a minute while `saturnvalley-setup.exe` builds the
 game data from your ROM. It saves the result to
@@ -47,13 +49,13 @@ straight away. To rebuild the data, delete that file.
 | X | A | Confirm, talk, open the command menu |
 | Z | B | Cancel, show HP/PP |
 | S | X | Town map |
-| A | Y | |
+| A | Y | Open commands when Context action is enabled |
 | Q | L | Check / talk |
 | W | R | Bicycle bell |
 | Enter | Start | Start (title screen) |
 | Right Shift | Select | Same as B |
 | Tab | | Fast-forward while held |
-| Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Gameplay) |
+| Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
 
 These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
 switches fullscreen. F6 and F7 save and load a quick state. F5 turns on debug
@@ -62,7 +64,22 @@ mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 
 ### Settings
 
-The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera). The Audio tab has the master volume. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto). The Gameplay tab has two quality-of-life options, both off by default: Run button (hold the Run button to walk faster on the overworld; the Run button is rebound in Controls, Left Shift or the left trigger by default) and Faster text (show dialogue text all at once instead of letter by letter). The aspect ratio sets how
+The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera). The Audio tab has the master volume. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+
+In **F1 > Enhancements**, Original (default) turns all four options off.
+Enhanced enables Run button and Faster text. Redux-inspired enables all four.
+Other combinations show Custom. Changes apply immediately and persist under
+`[gameplay]` in `settings.ini`.
+
+- **Run button** lets you hold Left Shift or the left trigger to run.
+- **Faster text** shows dialogue at once.
+- **Context action** makes the overworld A action (keyboard X) talk to a
+  person or check an object. With no target it opens the command menu.
+  Y (keyboard A) opens commands directly. L still does a quick check.
+- **Equip from Goods** lets the item holder equip compatible gear through
+  Goods > Use. The previous item stays in the inventory.
+
+The aspect ratio sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),
 16:10 (384x240), 16:9 (400x224, the default) Ultrawide (496x224) or Wide (432x240). A new
 aspect ratio takes effect at the next door or map change. Changes apply at once and are saved to

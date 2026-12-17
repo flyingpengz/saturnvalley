@@ -9,9 +9,9 @@ BUILD = ROOT / "port/unix/build"
 GUIDE = r"""SATURNVALLEY   /   Windows x64
 
 1. Extract the entire ZIP to a writable folder.
-2. Place your own unmodified US EarthBound ROM (.sfc or .smc) beside
-   SaturnValley.exe. Keep only one ROM in this folder.
-3. Double-click SaturnValley.exe. Allow about a minute for first setup.
+2. Double-click SaturnValley.exe.
+3. Select your own unmodified US EarthBound ROM (.sfc or .smc) when
+   prompted. Leave the ROM where it is. First setup takes about a minute.
    Leave saturnvalley-setup.exe and the DLLs in place.
 
 Use arrows to move, X to confirm, Z to cancel and F1 for settings and mods.

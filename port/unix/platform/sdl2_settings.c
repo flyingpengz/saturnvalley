@@ -15,8 +15,8 @@ static const char *const scaling_choices[SCALING_COUNT] = {
 };
 
 static const char *const aspect_choices[ASPECT_COUNT] = {
-    "Original (256x224)", "4:3 (320x240)", "16:10 (384x240)", "16:9 (400x224)", "Ultrawide (496x224)",
-    "Wide (432x240)",
+    "Original SNES", "Standard (4:3)", "Wide (16:10)", "Widescreen (16:9)",
+    "Ultrawide (496x224)", "Wide (18:10)",
 };
 static const short aspect_sizes[ASPECT_COUNT][2] = {
     {256, 224}, {320, 240}, {384, 240}, {400, 224}, {496, 224}, {432, 240},
@@ -54,7 +54,7 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_FULLSCREEN] = {"video.fullscreen", "Fullscreen", "Video", SETTING_BOOL, 0, 0, 1, NULL,
                             "Borderless fullscreen on the current display (F11 or Alt+Enter)"},
     [SETTING_WINDOW_SCALE] = {"video.window_scale", "Window size", "Video", SETTING_INT, 3, 1, 8, NULL,
-                              "Window size in multiples of the game picture"},
+                              "Changes windowed size only. Fullscreen uses the display size"},
     [SETTING_SCALING] = {"video.scaling", "Scaling", "Video", SETTING_ENUM, SCALING_SHARP_BILINEAR, 0,
                          SCALING_COUNT - 1, scaling_choices,
                          "Sharp: even pixels, fills the screen. Integer: exact pixels, black borders. "
@@ -72,10 +72,14 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
                         GLYPHS_COUNT - 1, glyph_choices,
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
-    [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Gameplay", SETTING_BOOL, 0, 0, 1, NULL,
+    [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                              "Hold the Run button to walk faster on the overworld (bind it in Controls)"},
-    [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Gameplay", SETTING_BOOL, 0, 0, 1, NULL,
+    [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                               "Show dialogue text all at once instead of letter by letter"},
+    [SETTING_CONTEXT_ACTION] = {"gameplay.context_action", "Context action", "Enhancements", SETTING_BOOL,
+                             0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu."},
+    [SETTING_EQUIP_GOODS] = {"gameplay.equip_goods", "Equip from Goods", "Enhancements", SETTING_BOOL,
+                             0, 0, 1, NULL, "Choose Use on gear to equip it. The previous item stays in Goods."},
     [SETTING_MENU_HINT_SHOWN] = {"ui.menu_hint_shown", "Menu hint shown", NULL, SETTING_BOOL, 0, 0, 1,
                                  NULL, NULL},
 };
@@ -192,6 +196,39 @@ void settings_init(void) {
 void settings_override(SettingId id, int value) {
     if ((unsigned)id < SETTING_COUNT)
         values[id] = clamp(id, value);
+}
+
+/* The individual INI keys are authoritative, including for older profiles. */
+static const SettingId enhancements[] = {
+    SETTING_RUN_BUTTON, SETTING_FASTER_TEXT, SETTING_CONTEXT_ACTION, SETTING_EQUIP_GOODS
+};
+
+static int preset_value(EnhancementPreset preset, SettingId id) {
+    if (preset == PRESET_REDUX) return 1;
+    return preset == PRESET_ENHANCED && (id == SETTING_RUN_BUTTON || id == SETTING_FASTER_TEXT);
+}
+
+EnhancementPreset settings_preset(void) {
+    const size_t count = sizeof(enhancements) / sizeof(enhancements[0]);
+    for (int preset = PRESET_ORIGINAL; preset < PRESET_CUSTOM; ++preset) {
+        size_t i = 0;
+        while (i < count && values[enhancements[i]] == preset_value(preset, enhancements[i]))
+            ++i;
+        if (i == count)
+            return preset;
+    }
+    return PRESET_CUSTOM;
+}
+
+void settings_apply_preset(EnhancementPreset preset) {
+    if ((unsigned)preset >= PRESET_CUSTOM || preset == settings_preset())
+        return;
+    for (size_t i = 0; i < sizeof(enhancements) / sizeof(enhancements[0]); ++i) {
+        SettingId id = enhancements[i];
+        values[id] = preset_value(preset, id);
+        platform_video_apply_setting(id);
+    }
+    save();
 }
 
 void settings_set(SettingId id, int value) {

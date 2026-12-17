@@ -36,7 +36,7 @@ static float applied_scale;
 static ImGuiStyle base_style;
 
 static const char *const tabs[] = {
-    "Video", "Audio", "Controls", "Gameplay",
+    "Video", "Audio", "Controls", "Enhancements",
 #ifdef EB_RUNTIME_ASSETS
     "Mods",
 #endif
@@ -668,8 +668,17 @@ bool menu_handle_event(const SDL_Event *event) {
         return false;
     if (menu_open && capture_event(event))
         return true;
+    const bool toggle = is_toggle(event);
+    // Let handle_press process fullscreen even while paused. Keep Alt+Enter
+    // out of ImGui so it cannot also activate the focused setting.
+    if (menu_open && event->type == SDL_KEYDOWN && !toggle) {
+        SDL_Scancode sc = event->key.keysym.scancode;
+        if ((sc == SDL_SCANCODE_RETURN && (event->key.keysym.mod & KMOD_ALT)) ||
+            bindings_key_is(ACT_FULLSCREEN, sc))
+            return false;
+    }
     ImGui_ImplSDL2_ProcessEvent(event);
-    if (is_toggle(event)) {
+    if (toggle) {
         menu_set_open(!menu_open);
         return true;
     }
@@ -797,6 +806,10 @@ static bool on_off(ImVec2 col, bool value, bool pressed, int step) {
     ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     dl->AddText(col, value ? light : dim, "On");
     dl->AddText(ImVec2(col.x + 2.5f*fs, col.y), value ? dim : light, "Off");
+    // Keep selection distinct from the row cursor and hover highlight.
+    float x = col.x + (value ? 0 : 2.5f*fs);
+    float w = ImGui::CalcTextSize(value ? "On" : "Off").x;
+    dl->AddRectFilled(ImVec2(x, col.y + fs - 1), ImVec2(x + w, col.y + fs), light);
     return value;
 }
 
@@ -962,7 +975,11 @@ static void draw_mods(void) {
 
 static ImVec2 draw_tab_row(void) {
     const int count = IM_ARRAYSIZE(tabs);
-    float width = SDL_floorf(ImGui::GetContentRegionAvail().x / count);
+    // Share spare space after measuring labels in the active font.
+    float spare = ImGui::GetContentRegionAvail().x;
+    for (const char *label : tabs)
+        spare -= ImGui::CalcTextSize(label).x;
+    float padding = SDL_floorf(spare / count);
     float u = ImGui::GetFontSize() / 16;
     float height = SDL_max(16*u, ImGui::GetFrameHeight());
     ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -976,6 +993,7 @@ static ImVec2 draw_tab_row(void) {
         if (i)
             ImGui::SameLine(0, 0);
         cells[i] = ImGui::GetCursorScreenPos();
+        float width = ImGui::CalcTextSize(tabs[i]).x + padding;
         // A default Selectable spans the remaining row and steals later clicks.
         if (ImGui::InvisibleButton(tabs[i], ImVec2(width, height), ImGuiButtonFlags_EnableNav))
             current_tab = i;
@@ -1024,6 +1042,21 @@ static void draw_menu(void) {
         ImGui::Separator();
         ImGui::Spacing();
         const char *tab = tabs[current_tab];
+        if (SDL_strcmp(tab, "Enhancements") == 0) {
+            const EnhancementPreset preset = settings_preset();
+            static const char *const labels[] = {"Original", "Enhanced", "Redux-inspired", "Custom"};
+            ImGui::Text("Preset: %s", labels[preset]);
+            for (int i = PRESET_ORIGINAL; i < PRESET_CUSTOM; ++i) {
+                if (i != PRESET_ORIGINAL)
+                    ImGui::SameLine(0, ImGui::GetFontSize());
+                if (ImGui::Button(labels[i]))
+                    settings_apply_preset((EnhancementPreset)i);
+                item_cursor();
+            }
+            ImGui::TextWrapped("Enhanced enables Run and Faster text. Redux-inspired enables all four.");
+            ImGui::Separator();
+            ImGui::TextUnformatted("Gameplay");
+        }
         int shown = 0;
         for (int i = 0; i < SETTING_COUNT; i++) {
             const SettingInfo *info = settings_info((SettingId)i);
@@ -1046,13 +1079,18 @@ static void draw_menu(void) {
             int rw, rh;
             viewport_requested(&rw, &rh);
             if (rw != EB_VIEWPORT_WIDTH || rh != EB_VIEWPORT_HEIGHT)
-                ImGui::TextWrapped("The new aspect ratio applies at the next door or map change.");
+                ImGui::TextWrapped("Now %dx%d. Next map: %dx%d. Walk through a door to switch.",
+                                   EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT, rw, rh);
+            else
+                ImGui::TextWrapped("Wider views show more of the map without stretching it.");
             SDL_DisplayMode mode;
             int display = SDL_GetWindowDisplayIndex(menu_window);
             ImGui::Spacing();
             if (display >= 0 && SDL_GetDesktopDisplayMode(display, &mode) == 0)
-                ImGui::TextDisabled("Display %dx%d, %d Hz, game picture %dx%d",
-                                    mode.w, mode.h, mode.refresh_rate,
+                ImGui::TextDisabled("%s   Display %dx%d   Game %dx%d",
+                                    (SDL_GetWindowFlags(menu_window) & SDL_WINDOW_FULLSCREEN)
+                                        ? "Fullscreen" : "Windowed",
+                                    mode.w, mode.h,
                                     EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
         }
         if (shown == 0)

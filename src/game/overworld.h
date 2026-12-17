@@ -716,6 +716,7 @@ uint32_t talk_to(void);
  * Port of CHECK (asm/overworld/check.asm).
  * Returns SNES ROM address of text, or 0 if nothing to check. */
 uint32_t check_action(void);
+uint32_t resolve_context_action(void);
 
 /* SET_TELEPORT_BOX_DESTINATION: Port of asm/misc/set_teleport_box_destination.asm.
  * Saves destination_id to game_state.unknownC3 and copies leader coords to respawn. */

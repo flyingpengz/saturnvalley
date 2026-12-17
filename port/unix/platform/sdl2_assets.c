@@ -3,7 +3,8 @@
  *
  * The game embeds no assets. At startup it loads assets.svpack from the SDL
  * preferences directory. If that is missing or was built for a different
- * asset set, it looks for the player's ROM (*.sfc / *.smc next to the
+ * asset set, interactive Windows launches ask for a ROM.
+ * Otherwise it looks for the player's ROM (*.sfc / *.smc next to the
  * executable, then in the preferences directory, then earthbound.sfc in the
  * working directory for development checkouts), runs the bundled setup tool
  * (saturnvalley-setup, a frozen `ebtools build-pack`; falls back to `ebtools`
@@ -31,6 +32,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commdlg.h>
+#include <cderr.h>
 #define PATH_SEP "\\"
 #define SETUP_EXE "saturnvalley-setup.exe"
 #else
@@ -57,6 +60,32 @@ static void report(bool error, const char *title, const char *msg) {
     if (!platform_headless)
         SDL_ShowSimpleMessageBox(error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, title, msg, NULL);
 }
+
+#ifdef _WIN32
+static bool choose_rom(char *rom, int capacity) {
+    WCHAR path[1024] = {0};
+    OPENFILENAMEW dialog = {0};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.lpstrTitle = L"SaturnValley - Select your EarthBound (USA) ROM";
+    dialog.lpstrFilter = L"SNES ROMs (*.sfc, *.smc)\0*.sfc;*.smc\0";
+    dialog.lpstrFile = path;
+    dialog.nMaxFile = SDL_arraysize(path);
+    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+    if (!GetOpenFileNameW(&dialog)) {
+        DWORD error = CommDlgExtendedError();
+        if (error == FNERR_BUFFERTOOSMALL)
+            report(true, "SaturnValley", "The ROM path is too long. Choose a shorter path.");
+        else if (error)
+            report(true, "SaturnValley", "Could not open the ROM browser. Try starting with --rom FILE.");
+        return false; /* Cancel exits without an error dialog. */
+    }
+    if (!WideCharToMultiByte(CP_UTF8, 0, path, -1, rom, capacity, NULL, NULL)) {
+        report(true, "SaturnValley", "The ROM path is too long. Choose a shorter path.");
+        return false;
+    }
+    return true;
+}
+#endif
 
 static bool file_exists(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -117,12 +146,16 @@ static int run_tool(const char *tool, const char *prefix_arg, const char *rom, c
         snprintf(cmd, sizeof(cmd), "\"%s\" %s \"%s\" \"%s\"", tool, prefix_arg, rom, out);
     else
         snprintf(cmd, sizeof(cmd), "\"%s\" \"%s\" \"%s\"", tool, rom, out);
-    STARTUPINFOA si;
+    WCHAR command[4096], program[1024];
+    if (!MultiByteToWideChar(CP_UTF8, 0, cmd, -1, command, SDL_arraysize(command)) ||
+        !MultiByteToWideChar(CP_UTF8, 0, tool, -1, program, SDL_arraysize(program)))
+        return -1;
+    STARTUPINFOW si;
     PROCESS_INFORMATION pi;
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);
     memset(&pi, 0, sizeof(pi));
-    if (!CreateProcessA(search_path ? NULL : tool, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+    if (!CreateProcessW(search_path ? NULL : program, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
         return -1;
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
@@ -518,6 +551,13 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
 
     if (asset_pack_probe(pack) != ASSET_PACK_OK) {
         bool have_rom = false;
+#ifdef _WIN32
+        if (!platform_headless && !rom_override) {
+            if (!choose_rom(rom, sizeof(rom)))
+                goto done;
+            have_rom = true;
+        }
+#endif
         if (rom_override) {
             snprintf(rom, sizeof(rom), "%s", rom_override);
             have_rom = file_exists(rom);

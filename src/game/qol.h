@@ -15,4 +15,10 @@ extern bool qol_run_held;
 /* Faster text: print dialogue text at once instead of letter by letter. */
 extern bool qol_faster_text;
 
+/* A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu. */
+extern bool qol_context_action;
+
+/* Choose Use on gear to equip it. The previous item stays in Goods. */
+extern bool qol_equip_goods;
+
 #endif

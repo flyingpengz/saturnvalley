@@ -23,9 +23,21 @@ typedef enum {
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
     SETTING_RUN_BUTTON,      /* bool QOL: hold Run to walk faster on the overworld */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
+    SETTING_CONTEXT_ACTION,
+    SETTING_EQUIP_GOODS,
     SETTING_MENU_HINT_SHOWN, /* bool, not in the menu: the "Press F1" hint was seen */
     SETTING_COUNT
 } SettingId;
+
+typedef enum {
+    PRESET_ORIGINAL,
+    PRESET_ENHANCED,
+    PRESET_REDUX,
+    PRESET_CUSTOM
+} EnhancementPreset;
+
+EnhancementPreset settings_preset(void);
+void settings_apply_preset(EnhancementPreset preset);
 
 typedef enum {
     SCALING_SHARP_BILINEAR,  /* whole-number nearest prescale + one linear pass (fills the screen) */
@@ -64,7 +76,7 @@ typedef enum { SETTING_BOOL, SETTING_INT, SETTING_ENUM } SettingType;
 typedef struct {
     const char *key;            /* "section.name" in settings.ini */
     const char *label;          /* shown in the menu */
-    const char *tab;            /* menu tab: "Video", "Audio", "Gameplay" */
+    const char *tab;            /* menu tab: "Video", "Audio", "Enhancements" */
     SettingType type;
     int def, min, max;          /* bool: 0..1; enum: 0..count-1 */
     const char *const *choices; /* enum labels (NULL otherwise) */

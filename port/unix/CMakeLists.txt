@@ -63,6 +63,9 @@ file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR
 add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
 
 target_link_libraries(earthbound earthbound_game)
+if(WIN32 AND EB_RUNTIME_ASSETS)
+    target_link_libraries(earthbound comdlg32)
+endif()
 
 # Dear ImGui (vendor/imgui, MIT): the in-game settings menu (platform/sdl2_menu.cpp),
 # drawn with the SDL_Renderer the port already uses. Third-party code, so it is

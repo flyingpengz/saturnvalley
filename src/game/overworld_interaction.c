@@ -416,10 +416,8 @@ int16_t find_nearby_checkable_tpt_entry(void) {
  * NPC_CONFIG_TABLE, and returns the SNES ROM address of its dialogue.
  * For PERSON type NPCs, makes the NPC face the player first.
  * Returns 0 if nothing to talk to. */
-uint32_t talk_to(void) {
+static uint32_t resolve_talk_to(void) {
     uint32_t text_ptr = 0;
-
-    create_window(0x01);  /* WINDOW::TEXT_STANDARD */
 
     find_nearby_talkable_tpt_entry();
 
@@ -454,10 +452,8 @@ uint32_t talk_to(void) {
  * from NPC_CONFIG_TABLE. For PERSON type returns text, for ITEM_BOX
  * sets up gift data and returns text, for OBJECT returns text.
  * Returns 0 if nothing to check. */
-uint32_t check_action(void) {
+static uint32_t resolve_check_action(void) {
     uint32_t text_ptr = 0;
-
-    create_window(0x01);  /* WINDOW::TEXT_STANDARD */
 
     find_nearby_checkable_tpt_entry();
 
@@ -503,4 +499,20 @@ uint32_t check_action(void) {
     }
 
     return text_ptr;
+}
+
+uint32_t talk_to(void) {
+    create_window(0x01);  /* WINDOW::TEXT_STANDARD */
+    return resolve_talk_to();
+}
+
+uint32_t check_action(void) {
+    create_window(0x01);
+    return resolve_check_action();
+}
+
+/* Defer window creation so an empty search can open the command menu. */
+uint32_t resolve_context_action(void) {
+    uint32_t text = resolve_talk_to();
+    return text ? text : resolve_check_action();
 }

@@ -328,6 +328,8 @@ bool platform_video_init(void) {
     if (settings_get(SETTING_SMOOTH_CAMERA))
         smooth_camera_enabled = true;
     qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
+    qol_equip_goods = settings_get(SETTING_EQUIP_GOODS) != 0;
+    qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
 
@@ -652,6 +654,12 @@ void platform_video_apply_setting(int id) {
             break;
         }
         smooth_camera_enabled = settings_get(SETTING_SMOOTH_CAMERA) != 0;
+        break;
+    case SETTING_CONTEXT_ACTION:
+        qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
+        break;
+    case SETTING_EQUIP_GOODS:
+        qol_equip_goods = settings_get(SETTING_EQUIP_GOODS) != 0;
         break;
     case SETTING_FASTER_TEXT:
         qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;

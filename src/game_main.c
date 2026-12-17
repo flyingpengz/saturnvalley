@@ -20,6 +20,7 @@
 #include "game/audio.h"
 #include "intro/init_intro.h"
 #include "game/overworld.h"
+#include "game/qol.h"
 #include "game/ending.h"
 #include "include/pad.h"
 #include "include/constants.h"
@@ -1486,9 +1487,10 @@ StepResult mode_step_overworld(ModeState *mst) {
             if (ow.input_disable_frame_counter > 0) {
                 ow.input_disable_frame_counter--;
             } else if (!ow.pending_interactions) {
-                if (core.pad1_pressed & PAD_A) {
+                if ((core.pad1_pressed & PAD_A) || (qol_context_action && (core.pad1_pressed & PAD_Y))) {
                     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
-                    g_mode_push_init.pause_menu.phase = PM_ENTER;
+                    g_mode_push_init.pause_menu.phase =
+                        qol_context_action && !(core.pad1_pressed & PAD_Y) ? PM_CONTEXT : PM_ENTER;
                     st->phase = OWP_POST_TELEPORT;
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_PAUSE_MENU, &g_mode_push_init);
                 } else if ((core.pad1_pressed & PAD_CANCEL) &&
