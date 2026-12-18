@@ -16,6 +16,9 @@ typedef enum { INPUT_DEVICE_KEYBOARD, INPUT_DEVICE_PAD } InputDevice;
 InputDevice input_last_device(void);
 PadStyle input_last_pad_style(void);
 bool input_pad_connected(void);
+/* Name and button layout of the index-th open controller, or NULL */
+const char *input_pad_description(int index);
+int input_trigger_press(const SDL_ControllerAxisEvent *axis);
 void input_handle_device_event(const SDL_Event *event);
 
 /* Scripted playtests (headless): set the pointer for this frame, in

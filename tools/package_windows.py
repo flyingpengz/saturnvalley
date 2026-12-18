@@ -1,6 +1,7 @@
 """Package an existing UCRT64 Release build and frozen setup helper for Windows."""
 
 import argparse
+import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -32,6 +33,11 @@ def main():
     parser.add_argument("zip", type=Path, help="New output ZIP path")
     parser.add_argument("--play", type=Path, help="Also extract to a new player folder")
     parser.add_argument("--ucrt", type=Path, default=Path("C:/msys64/ucrt64"))
+    parser.add_argument(
+        "--sdl3",
+        type=Path,
+        help="SDL3.dll built by tools/build-sdl3.sh (adds Switch 2 controller support and libusb)",
+    )
     args = parser.parse_args()
     cache = (BUILD / "CMakeCache.txt").read_text().splitlines()
     if not {"EB_RUNTIME_ASSETS:BOOL=ON", "CMAKE_BUILD_TYPE:STRING=Release"} <= set(cache):
@@ -50,14 +56,47 @@ def main():
         "licenses/ImGui.txt": ROOT / "port/unix/vendor/imgui/LICENSE.txt",
         "licenses/LakeSnes.txt": ROOT / "src/vendor/lakesnes/LICENSE.txt",
     }
-    for dll in ("SDL2.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"):
-        files[dll] = BUILD / dll
-    for name in ("SDL2/LICENSE.txt", "libgcc/COPYING3", "libgcc/COPYING.RUNTIME",
-                 "libwinpthread/COPYING"):
-        files["licenses/" + name] = args.ucrt / "share/licenses" / name
+    # Use one toolchain for both the DLLs and their notices. A build tree
+    # can still contain an older standalone SDL2 after an MSYS2 upgrade.
+    runtime = args.ucrt / "bin"
+    notices = args.ucrt / "share/licenses"
+    dlls = ["SDL2.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"]
+    licenses = ["libgcc/COPYING3", "libgcc/COPYING.RUNTIME", "libwinpthread/COPYING"]
+    if (notices / "sdl2-compat/LICENSE.txt").is_file():
+        # sdl2-compat loads SDL3 dynamically, so inspecting the executable's
+        # import table alone misses both SDL3 and its iconv dependency.
+        dlls.extend(["SDL3.dll", "libiconv-2.dll"])
+        licenses.extend(["sdl2-compat/LICENSE.txt", "SDL3/LICENSE.txt", "libiconv/COPYING.LIB"])
+    else:
+        licenses.append("SDL2/LICENSE.txt")
+    for dll in dlls:
+        files[dll] = runtime / dll
+    if args.sdl3:
+        # MSYS2's SDL3 is built without libusb, which SDL needs for its
+        # Switch 2 controller driver. Ship our own build and libusb with it.
+        if "SDL3.dll" not in files:
+            parser.error("--sdl3 needs the sdl2-compat runtime")
+        files["SDL3.dll"] = args.sdl3
+        files["libusb-1.0.dll"] = runtime / "libusb-1.0.dll"
+        licenses.append("libusb/COPYING")
+    for name in licenses:
+        files["licenses/" + name] = notices / name
     for source in files.values():
         if not source.is_file() or source.is_symlink():
             parser.error(f"Missing or linked release input: {source}")
+    # An older one-profile helper has the same filename and passes ZIP
+    # integrity checks, but rejects the launcher's two output paths.
+    helper = files["saturnvalley-setup.exe"]
+    try:
+        probe = subprocess.run(  # noqa: S603
+            [helper, "--help"], capture_output=True, timeout=60, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        parser.error(f"Cannot start setup helper {helper}: {exc}")
+    if probe.returncode != 2 or b"ROM OUT [REDUX_OUT [--redux-only]]" not in probe.stderr:
+        parser.error(
+            f"Setup helper lacks dual-profile setup or repair support. Rebuild {helper} with tools/setup_tool/build.py"
+        )
     args.zip.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(args.zip, "x", ZIP_DEFLATED) as archive:
         for name, source in files.items():

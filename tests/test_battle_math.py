@@ -56,8 +56,15 @@ needs_emu = pytest.mark.skipif(
 def _build() -> Path:
     if not (BUILD_DIR / "CMakeCache.txt").exists():
         subprocess.run(  # noqa: S603
-            ["cmake", "-S", str(C_DIR), "-B", str(BUILD_DIR), "-DCMAKE_BUILD_TYPE=Release",
-             f"-DEB_RUNTIME_ASSETS={'ON' if RUNTIME_PACK else 'OFF'}"],  # noqa: S607
+            [  # noqa: S607
+                "cmake",
+                "-S",
+                str(C_DIR),
+                "-B",
+                str(BUILD_DIR),
+                "-DCMAKE_BUILD_TYPE=Release",
+                f"-DEB_RUNTIME_ASSETS={'ON' if RUNTIME_PACK else 'OFF'}",
+            ],  # noqa: S607
             check=True,
             capture_output=True,
         )

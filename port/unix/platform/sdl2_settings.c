@@ -81,27 +81,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                               "Show dialogue text all at once instead of letter by letter"},
     [SETTING_CONTEXT_ACTION] = {"gameplay.context_action", "Context action", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu."},
-    [SETTING_EQUIP_GOODS] = {"gameplay.equip_goods", "Equip from Goods", "Enhancements", SETTING_BOOL,
-                             0, 0, 1, NULL, "Choose Use on gear to equip it. The previous item stays in Goods."},
     [SETTING_SKIP_REMINDER_CALLS] = {"gameplay.skip_reminder_calls", "Skip reminder calls", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "Skip Dad's two-hour break reminder. Story calls and calls you make still work."},
-    [SETTING_EXPANDED_TRAVEL] = {"gameplay.expanded_travel", "Expanded travel", "Enhancements", SETTING_BOOL,
-                             0, 0, 1, NULL, "Show Dusty Dunes in PSI Teleport once its destination is unlocked."},
-    [SETTING_BATTLE_SPRITES] = {"gameplay.battle_sprites", "Battle party sprites", "Enhancements",
-                                SETTING_BOOL, 0, 0, 1, NULL,
-                                "Show party members above their HP and PP boxes in battle."},
-    [SETTING_SPEAKER_NAMES] = {"gameplay.speaker_names", "Speaker names", "Enhancements",
-                               SETTING_BOOL, 0, 0, 1, NULL,
-                               "Show the name of a recognized character when you talk to them."},
-    [SETTING_DEFENDER_GUTS] = {"gameplay.defender_guts", "Defender Guts", "Enhancements",
-                           SETTING_BOOL, 0, 0, 1, NULL,
-                           "Use the defender's Guts to survive a lethal hit with 1 HP."},
-    [SETTING_ENEMY_CRYING] = {"gameplay.enemy_crying", "Enemy crying", "Enhancements",
-                           SETTING_BOOL, 0, 0, 1, NULL,
-                           "Crying adds 8 in 16 to an enemy or NPC attacker's miss chance."},
-    [SETTING_BRAIN_STONE] = {"gameplay.brain_stone", "Brain Stone", "Enhancements",
-                           SETTING_BOOL, 0, 0, 1, NULL,
-                           "Protect the holder from losing concentration when distracted."},
     [SETTING_REDUCE_SELECTOR_MOTION] = {"ui.selector_reduce_motion", "Reduced motion", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SELECTOR_CONTRAST] = {"ui.selector_contrast", "High contrast", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SKIP_SELECTOR] = {"ui.skip_selector", "Skip game selector", "Video", SETTING_BOOL, 0, 0, 1, NULL,
@@ -218,44 +199,6 @@ void settings_init(void) {
 void settings_override(SettingId id, int value) {
     if ((unsigned)id < SETTING_COUNT)
         values[id] = clamp(id, value);
-}
-
-/* The individual INI keys are authoritative, including for older profiles. */
-static const SettingId enhancements[] = {
-    SETTING_RUN_BUTTON, SETTING_FASTER_TEXT, SETTING_CONTEXT_ACTION, SETTING_EQUIP_GOODS,
-    SETTING_SKIP_REMINDER_CALLS, SETTING_EXPANDED_TRAVEL, SETTING_BATTLE_SPRITES,
-    SETTING_DEFENDER_GUTS,
-    SETTING_ENEMY_CRYING,
-    SETTING_BRAIN_STONE,
-    SETTING_SPEAKER_NAMES
-};
-
-static int preset_value(EnhancementPreset preset, SettingId id) {
-    if (preset == PRESET_REDUX) return 1;
-    return preset == PRESET_ENHANCED && (id == SETTING_RUN_BUTTON || id == SETTING_FASTER_TEXT);
-}
-
-EnhancementPreset settings_preset(void) {
-    const size_t count = sizeof(enhancements) / sizeof(enhancements[0]);
-    for (int preset = PRESET_ORIGINAL; preset < PRESET_CUSTOM; ++preset) {
-        size_t i = 0;
-        while (i < count && values[enhancements[i]] == preset_value(preset, enhancements[i]))
-            ++i;
-        if (i == count)
-            return preset;
-    }
-    return PRESET_CUSTOM;
-}
-
-void settings_apply_preset(EnhancementPreset preset) {
-    if ((unsigned)preset >= PRESET_CUSTOM || preset == settings_preset())
-        return;
-    for (size_t i = 0; i < sizeof(enhancements) / sizeof(enhancements[0]); ++i) {
-        SettingId id = enhancements[i];
-        values[id] = preset_value(preset, id);
-        platform_video_apply_setting(id);
-    }
-    save();
 }
 
 void settings_set(SettingId id, int value) {

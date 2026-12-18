@@ -23,6 +23,7 @@ static volatile sig_atomic_t quit_requested;
 #define MAX_PADS 8
 #define STICK_DEADZONE 16000   /* left stick as a d-pad; triggers as buttons */
 static SDL_GameController *pads[MAX_PADS];
+static uint8_t trigger_held[MAX_PADS];
 
 /* Scripted playback (sdl2_input_script.c) */
 bool input_script_active(void);
@@ -109,11 +110,15 @@ static void pad_added(int device_index) {
     if (!pad)
         return;
     for (int i = 0; i < MAX_PADS; i++) {
-        if (pads[i] == pad)
-            return; /* already open */
+        if (pads[i] == pad) {
+            /* SDL returns the same pointer with another reference on reopen. */
+            SDL_GameControllerClose(pad);
+            return;
+        }
     }
     for (int i = 0; i < MAX_PADS; i++) {
         if (!pads[i]) {
+            trigger_held[i] = 0;
             pads[i] = pad;
             return;
         }
@@ -128,6 +133,15 @@ static void pad_removed(SDL_JoystickID id) {
             pads[i] = NULL;
         }
     }
+}
+
+int input_trigger_press(const SDL_ControllerAxisEvent *axis) {
+    SDL_GameController *pad = SDL_GameControllerFromInstanceID(axis->which);
+    if (pad)
+        for (int i = 0; i < MAX_PADS; i++)
+            if (pads[i] == pad)
+                return bindings_trigger_press(&trigger_held[i], axis->axis, axis->value);
+    return PADIN_NONE;
 }
 
 static void note_pad_used(SDL_JoystickID id) {
@@ -157,8 +171,10 @@ static PadHeld pads_held(void) {
             h.triggers |= 2;
         int x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
         int y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-        if (x < -STICK_DEADZONE || x > STICK_DEADZONE) h.stick_x = (int16_t)(x < 0 ? -1 : 1);
-        if (y < -STICK_DEADZONE || y > STICK_DEADZONE) h.stick_y = (int16_t)(y < 0 ? -1 : 1);
+        int dx, dy;
+        bindings_stick_direction(x, y, STICK_DEADZONE, &dx, &dy);
+        if (dx) h.stick_x = (int16_t)dx;
+        if (dy) h.stick_y = (int16_t)dy;
     }
     return h;
 }
@@ -191,6 +207,21 @@ InputDevice input_last_device(void) {
 
 PadStyle input_last_pad_style(void) {
     return last_pad_style;
+}
+
+const char *input_pad_description(int index) {
+    static char buf[160];
+    static const char *const styles[PADSTYLE_COUNT] = {"Xbox layout", "PlayStation layout",
+                                                       "Nintendo layout"};
+    for (int i = 0, n = 0; i < MAX_PADS; i++) {
+        if (!pads[i] || n++ != index)
+            continue;
+        const char *name = SDL_GameControllerName(pads[i]);
+        SDL_snprintf(buf, sizeof buf, "%s (%s)", name ? name : "Controller",
+                     styles[bindings_pad_style(pads[i])]);
+        return buf;
+    }
+    return NULL;
 }
 
 bool input_pad_connected(void) {

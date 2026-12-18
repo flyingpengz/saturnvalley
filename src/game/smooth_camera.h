@@ -37,10 +37,11 @@ typedef struct {
     uint16_t frac_x;        /* leader sub-pixel fraction, 0..65535 = 0..1 px */
     uint16_t frac_y;
     uint8_t  party_oam[128]; /* nonzero = OAM entry belongs to a party member */
+    bool     windows;        /* windows are open: keep the BG3 window layer unshifted too */
 } SmoothCameraFrame;
 
-/* Decide whether this frame can be presented with the smooth camera (plain
- * overworld walking only) and fill *f. Returns false when the frame must use
+/* Decide whether this frame can be presented with the smooth camera
+ * (overworld walking, optionally with menus or text open) and fill *f. Returns false when the frame must use
  * the normal single-pass path. Reads game state only. */
 bool smooth_camera_prepare(SmoothCameraFrame *f);
 

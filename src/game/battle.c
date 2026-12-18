@@ -396,8 +396,42 @@ static StepResult cs_render_tick(CharSelectState *st) {
     return STEP_RESULT_CONTINUE();
 }
 
+/* Mouse confirmation must survive the inventory title and meter redraws.
+ * Keep the low nibble for resume phases. Older states use 0x80 to
+ * confirm the current member. A buffered click stores slot + 1 in bits
+ * 4..6 so crossing another box during the redraw retains the target. */
+enum { CS_CLICK_PENDING = 0x80, CS_TARGET_MASK = 0x70, CS_PHASE_MASK = 0x0f };
+
+static int cs_mouse_slot(const CharSelectState *st, bool *clicked) {
+    int x, y;
+    bool moved, down;
+    if (!platform_input_mouse(&x, &y, &moved, &down) || (!moved && !down))
+        return -1;
+
+    int slot = hppp_slot_at_pixel(x, y);
+    if (slot < 0)
+        return -1;
+    if (st->check_valid_id != CS_CHECKVALID_NONE &&
+        !cs_invoke_check_valid(st->check_valid_id, game_state.party_members[slot]))
+        return -1;
+    *clicked = down;
+    return slot;
+}
+
+/* Keep the first valid click until the selector can process input again. */
+static void cs_buffer_click(CharSelectState *st) {
+    if ((st->resume & CS_CLICK_PENDING) || !platform_input_mouse_clicked())
+        return;
+    bool clicked = false;
+    int slot = cs_mouse_slot(st, &clicked);
+    if (slot >= 0 && clicked)
+        st->resume |= CS_CLICK_PENDING | ((slot + 1) << 4);
+}
+
 StepResult mode_step_char_select(ModeState *ms) {
     CharSelectState *st = &ms->char_select;
+    if (st->phase == CSP_RENDER || st->phase == CSP_PRIME || st->resume != CS_RESUME_NONE)
+        cs_buffer_click(st);
 
     /* Resume after a parked actionscript frame (overworld equip menu reaches here):
      * finish that frame's render, run the deferred tail, advance, then continue. */
@@ -421,22 +455,24 @@ StepResult mode_step_char_select(ModeState *ms) {
         return STEP_RESULT_CONTINUE();
     }
 
+    uint8_t pending = st->resume & ~CS_PHASE_MASK;
+    uint8_t resume = st->resume & CS_PHASE_MASK;
     /* Post-child resume: an on_change callback (CS_ONCHANGE_PARTY_SELECT_SCRIPT)
      * STEP_PUSHed a DISPLAY_TEXT child; run its deferred render tail on the frame the
      * child pops back, before re-entering the input loop. */
-    if (st->resume == CS_RESUME_INIT_TAIL || st->resume == CS_RESUME_NAV_TAIL) {
+    if (resume == CS_RESUME_INIT_TAIL || resume == CS_RESUME_NAV_TAIL) {
         /* The on_change head's frames (SET_WINDOW_TITLE's waits) are presented:
          * run its tail (WINDOW_TICK, menu print), then the usual resume. */
-        st->resume = (st->resume == CS_RESUME_INIT_TAIL) ? CS_RESUME_INIT : CS_RESUME_NAV;
+        resume = (resume == CS_RESUME_INIT_TAIL) ? CS_RESUME_INIT : CS_RESUME_NAV;
         (void)cs_on_change_tail(st->on_change_id,
                                 game_state.party_members[st->current_index] & 0xFF);
     }
-    if (st->resume == CS_RESUME_INIT) {
-        st->resume = CS_RESUME_NONE;
+    if (resume == CS_RESUME_INIT) {
+        st->resume = pending;
         dt.pagination_animation_frame = 0;
         return cs_render_tick(st);
-    } else if (st->resume == CS_RESUME_NAV) {
-        st->resume = CS_RESUME_NONE;
+    } else if (resume == CS_RESUME_NAV) {
+        st->resume = pending;
         st->delay = 4;   /* shorter poll window right after navigating */
         return cs_render_tick(st);
     }
@@ -483,15 +519,24 @@ StepResult mode_step_char_select(ModeState *ms) {
         int16_t  direction_step = 0;
         uint16_t nav_sfx = 0;
 
-        if (core.pad1_pressed & PAD_LEFT) {
+        bool clicked = pending != 0;
+        int target = (pending & CS_TARGET_MASK) >> 4;
+        int slot = clicked ? (target ? target - 1 : st->current_index) : cs_mouse_slot(st, &clicked);
+        if (slot >= 0 && slot != st->current_index && (clicked || !core.pad1_pressed)) {
+            direction_step = slot - (int)st->current_index;
+            nav_sfx = (st->mode == 0) ? 27 : 2;
+            dt.pagination_animation_frame = direction_step < 0 ? 2 : 3;
+            if (clicked)
+                st->resume = CS_CLICK_PENDING;
+        } else if (!clicked && (core.pad1_pressed & PAD_LEFT)) {
             direction_step = -1;
             nav_sfx = (st->mode == 0) ? 27 : 2;   /* MENU_OPEN_CLOSE : CURSOR2 */
             dt.pagination_animation_frame = 2;
-        } else if (core.pad1_pressed & PAD_RIGHT) {
+        } else if (!clicked && (core.pad1_pressed & PAD_RIGHT)) {
             direction_step = 1;
             nav_sfx = (st->mode == 0) ? 27 : 2;
             dt.pagination_animation_frame = 3;
-        } else if (core.pad1_pressed & PAD_CONFIRM) {
+        } else if (clicked || (core.pad1_pressed & PAD_CONFIRM)) {
             uint16_t result = game_state.party_members[st->current_index] & 0xFF;
             play_sfx(1);  /* SFX::CURSOR1 */
             dt.pagination_animation_frame = -1;
@@ -559,11 +604,11 @@ StepResult mode_step_char_select(ModeState *ms) {
             if (cs_invoke_on_change(st->on_change_id, mid, &g_mode_push_init)) {
                 /* on_change pushed a DISPLAY_TEXT child; the delay reset + re-render
                  * tail runs in the CS_RESUME_NAV handler when it pops. */
-                st->resume = CS_RESUME_NAV;
+                st->resume |= CS_RESUME_NAV;
                 return STEP_RESULT_PUSH_INIT(GAME_MODE_DISPLAY_TEXT, &g_mode_push_init);
             }
             if (cs_on_change_split(st->on_change_id))
-                return cs_on_change_head_frames(ms, CS_RESUME_NAV_TAIL);
+                return cs_on_change_head_frames(ms, st->resume | CS_RESUME_NAV_TAIL);
         }
 
         st->delay = 4;   /* shorter poll window right after navigating */
@@ -1193,6 +1238,10 @@ StepResult mode_step_battle_apply(ModeState *ms) {
  * body/condition table and the `primed` ordering notes. */
 StepResult mode_step_battle_wait(ModeState *ms) {
     BattleWaitState *s = &ms->battle_wait;
+
+    if ((s->kind == BW_TICK_PRESENT || s->kind == BW_VBLANK) && g_mode_stack.depth >= 2 &&
+        g_mode_stack.mode[g_mode_stack.depth - 2] == GAME_MODE_CHAR_SELECT)
+        cs_buffer_click(&g_mode_stack.state[g_mode_stack.depth - 2].char_select);
 
     switch ((BattleWaitKind)s->kind) {
     case BW_FRAMES:

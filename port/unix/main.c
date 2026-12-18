@@ -15,6 +15,7 @@
 #include <unistd.h>
 #endif
 #include "platform/sdl2_settings.h"
+#include "platform/sdl2_bindings.h"
 #include "core/viewport.h"
 #include "game_main.h"
 #include "game/audio.h"
@@ -78,6 +79,42 @@ static int restart_game(char **argv) {
     return 1;
 }
 
+/* --list-controllers: what SDL sees, for checking a new controller without
+ * opening the game window. Waits briefly so wireless pads can report in. */
+static int list_controllers(void) {
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
+    if (SDL_Init(SDL_INIT_GAMECONTROLLER) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    SDL_version v;
+    SDL_GetVersion(&v);
+    printf("SDL %d.%d.%d\n", v.major, v.minor, v.patch);
+    Uint32 until = SDL_GetTicks() + 2000;
+    while (!SDL_TICKS_PASSED(SDL_GetTicks(), until)) {
+        SDL_PumpEvents();
+        SDL_Delay(20);
+    }
+    int count = SDL_NumJoysticks();
+    printf("%d device(s)\n", count);
+    for (int i = 0; i < count; i++) {
+        const char *name = SDL_JoystickNameForIndex(i);
+        printf("%d: %s, USB id %04x:%04x, %s", i, name ? name : "(no name)",
+               SDL_JoystickGetDeviceVendor(i), SDL_JoystickGetDeviceProduct(i),
+               SDL_IsGameController(i) ? "controller" : "joystick only (no button map)");
+        SDL_GameController *pad = SDL_IsGameController(i) ? SDL_GameControllerOpen(i) : NULL;
+        if (pad) {
+            static const char *const styles[] = {"Xbox", "PlayStation", "Nintendo"};
+            printf(", type %d, %s layout", (int)SDL_GameControllerGetType(pad),
+                   styles[bindings_pad_style(pad)]);
+            SDL_GameControllerClose(pad);
+        }
+        printf("\n");
+    }
+    SDL_Quit();
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     GameVariant variant = GAME_EARTHBOUND;
     bool explicit_game = false;
@@ -97,7 +134,9 @@ int main(int argc, char *argv[]) {
     const char *mods_path = NULL; /* --mods: asset override folders (default: mods in the pref dir) */
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--check-redux") == 0 && i + 1 < argc) {
+        if (strcmp(argv[i], "--list-controllers") == 0) {
+            return list_controllers();
+        } else if (strcmp(argv[i], "--check-redux") == 0 && i + 1 < argc) {
             redux_check = argv[++i];
         } else if (strcmp(argv[i], "--profile-info") == 0) {
             profile_info = true;

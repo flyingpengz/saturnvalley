@@ -73,10 +73,11 @@ static int enemy_at_pixel(int mx, int my, uint16_t action_param) {
                 continue;
             if (b->sprite == 0)
                 continue;
-            int sx = EB_VIEWPORT_PAD_LEFT + (int)b->sprite_x - bt.screen_effect_horizontal_offset;
-            int sy = EB_VIEWPORT_PAD_TOP + (int)b->sprite_y - bt.screen_effect_vertical_offset;
             int w = (int)get_battle_sprite_width(b->sprite) * 8;
             int h = (int)get_battle_sprite_height(b->sprite) * 8;
+            /* The battle spritemap is anchored at its bottom center. */
+            int sx = EB_VIEWPORT_PAD_LEFT + (int)b->sprite_x - bt.screen_effect_horizontal_offset - w / 2;
+            int sy = EB_VIEWPORT_PAD_TOP + (int)b->sprite_y - bt.screen_effect_vertical_offset - h;
             if (w > 0 && h > 0 && mx >= sx && mx < sx + w && my >= sy && my < sy + h)
                 return (row << 8) | (int)i;
         }

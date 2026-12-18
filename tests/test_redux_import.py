@@ -1,4 +1,5 @@
 """Run with python -m unittest discover -s tests -p test_redux_import.py."""
+
 import hashlib
 import struct
 import unittest
@@ -45,8 +46,15 @@ class PatchTests(unittest.TestCase):
         self.assertFalse(any(source))
 
     def test_rejections(self):
-        for patch in (b"PATCH", b"PATCHEOF", b"PATCHEOFbad", b"PATCH\x40\0\0\0\1AEOF",
-                      b"PATCH\0\0\0\0\x02A", b"BPS1", b"random"):
+        for patch in (
+            b"PATCH",
+            b"PATCHEOF",
+            b"PATCHEOFbad",
+            b"PATCH\x40\0\0\0\1AEOF",
+            b"PATCH\0\0\0\0\x02A",
+            b"BPS1",
+            b"random",
+        ):
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 extract_tables(bytes(0x300000), patch)
 
@@ -54,6 +62,7 @@ class PatchTests(unittest.TestCase):
 class BuiltinReduxTests(unittest.TestCase):
     def test_relocated_data_and_damage(self):
         from unittest.mock import patch
+
         from ebtools import redux_preview as rp
         from tools.setup_tool.redux_delta import build_delta
 
@@ -61,11 +70,12 @@ class BuiltinReduxTests(unittest.TestCase):
         target = b"prefix" + base[65:242] + b"new text" + base[:128] + b"tail"
         delta = build_delta(base, target)
         self.assertLess(len(delta), len(target))
-        with patch.object(rp, "BASE", hashlib.sha256(base).hexdigest()), patch.object(
-            rp, "PREVIEW_HASH", hashlib.sha256(target).hexdigest()
+        with (
+            patch.object(rp, "BASE", hashlib.sha256(base).hexdigest()),
+            patch.object(rp, "PREVIEW_HASH", hashlib.sha256(target).hexdigest()),
         ):
             self.assertEqual(rp.apply_delta(base, delta), target)
-            for bad in (b"", delta[:-1], delta + b"x", bytes([255])*12, delta[:-1]+b"!"):
+            for bad in (b"", delta[:-1], delta + b"x", bytes([255]) * 12, delta[:-1] + b"!"):
                 with self.assertRaises(ValueError):
                     rp.apply_delta(base, bad)
             with self.assertRaises(ValueError):
@@ -74,13 +84,19 @@ class BuiltinReduxTests(unittest.TestCase):
     def test_licenses(self):
         root = Path(__file__).resolve().parents[1]
         self.assertIn("GNU GENERAL PUBLIC LICENSE", (root / "LICENSE").read_text(encoding="utf-8"))
-        self.assertIn("GNU GENERAL PUBLIC LICENSE", (root / "third_party/MaternalBound-Redux/LICENSE").read_text(encoding="utf-8"))
+        self.assertIn(
+            "GNU GENERAL PUBLIC LICENSE", (root / "third_party/MaternalBound-Redux/LICENSE").read_text(encoding="utf-8")
+        )
 
 
 class ReduxTextTests(unittest.TestCase):
     def test_dialogue_container_aliases_and_bounds(self):
         from ebtools.redux_text import (
-            REDUX_TEXT_BASE, REDUX_TEXT_END, ROM_BASE, TRAILER_MAGIC, build_dialogue,
+            REDUX_TEXT_BASE,
+            REDUX_TEXT_END,
+            ROM_BASE,
+            TRAILER_MAGIC,
+            build_dialogue,
         )
 
         rom = bytearray(0x400000)
@@ -88,7 +104,7 @@ class ReduxTextTests(unittest.TestCase):
         original = 0xC12345
         target = REDUX_TEXT_BASE + 0x20
         struct.pack_into("<BI", rom, original - ROM_BASE, 0x0A, target)
-        rom[REDUX_TEXT_BASE - ROM_BASE:REDUX_TEXT_BASE - ROM_BASE + 4] = b"TEXT"
+        rom[REDUX_TEXT_BASE - ROM_BASE : REDUX_TEXT_BASE - ROM_BASE + 4] = b"TEXT"
         labels = {
             "MSG_TEST": (original, 0x100000 + 16),
             "MSG_PLAIN": (0xC12400, 0x100000 + 32),
@@ -101,8 +117,8 @@ class ReduxTextTests(unittest.TestCase):
         self.assertEqual(trailer[:4], TRAILER_MAGIC)
         version, alias_off, count, region_off, region_size = struct.unpack("<IIIII", trailer[4:])
         self.assertEqual((version, count, region_size), (1, 1, REDUX_TEXT_END - REDUX_TEXT_BASE))
-        self.assertEqual(blob[alias_off:alias_off + 8], struct.pack("<II", 0x100000 + 16, target))
-        self.assertEqual(blob[region_off:region_off + 4], b"TEXT")
+        self.assertEqual(blob[alias_off : alias_off + 8], struct.pack("<II", 0x100000 + 16, target))
+        self.assertEqual(blob[region_off : region_off + 4], b"TEXT")
 
         bad = bytearray(rom)
         struct.pack_into("<BI", bad, original - ROM_BASE, 0x0A, REDUX_TEXT_END + 1)

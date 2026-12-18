@@ -1,4 +1,4 @@
-/* gcc -Isrc -Isrc/include -Isrc/data/runtime tests/battle_rules.c src/game/qol.c src/game/variant.c -o .git/battle_rules.exe */
+/* gcc -Isrc -Isrc/include -Isrc/data/runtime tests/battle_rules.c src/game/variant.c -o .git/battle_rules.exe */
 #include "game/battle_rules.h"
 #include <assert.h>
 
@@ -37,28 +37,10 @@ int main(void) {
     *status = STATUS_0_POISONED;
     assert(cure_poison_message(&target) == MSG_BTL5_CURED_POISONED && !*status);
 
+    /* EarthBound always keeps the original rules. */
     game_variant = GAME_EARTHBOUND;
-    assert(!qol_defender_guts && !qol_enemy_crying && !qol_brain_stone);
-    qol_defender_guts = true;
-    assert(survival_guts(&attacker, &target) == 90);
-    assert(survival_guts(&target, &attacker) == 12);
-    qol_enemy_crying = true;
-    assert(enemy_miss_threshold(&attacker, 0) == 8);
-    assert(enemy_miss_threshold(&attacker, 3) == 11);
-    attacker.afflictions[STATUS_GROUP_TEMPORARY] = 0;
+    assert(survival_guts(&attacker, &target) == 12);
     assert(enemy_miss_threshold(&attacker, 3) == 3);
-
-    qol_brain_stone = true;
-    assert(random_food_stat_count() == 4);
-    assert(cure_poison_message(&target) == 0);
-    assert(brain_stone_blocks_distraction(&target));
-    target.ally_or_enemy = 1;
-    assert(!brain_stone_blocks_distraction(&target));
-    target.ally_or_enemy = 0;
-    target.npc_id = 1;
-    assert(!brain_stone_blocks_distraction(&target));
-    target.npc_id = 0;
-    target.row = 0;
     assert(!brain_stone_blocks_distraction(&target));
     return 0;
 }

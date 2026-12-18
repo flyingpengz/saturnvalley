@@ -69,8 +69,5 @@ def build_dialogue(redux: bytes, base_dialogue: bytes, labels: dict[str, tuple[i
     alias_count = len(aliases)
     for flat in sorted(aliases):
         blob.extend(struct.pack("<II", flat, aliases[flat]))
-    blob.extend(
-        TRAILER_MAGIC
-        + struct.pack("<IIIII", TRAILER_VERSION, alias_off, alias_count, region_off, region_size)
-    )
+    blob.extend(TRAILER_MAGIC + struct.pack("<IIIII", TRAILER_VERSION, alias_off, alias_count, region_off, region_size))
     return bytes(blob)

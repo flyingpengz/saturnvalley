@@ -11,6 +11,7 @@ extern "C" {
 #include "sdl2_mods.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
+#include "sdl2_video.h"
 #include "core/types.h"
 #include "platform/platform.h"
 #include "core/viewport.h"
@@ -18,7 +19,7 @@ extern "C" {
 #include "game/audio.h"
 #include "music_generated.h"
 #include "sdl2_audio.h"
-#include "sdl2_battle_sprites.h"
+#include "sdl2_portrait.h"
 }
 
 #include "imgui.h"
@@ -243,6 +244,12 @@ static bool capture_event(const SDL_Event *e) {
         if (sc == SDL_SCANCODE_ESCAPE) {
             capture_end();
         } else if (sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_DELETE) {
+            if (a == ACT_MENU && capture_slot != SLOT_PAD &&
+                bindings_key(ACT_MENU, 1 - capture_slot) == SDL_SCANCODE_UNKNOWN) {
+                snprintf(capture_note, sizeof(capture_note), "Bind another settings key before clearing this one.");
+                capture_end();
+                return true;
+            }
             if (capture_slot == SLOT_PAD)
                 bindings_set_pad(a, PADIN_NONE);
             else
@@ -465,6 +472,8 @@ static void draw_controls(void) {
     float cell = ImGui::GetContentRegionAvail().x * 0.22f;
     if (!input_pad_connected())
         ImGui::TextDisabled("No controller connected. Plug one in at any time.");
+    for (int i = 0; const char *pad = input_pad_description(i); i++)
+        ImGui::TextDisabled("Connected: %s", pad);
     if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg |
                                           ImGuiTableFlags_ScrollY,
                           ImVec2(0, ImGui::GetFontSize() * 7))) {
@@ -672,9 +681,15 @@ static bool is_toggle(const SDL_Event *e) {
 bool menu_handle_event(const SDL_Event *event) {
     if (!ready)
         return false;
+    /* Latch before capture so assigning a held trigger does not also fire it. */
+    int trigger = event->type == SDL_CONTROLLERAXISMOTION ? input_trigger_press(&event->caxis) : PADIN_NONE;
     if (menu_open && capture_event(event))
         return true;
-    const bool toggle = is_toggle(event);
+    const bool toggle = is_toggle(event) || (trigger != PADIN_NONE && bindings_pad(ACT_MENU) == trigger);
+    if (!toggle && trigger != PADIN_NONE && bindings_pad(ACT_FULLSCREEN) == trigger) {
+        platform_video_toggle_fullscreen();
+        return true;
+    }
     // Let handle_press process fullscreen even while paused. Keep Alt+Enter
     // out of ImGui so it cannot also activate the focused setting.
     if (menu_open && event->type == SDL_KEYDOWN && !toggle) {
@@ -1054,29 +1069,16 @@ static void draw_menu(void) {
         ImGui::Separator();
         ImGui::Spacing();
         const char *tab = tabs[current_tab];
-        if (SDL_strcmp(tab, "Enhancements") == 0) {
-            const EnhancementPreset preset = settings_preset();
-            static const char *const labels[] = {"Original", "Enhanced", "Redux-inspired", "Custom"};
-            ImGui::Text("Preset: %s", labels[preset]);
-            for (int i = PRESET_ORIGINAL; i < PRESET_CUSTOM; ++i) {
-                if (i != PRESET_ORIGINAL)
-                    ImGui::SameLine(0, ImGui::GetFontSize());
-                if (ImGui::Button(labels[i]))
-                    settings_apply_preset((EnhancementPreset)i);
-                item_cursor();
-            }
-            ImGui::TextWrapped("Enhanced enables Run and Faster text. Redux-inspired enables every option here.");
-            ImGui::Separator();
-            ImGui::TextUnformatted("Gameplay");
-        }
         const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
+        if (enhancements)
+            ImGui::TextWrapped("Optional conveniences. All are off by default, which plays like the original.");
         if (enhancements && game_variant == GAME_REDUX)
             ImGui::TextWrapped("Preview: Guts, crying and Brain Stone fixes are always active.");
         if (enhancements) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
                                     3 * ImGui::GetFrameHeightWithSpacing();
             ImGui::BeginChild("EnhancementOptions", ImVec2(0, SDL_max(ImGui::GetFrameHeight(),
-                SDL_min(available, 11 * ImGui::GetFrameHeightWithSpacing()))));
+                SDL_min(available, 4 * ImGui::GetFrameHeightWithSpacing()))));
         }
         int shown = 0;
         for (int i = 0; i < SETTING_COUNT; i++) {

@@ -4,28 +4,38 @@
 
 SaturnValley runs EarthBound natively on desktop PCs. The engine is written in C.
 First launch builds game data from your own US EarthBound ROM. The private
-v0.2.6 build includes a partial Redux preview. No ROM or save is included.
+v0.2.7 build includes a partial Redux preview. No ROM or save is included.
 
 The goal is the definitive way to play EarthBound on PC, with the original game
 as the default and modern extras you can switch on.
 
-## What's complete in [v0.2.6](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.6)
+## [v0.2.7 release notes and Windows download](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.7)
+
+This update keeps scenery steady when opening menus with Smooth Camera,
+aligns mouse clicks with battle targets and PSI labels, and centers the
+Game Over spotlight on wide screens. F1 > Controls now lists connected
+controllers and their layouts. The Windows ZIP includes the Switch 2 driver.
+
+Upgrading from v0.2.6? Back up your in-game saves and extract the ZIP into
+a new folder. EarthBound now uses four independent toggles. The older
+enhancement presets and experimental options have been retired.
+
+### Included features
 
 - **Native Windows build** with first-launch setup that extracts game data from your own ROM.
 - **In-game F1 menu** with video, audio, controls, enhancements and mod settings.
 - **Mouse, keyboard and gamepad support** with rebindable controls and Xbox, PlayStation and Switch prompts.
 - **Drop-in asset mods** loaded from folders.
-- **Eleven optional [enhancements](#settings)** including Run Button, Faster Text,
-  equipping gear from Goods, speaker names, battle sprites and three battle fixes.
-  All eleven are off by default.
+- **Four optional [enhancements](#settings)**: Run button, Faster text, Context
+  action and Skip reminder calls. All four are off by default, so EarthBound plays
+  like the original.
 
-Widescreen support is available and still in progress. The Redux-inspired preset
-enables the eleven enhancements in EarthBound. The full MaternalBound Redux
-experience is planned.
+Widescreen support is available and still in progress. The full MaternalBound
+Redux experience is planned.
 
 ## Choose your game at startup
 
-In v0.2.6, choose **EarthBound** or **MaternalBound Redux
+In v0.2.7, choose **EarthBound** or **MaternalBound Redux
 (Preview)**. MaternalBound Redux is a built-in game: setup prepares both games
 automatically from your original EarthBound ROM, with no Redux download or
 patch import. Use Up/Down and
@@ -47,8 +57,7 @@ This partial port uses [MaternalBound Redux](https://github.com/ShadowOne333/Mat
 fonts, item records, growth changes, selected enemy fields, relocated dialogue
 and native battle fixes. **The story, maps, sprites, intro and other dialogue
 are still EarthBound's.** Some descriptions can disagree with changed items.
-Use a test save. The EarthBound Redux-inspired enhancement preset is a separate
-feature. The Preview label stays until Redux compatibility is fully verified.
+Use a test save. The Preview label stays until Redux compatibility is fully verified.
 
 Player setup prepares both EarthBound and Redux from the original EarthBound
 ROM and a built-in update generated against the verified base pack. Windows
@@ -63,11 +72,40 @@ selector, or use `--game redux` for direct testing. Custom save, mod, pack and
 ROM paths disable switching to Redux. Headless runs still default to
 EarthBound.
 
+## Development roadmap
+
+**EarthBound comes first.** The next milestone is a complete Windows playthrough
+from a new game through the credits, with reliable controls, stable widescreen
+scenes and saves that survive a restart. The [four F1 enhancements](#settings)
+stay off by default. MaternalBound Redux remains a separate Preview.
+
+### What the current source covers
+
+Windows tests cover menu and camera alignment at all six viewport sizes,
+including shops, phone calls and Escargo Express. They also cover mouse
+targeting, Goods, Give, Lifeup, selected battles and Game Over. These checks
+cover specific scenes. A full story playthrough is still pending.
+
+SDL provides Xbox, PlayStation and Nintendo layouts for mapped controllers.
+The Windows build recognized a Switch 2 Pro Controller over USB with the
+custom SDL3 build after Steam exited. Physical buttons, wireless connections
+and rebinding still need testing. Connected pads control the same player.
+
+### Work in priority order
+
+| Priority | Area | Next steps |
+| --- | --- | --- |
+| 1 | Controllers | Test wired and Bluetooth pads from the selector through F1, gameplay and reconnection. Check prompts and remapping. Evaluate adjustable dead zones, profiles and optional vibration. |
+| 2 | Widescreen and effects | Inspect screen edges, cutscenes, battle effects, teleport transitions and credits. Check animation artifacts and offer reduced flashing. |
+| 3 | Story progression | Play through the ending. Exercise bicycles, both teleport types, party changes, full inventories, bosses and recovery after defeat. |
+| 4 | Windows usability | Check display scaling, high refresh rates, multiple monitors, focus changes, cursor hiding and sleep/resume. Improve startup errors and upgrade guidance. |
+| 5 | Save management | Verify in-game saves and quick states across restarts and upgrades. Prioritize backups and compatibility checks before additional slots, thumbnails and import/export. |
+| 6 | Audio | Keep original music as the default. Investigate separate music and effects volume, mute on focus loss and optional user music packs with seamless loops and original-track fallback. |
+| 7 | Release checks | Test long sessions, performance, mod compatibility, clean setup, repair and upgrades with existing saves. |
+| 8 | Native Redux | Once EarthBound is stable, resume native dialogue, speaker labels, story events, movement, battle and teleport work. Keep the Preview label while compatibility is incomplete. |
+
 ### Longer-term plans
 
-- Improve scripted speaker labels, movement, battle mechanics and teleport behavior.
-- Add reduced flashing, animation fixes, separate music and sound effect volume,
-  and optional music packs with seamless looping and original-track fallback.
 - Randomizer - planned
 - Multiplayer - Probably Not but will try
 
@@ -114,32 +152,18 @@ mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 
 The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera). The Audio tab has the master volume. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
-In **F1 > Enhancements**, Original (default) turns all eleven options off.
-Enhanced enables Run button and Faster text. Redux-inspired enables all eleven. Older profiles keep their saved choices and start with new options off.
-Other combinations show Custom. Changes apply immediately and persist under
-`[gameplay]` in `settings.ini`.
+**F1 > Enhancements** has four optional conveniences for EarthBound. All are
+off by default, which plays like the original. Changes apply immediately and
+persist under `[gameplay]` in `settings.ini`.
 
 - **Run button** lets you hold Left Shift or the left trigger to run.
 - **Faster text** shows dialogue at once.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.
   Y (keyboard A) opens commands directly. L still does a quick check.
-- **Equip from Goods** lets the item holder equip compatible gear through
-  Goods > Use. The previous item stays in the inventory.
 - **Skip reminder calls** skips Dad's periodic two-hour break reminder.
   Story calls and calls you make are unaffected. A call already in progress
   finishes normally.
-- **Expanded travel** adds Dusty Dunes to PSI Teleport once the game's
-  destination flag is set. Normal PP costs and travel restrictions apply.
-- **Battle party sprites** shows each playable member above their HP/PP
-  box using the game's overworld graphics. Sprites follow the active box
-  and hide when a menu would cover them.
-- **Defender Guts** uses the defender's Guts for the chance to survive at 1 HP.
-- **Enemy crying** adds 8 to the miss threshold on a 16-point roll for crying enemies and NPCs.
-- **Brain Stone** protects its holder from losing concentration to distraction.
-- **Speaker names** labels recognized characters in direct conversations.
-  The title identifies the character you approached. It does not track
-  speaker changes within a scene.
 
 The aspect ratio sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),
@@ -203,6 +227,12 @@ profile locations or accepts explicit `--base-pack PATH --redux-pack PATH`.
 It computes copy ranges and edits, verifies reconstruction against pinned
 SHA-256 hashes and embeds only the update. Keep reference inputs private.
 
+For the pinned preview, use the IPS inside `MaternalBound.Redux.Backup.zip`
+from the [upstream v1.1 release](https://github.com/ShadowOne333/MaternalBound-Redux/releases/tag/v1.1).
+Its SHA-256 must match `BUILTIN_IPS_SHA256` in `ebtools/redux_preview.py`.
+The standalone IPS on that release produces a different image. Keep both
+the patch and generated packs out of Git.
+
 To bootstrap reference packs locally with the supported developer IPS, use
 `ebtools build-pack ROM BASE.svpack` followed by
 `python -m ebtools.redux_preview ROM PRIVATE.ips BASE.svpack REDUX.svpack`.
@@ -218,8 +248,15 @@ uv pip install -e . pyinstaller
 uv run --no-sync python tools/setup_tool/build.py --dest port/unix/build
 ```
 
-Copy `SDL2.dll`, `SDL3.dll` and `libiconv-2.dll` from `C:\msys64\ucrt64\bin`
-next to `earthbound.exe`, then add your ROM and run it.
+For Windows builds launched outside UCRT64, copy the runtime DLLs next to
+`earthbound.exe`. Run this from the repository root in the UCRT64 shell.
+
+```sh
+cp /ucrt64/bin/{SDL2,libgcc_s_seh-1,libstdc++-6,libwinpthread-1}.dll port/unix/build/
+if [ -f /ucrt64/share/licenses/sdl2-compat/LICENSE.txt ]; then
+    cp /ucrt64/bin/{SDL3,libiconv-2}.dll port/unix/build/
+fi
+```
 
 ### Linux
 
@@ -281,12 +318,22 @@ be listed in this README for the 1.0 release.
 
 ## Package a Windows release
 
-After building the UCRT64 runtime-assets Release configuration and copying the
-runtime DLLs as above, run these commands from the repository root in PowerShell.
+After building the UCRT64 runtime-assets Release configuration, run these
+commands from the repository root in PowerShell. The packager reads DLLs
+and their notices from the same UCRT64 installation. Pass `--ucrt PATH`
+to the packager if your installation is outside `C:\msys64\ucrt64`.
 Use new paths for each release. Omit --play to produce only the ZIP.
 
     .\.venv\Scripts\python.exe tools/setup_tool/build.py --dest port/unix/build
     .\.venv\Scripts\python.exe tools/package_windows.py ..\SaturnValley-Windows-x64.zip --play D:\SaturnValley-Play
+
+For Switch 2 controllers, build SDL3 with libusb first (MSYS2's SDL3 leaves
+out SDL's Switch 2 driver) and pass it to the packager. From a UCRT64 shell:
+`pacman -S --needed mingw-w64-ucrt-x86_64-libusb`, then `tools/build-sdl3.sh`,
+then add `--sdl3 deps/SDL/build/SDL3.dll` to the packager command. Only one
+program can use a Switch 2 controller at a time. If Steam is running, quit it
+or launch the game through Steam, which then presents the controller as an
+Xbox-style pad.
 
 Test the extracted SaturnValley.exe with your own US ROM before publishing.
 Keep these builds private pending the [distribution review](DISTRIBUTION.md).

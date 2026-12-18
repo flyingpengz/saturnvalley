@@ -1335,11 +1335,13 @@ static bool PPU_HOT_FUNC(render_obj_scanline)(int ctx_id, int scanline, uint16_t
  * the mask is off the scanline loop pays one predictable branch per line. */
 static const uint8_t *obj_mask_tags;  /* [128]: nonzero = tagged OAM entry */
 static uint8_t *obj_mask_out;         /* [EB_VIEWPORT_HEIGHT][EB_VIEWPORT_WIDTH] */
+static uint8_t obj_mask_bg_layers;    /* PPU_LAYER_* bits whose winning pixels are masked too */
 static uint8_t obj_tag_line[LINE_BUF_WIDTH];
 
-void ppu_set_obj_mask(const uint8_t *oam_tags, uint8_t *mask_out) {
+void ppu_set_obj_mask(const uint8_t *oam_tags, uint8_t *mask_out, uint8_t bg_layers) {
     obj_mask_tags = oam_tags;
     obj_mask_out = mask_out;
+    obj_mask_bg_layers = mask_out ? bg_layers : 0;
 }
 
 /* Write this output row of the mask. Re-walks OAM in the same 127 -> 0 order
@@ -1352,12 +1354,19 @@ static __attribute__((noinline)) void obj_mask_scanline(
         const uint8_t *obj_prio, const uint32_t *best_bg,
         const uint8_t *obj_thresh) {
     uint8_t *row = obj_mask_out + (size_t)out_y * EB_VIEWPORT_WIDTH;
-    if (!obj_enabled)
-        return; /* the row stays as cleared at frame start */
     if (ppu.sprite_y_offset) {
         int snes_sl = scanline - ppu.sprite_y_offset;
         if (snes_sl < 0 || snes_sl >= SNES_HEIGHT)
-            return;
+            obj_enabled = false;
+    }
+    if (!obj_enabled) {
+        /* No sprites on this row: only the masked BG layers (window text)
+         * can claim pixels. */
+        if (obj_mask_bg_layers)
+            for (int x = x_start; x < x_end; x++)
+                if (GP_LM_GP(best_bg[x]) && (GP_LM_LM(best_bg[x]) & obj_mask_bg_layers))
+                    row[x + fb_x_offset] = 1;
+        return; /* otherwise the row stays as cleared at frame start */
     }
 
     memset(obj_tag_line, 0, sizeof(obj_tag_line));
@@ -1401,11 +1410,17 @@ static __attribute__((noinline)) void obj_mask_scanline(
     }
 
     for (int x = x_start; x < x_end; x++) {
-        if (!obj_tag_line[x]) continue;
-        if (!no_layer_windows && !(eff_tm_line[x] & LAYER_OBJ)) continue;
         uint8_t obj_pk = obj_prio[x];
-        if (obj_pk > 0 && GP_LM_GP(best_bg[x]) < obj_thresh[obj_pk])
+        bool obj_wins = obj_pk > 0 && GP_LM_GP(best_bg[x]) < obj_thresh[obj_pk] &&
+                        (no_layer_windows || (eff_tm_line[x] & LAYER_OBJ));
+        if (obj_wins) {
+            /* An untagged sprite here belongs to the scenery. */
+            if (obj_tag_line[x])
+                row[x + fb_x_offset] = 1;
+        } else if (obj_mask_bg_layers && GP_LM_GP(best_bg[x]) &&
+                   (GP_LM_LM(best_bg[x]) & obj_mask_bg_layers)) {
             row[x + fb_x_offset] = 1;
+        }
     }
 }
 #endif /* EB_SMOOTH_CAMERA */

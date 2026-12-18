@@ -223,12 +223,21 @@ void ppu_set_line_out(int ctx_id, pixel_t *buf);
 #endif
 
 #ifdef EB_SMOOTH_CAMERA
+/* Main-screen layer bits, as in TM ($212C). */
+#define PPU_LAYER_BG1 0x01
+#define PPU_LAYER_BG2 0x02
+#define PPU_LAYER_BG3 0x04
+#define PPU_LAYER_BG4 0x08
+#define PPU_LAYER_OBJ 0x10
+
 /* Smooth camera (desktop presentation option, game/smooth_camera.h): while
  * set, each render also writes mask_out[y * EB_VIEWPORT_WIDTH + x] = 1 where
  * the output pixel is an OBJ pixel from an OAM entry with oam_tags[i] != 0 that
- * won the main-screen priority test, else 0. NULL, NULL turns it off (the
- * default); the renderer then does no extra work. */
-void ppu_set_obj_mask(const uint8_t *oam_tags, uint8_t *mask_out);
+ * won the main-screen priority test, or a pixel of a BG layer in bg_layers
+ * (PPU_LAYER_BG* bits; the window text layer) that won it, else 0.
+ * NULL, NULL, 0 turns it off (the default); the renderer then does no extra
+ * work. */
+void ppu_set_obj_mask(const uint8_t *oam_tags, uint8_t *mask_out, uint8_t bg_layers);
 #endif
 
 #ifdef EB_PPU_PROFILE

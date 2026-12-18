@@ -8,7 +8,6 @@
 #include "game/display_text.h"
 #include "game/display_text_internal.h"
 #include "game/game_state.h"
-#include "game/qol.h"
 #include "include/constants.h"
 #include "game/battle.h"
 #include "game/inventory.h"
@@ -1071,24 +1070,19 @@ StepResult mode_step_teleport_menu(ModeState *ms) {
 
         /* Load and iterate PSI teleport destination table */
         int menu_item_count = 0;
-        /* The retail list ends at the blank battle destination (13).
-         * Only read one extra entry across that gap, and only if it uses
-         * the Dusty Dunes unlock flag. Preserve custom contiguous lists. */
-        size_t count = psi_teleport_dest_size / PSI_TELEPORT_DEST_ENTRY_SIZE;
-        bool across_gap = false;
-        for (size_t i = 1; i < count; ++i) {
-            const uint8_t *entry = psi_teleport_dest_data + i * PSI_TELEPORT_DEST_ENTRY_SIZE;
-            if (!entry[0]) {
-                if (qol_expanded_travel && i == 13) {
-                    across_gap = true;
-                    continue;
-                }
+        /* Assembly starts index at 1 (skips entry 0 sentinel), loops while first byte != 0 */
+        for (int i = 1; ; i++) {
+            size_t offset = (size_t)i * PSI_TELEPORT_DEST_ENTRY_SIZE;
+            if (offset + PSI_TELEPORT_DEST_ENTRY_SIZE > psi_teleport_dest_size)
                 break;
-            }
+            const uint8_t *entry = psi_teleport_dest_data + offset;
 
-            uint16_t flag = read_u16_le(&entry[PSI_TELEPORT_DEST_NAME_LEN]);
-            if (across_gap && (i != 14 || flag != EVENT_FLAG_TLPT_DSRT))
+            /* First byte == 0 marks end of table */
+            if (entry[0] == 0x00)
                 break;
+
+            /* Read event_flag at offset 25 (after name[25]) */
+            uint16_t flag = read_u16_le(&entry[PSI_TELEPORT_DEST_NAME_LEN]);
             if (!event_flag_get(flag))
                 continue;
 

@@ -3,17 +3,18 @@
 Configure port/unix/build/isolated with -DCMAKE_C_FLAGS=-DSV_ISOLATED_TEST
 and put the current frozen setup tool next to its executable. Close the game.
 """
+
 import hashlib
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 exe = Path(__file__).resolve().parents[1] / "port/unix/build/isolated/earthbound.exe"
 rom = Path(sys.argv[1]).resolve(strict=True)
 
 
 def profile(game):
-    info = subprocess.check_output([exe, "--game", game, "--profile-info"], text=True)
+    info = subprocess.check_output([exe, "--game", game, "--profile-info"], text=True)  # noqa: S603
     path = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"]).resolve()
     if path.parent.parent.name != "SaturnValleyQA37fccf":
         raise RuntimeError("Refusing to modify a non-test profile")
@@ -21,14 +22,17 @@ def profile(game):
 
 
 def rebuild():
-    subprocess.run([exe, "--headless", "--no-mods", "--rom", rom, "--frames", "1"],
-                   cwd=exe.parent, check=True, timeout=300)
+    subprocess.run(  # noqa: S603
+        [exe, "--headless", "--no-mods", "--rom", rom, "--frames", "1"], cwd=exe.parent, check=True, timeout=300
+    )
 
 
 eb, rd = profile("earthbound"), profile("redux")
 base, preview = eb.read_bytes(), rd.read_bytes()
-if (hashlib.sha256(base).hexdigest() != "792d8fd80f115ab1fda2fa56931a59f94cbe247146b9dcaf67b2faa524339a87"
-        or hashlib.sha256(preview).hexdigest() != "58ba6acfc3e81c27209879d2f9c2b71bbc50285b1a0a7c4db898d0f8d1ee3da6"):
+if (
+    hashlib.sha256(base).hexdigest() != "792d8fd80f115ab1fda2fa56931a59f94cbe247146b9dcaf67b2faa524339a87"
+    or hashlib.sha256(preview).hexdigest() != "58ba6acfc3e81c27209879d2f9c2b71bbc50285b1a0a7c4db898d0f8d1ee3da6"
+):
     raise RuntimeError("Expected clean test packs")
 try:
     # EarthBound needs a rebuild while the Redux path holds a foreign pack.

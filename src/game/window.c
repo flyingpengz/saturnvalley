@@ -1968,12 +1968,39 @@ static StepResult sm_setup_current_option(WindowInfo *w, SelectionMenuState *st)
     return sm_move_tick(w, st);
 }
 
+int hppp_slot_at_pixel(int x, int y) {
+    /* Match draw_hp_pp_window's tile centering, including odd party sizes. */
+    int count = game_state.player_controlled_party_count & 0xFF;
+    int left = EB_VIEWPORT_PAD_LEFT + 8 * (HPPP_CENTER_TILE - count * HPPP_WINDOW_WIDTH / 2);
+    if (x < left || count > HPPP_MAX_PARTY)
+        return -1;
+    int slot = (x - left) / (HPPP_WINDOW_WIDTH * 8);
+    if (slot >= count)
+        return -1;
+    int row = win.battle_menu_current_character_id == slot ? ACTIVE_HPPP_WINDOW_Y_OFFSET
+                                                           : NORMAL_HPPP_WINDOW_Y_OFFSET;
+    int top = EB_VIEWPORT_PAD_TOP + row * 8;
+    if (y < top || y >= top + HPPP_WINDOW_HEIGHT * 8)
+        return -1;
+    return slot;
+}
+
 /* The menu option under a game-picture pixel (viewport coordinates), or -1.
- * Options are printed one tile down and right of their (text_x, text_y); the
+ * Labels follow the window border and one cursor tile. The
  * whole label row, from the cursor column to the end of the label, is
  * clickable. Items in different columns of the same row are told apart by
  * which label starts nearest the pointer. */
 static int16_t menu_option_at_pixel(const WindowInfo *w, int mx, int my) {
+    /* The "Whom?" prompt accepts its name labels and the same party
+     * members' status boxes. Do not apply this to other menus. */
+    int count = game_state.player_controlled_party_count & 0xFF;
+    if (count > 0 && count <= HPPP_MAX_PARTY && w->menu_count == count &&
+        win.current_focus_window == (count == 1 ? WINDOW_SINGLE_CHARACTER_SELECT
+                                                : WINDOW_TARGETING_PROMPT + count - 1)) {
+        int slot = hppp_slot_at_pixel(mx, my);
+        if (slot >= 0 && window_menu_item(w, slot)->userdata == game_state.party_members[slot])
+            return (int16_t)slot;
+    }
     const int left = EB_VIEWPORT_PAD_LEFT + (int)w->x * 8;
     const int top  = EB_VIEWPORT_PAD_TOP + (int)w->y * 8;
     int16_t best = -1, best_dist = 0x7FFF;
@@ -1984,7 +2011,7 @@ static int16_t menu_option_at_pixel(const WindowInfo *w, int mx, int my) {
         int row_top = top + (int)(item->text_y * 2 + 1) * 8;
         if (my < row_top || my >= row_top + 16)
             continue;
-        int text_px = left + ((int)item->text_x + 1) * 8;
+        int text_px = left + ((int)item->text_x + 2) * 8 + item->pixel_align;
         int width_px = menu_label_pixel_width(item->label);
         if (mx < text_px - 8 || mx >= text_px + width_px + 8)
             continue;

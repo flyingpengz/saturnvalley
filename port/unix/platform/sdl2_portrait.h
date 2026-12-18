@@ -1,5 +1,5 @@
-#ifndef SDL2_BATTLE_SPRITES_H
-#define SDL2_BATTLE_SPRITES_H
+#ifndef SDL2_PORTRAIT_H
+#define SDL2_PORTRAIT_H
 
 #include "core/types.h"
 
@@ -10,7 +10,5 @@ typedef struct {
     uint16_t palette[16];
 } OverworldPortrait;
 bool read_overworld_portrait(uint16_t id, OverworldPortrait *out);
-
-void draw_battle_sprites(pixel_t *frame, int stride);
 
 #endif

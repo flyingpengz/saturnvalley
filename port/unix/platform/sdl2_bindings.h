@@ -64,6 +64,11 @@ bool bindings_key_reserved(SDL_Scancode sc);
 int bindings_pad_input_from_sdl(int button, PadStyle style);
 PadStyle bindings_pad_style(SDL_GameController *pad);
 
+/* Track the two analog triggers separately for each controller. */
+/* Left stick as an 8-way d-pad: -1, 0 or 1 per axis (y negative is up) */
+void bindings_stick_direction(int x, int y, int deadzone, int *dx, int *dy);
+int bindings_trigger_press(uint8_t *held, Uint8 axis, Sint16 value);
+
 /* Button names: "A", "Cross", "LB", "L1", "ZL"... for a pad style */
 const char *bindings_pad_input_name(int padin, PadStyle style);
 const char *bindings_key_name(SDL_Scancode sc);

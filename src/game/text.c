@@ -4,7 +4,6 @@
 #include "game/display_text_internal.h"  /* dt_make_child_init */
 #include "game/game_state.h"
 #include "game/inventory.h"
-#include "game/qol.h"
 #include "game/overworld.h"
 #include "game/audio.h"
 #include "game/battle.h"
@@ -2647,18 +2646,6 @@ StepResult mode_step_use_item(ModeState *ms) {
              * original too (emu-checked). */
             set_working_memory((uint32_t)st->char_id);
             set_argument_memory((uint32_t)st->item_slot);
-
-            /* Equip updates slot references and stats in place, even with full Goods. */
-            if (qol_equip_goods && !st->can_use && get_item_type(st->item_id) == 2 &&
-                get_item_subtype(st->item_id) != 0) {
-                if (!check_item_usable_by(st->char_id, st->item_id)) {
-                    set_argument_memory(st->item_id);
-                    st->desc_text_addr = MSG_GOODS4_SYS_ITEM_WRONG_USER;
-                } else if (!check_item_equipped(st->char_id, st->item_slot)) {
-                    equip_item(st->char_id, st->item_slot);
-                    st->desc_text_addr = MSG_GOODS4_EQUIP_ITEM_SUCCESS;
-                }
-            }
 
             /* Set target name if targeting a specific ally (assembly lines 309-322).
              * target_id 0xFF = all targets, skip target name. */

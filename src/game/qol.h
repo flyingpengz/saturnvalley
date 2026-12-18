@@ -18,19 +18,7 @@ extern bool qol_faster_text;
 /* A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu. */
 extern bool qol_context_action;
 
-/* Choose Use on gear to equip it. The previous item stays in Goods. */
-extern bool qol_equip_goods;
-
 /* Skip Dad's two-hour break reminder. Story calls and calls you make still work. */
 extern bool qol_skip_reminder_calls;
 
-/* Show Dusty Dunes in PSI Teleport once its destination is unlocked. */
-extern bool qol_expanded_travel;
-
-/* Label direct conversations with recognized speakers. */
-extern bool qol_speaker_names;
-
-extern bool qol_defender_guts;
-extern bool qol_enemy_crying;
-extern bool qol_brain_stone;
 #endif

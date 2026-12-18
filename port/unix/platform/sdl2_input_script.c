@@ -55,6 +55,8 @@
  *                    word per line), for turning an 'until' run into a
  *                    fixed-length autodiff body (playtest/padlog_body.py)
  *   flag N [0|1]     read / write event flag N
+ *   join CHAR        add a playable party member (1-4) on an idle overworld
+ *   store ITEM      place one item in Escargo Express storage while idle
  *   give ITEM [CHAR] give item id to party member CHAR (1-6; default first
  *                    with room); prints who got it, or FAILED if full
  *   status CHAR GROUP VALUE
@@ -1161,6 +1163,20 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             }
             printf("FLAG %d = %d\n", v1, event_flag_get((uint16_t)v1));
         }
+    } else if (strcmp(cmd, "join") == 0) {
+        if (nv != 1 || v1 < 1 || v1 > 4)
+            script_error("usage: join CHAR (1-4)%s", "");
+        else if (!player_idle())
+            script_error("join needs an idle overworld: %s", not_idle_reason());
+        else
+            add_char_to_party((uint16_t)v1);
+    } else if (strcmp(cmd, "store") == 0) {
+        if (nv != 1 || v1 < 1 || v1 > 253 || !get_item_entry((uint16_t)v1))
+            script_error("usage: store ITEM (1-253)%s", "");
+        else if (!player_idle())
+            script_error("store needs an idle overworld: %s", not_idle_reason());
+        else if (!escargo_express_store((uint16_t)v1))
+            script_error("Escargo Express storage is full%s", "");
     } else if (strcmp(cmd, "give") == 0) {
         const ItemConfig *item = nv >= 1 && v1 >= 1 && v1 <= 0xFF ? get_item_entry((uint16_t)v1) : NULL;
         if (!item) {

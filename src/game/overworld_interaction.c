@@ -17,6 +17,7 @@
 
 #include "game/overworld_internal.h"
 #include "game/qol.h"
+#include "game/variant.h"
 #include "game/game_state.h"
 #include "game/map_loader.h"
 #include "game/display_text.h"
@@ -374,9 +375,14 @@ int16_t find_nearby_talkable_tpt_entry(void) {
     ow.interacting_npc_id = 0xFFFF;
     ow.interacting_npc_entity = 0xFFFF;
 
+    uint16_t facing = game_state.leader_direction;
     int16_t found_dir = find_clear_direction_for_leader();
-    if (found_dir == -1)
+    if (found_dir == -1) {
+        /* The cardinal search discards diagonal facing on a miss. */
+        if (game_variant == GAME_EARTHBOUND)
+            game_state.leader_direction = facing;
         return (int16_t)ow.interacting_npc_id;
+    }
 
     /* If direction changed, update leader entity to face the new direction */
     int16_t leader_slot = game_state.current_party_members;
@@ -401,9 +407,14 @@ int16_t find_nearby_checkable_tpt_entry(void) {
     ow.interacting_npc_id = 0xFFFF;
     ow.interacting_npc_entity = 0xFFFF;
 
+    uint16_t facing = game_state.leader_direction;
     int16_t found_dir = find_adjacent_npc_interaction();
-    if (found_dir == -1)
+    if (found_dir == -1) {
+        /* The cardinal search discards diagonal facing on a miss. */
+        if (game_variant == GAME_EARTHBOUND)
+            game_state.leader_direction = facing;
         return (int16_t)ow.interacting_npc_id;
+    }
 
     /* If direction changed, update leader entity */
     int16_t leader_slot = game_state.current_party_members;
@@ -509,47 +520,9 @@ static uint32_t resolve_check_action(void) {
     return text_ptr;
 }
 
-/* Only called for a successful Talk lookup. Never infer a speaker from
- * the last interaction during unrelated scripted text or object checks.
- * Sprite IDs follow include/constants/overworldsprites.asm. */
-static void label_talk_window(void) {
-    uint16_t npc = ow.interacting_npc_id;
-    if (!qol_speaker_names || npc >= 0xFFFE || get_npc_config_type(npc) != NPC_TYPE_PERSON)
-        return;
-
-    static const char *const names[] = {
-        [39] = "Flying Man", [41] = "Dungeon Man", [44] = "Pokey",
-        [45] = "Picky", [46] = "Bubble Monkey", [48] = "Pokey",
-        [75] = "Captain Strong", [145] = "Mom", [146] = "Tracy",
-        [147] = "Aloysius Minch", [148] = "Lardna Minch", [153] = "Frank",
-        [154] = "Mayor Pirkle", [157] = "Everdred", [158] = "Poochyfud",
-        [159] = "Mr. Carpainter", [161] = "Brick Road", [162] = "Dr. Andonuts",
-        [164] = "Monotoli", [165] = "Venus", [175] = "Orange Kid",
-        [176] = "Apple Kid", [177] = "Talah Rama", [180] = "Everdred",
-        [182] = "Tony", [183] = "Tony", [357] = "Tony", [382] = "Picky",
-    };
-    uint16_t sprite = get_npc_config_sprite(npc);
-    char custom[7] = {0};
-    const char *name = NULL;
-    if (sprite >= 1 && sprite <= 4) {
-        eb_to_ascii_buf(party_characters[sprite - 1].name, 5, custom);
-        name = custom;
-    } else if (sprite == 40 || sprite == 359 || sprite == 399) {
-        eb_to_ascii_buf(game_state.pet_name, 6, custom);
-        name = custom;
-    } else if (sprite < sizeof(names) / sizeof(names[0])) {
-        name = names[sprite];
-    }
-    if (name && *name)
-        set_speaker_title(WINDOW_TEXT_STANDARD, name);
-}
-
 uint32_t talk_to(void) {
     create_window(WINDOW_TEXT_STANDARD);
-    uint32_t text = resolve_talk_to();
-    if (text)
-        label_talk_window();
-    return text;
+    return resolve_talk_to();
 }
 
 uint32_t check_action(void) {
@@ -560,13 +533,9 @@ uint32_t check_action(void) {
 /* Defer window creation so an empty search can open the command menu. */
 uint32_t resolve_context_action(void) {
     uint32_t text = resolve_talk_to();
-    bool talking = text != 0;
-    if (!talking)
+    if (!text)
         text = resolve_check_action();
-    if (text) {
+    if (text)
         create_window(WINDOW_TEXT_STANDARD);
-        if (talking)
-            label_talk_window();
-    }
     return text;
 }

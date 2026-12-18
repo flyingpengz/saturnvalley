@@ -1,10 +1,11 @@
 """From repo root with a built runtime executable, gcc and SDL2 on PATH."""
-from pathlib import Path
+
+import hashlib
 import os
 import shlex
-import hashlib
 import subprocess
 import tempfile
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 build = root / "port/unix/build"
@@ -15,7 +16,7 @@ for folder in ("eb", "redux"):
 
 
 def run(*args, status=0):
-    result = subprocess.run([exe, *args], cwd=scratch, capture_output=True, text=True, timeout=15)
+    result = subprocess.run([exe, *args], cwd=scratch, capture_output=True, text=True, timeout=15)  # noqa: S603
     assert result.returncode == status, (args, result.stderr)
     return result
 
@@ -54,11 +55,27 @@ if preview.is_file():
 
 platform = root / "port/unix/platform"
 cc = os.environ.get("CC", "gcc")
-flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "sdl2"], text=True))
+flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "sdl2"], text=True))  # noqa: S607
 test = scratch / ("profiles.exe" if os.name == "nt" else "profiles")
 sources = [platform / f"sdl2_{part}.c" for part in ("profile", "save", "savestate", "settings")]
 sources.extend([root / "src/data/asset_pack.c", root / "src/game/variant.c"])
-subprocess.run([cc, "-std=gnu11", "-DEB_RUNTIME_ASSETS", "-Isrc", "-Isrc/include", "-Isrc/data/runtime", f"-I{platform}",
-                "tests/game_profiles.c", *sources, "-o", test, *flags], cwd=root, check=True)
-subprocess.run([test, preview, bad] if preview.is_file() else [test], cwd=scratch, check=True)
+subprocess.run(  # noqa: S603
+    [
+        cc,
+        "-std=gnu11",
+        "-DEB_RUNTIME_ASSETS",
+        "-Isrc",
+        "-Isrc/include",
+        "-Isrc/data/runtime",
+        f"-I{platform}",
+        "tests/game_profiles.c",
+        *sources,
+        "-o",
+        test,
+        *flags,
+    ],
+    cwd=root,
+    check=True,
+)
+subprocess.run([test, preview, bad] if preview.is_file() else [test], cwd=scratch, check=True)  # noqa: S603
 print("Profile defaults, pack rejection and Redux launch guard passed")

@@ -26,30 +26,13 @@ typedef enum {
     SETTING_RUN_BUTTON,      /* bool QOL: hold Run to walk faster on the overworld */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_CONTEXT_ACTION,
-    SETTING_EQUIP_GOODS,
     SETTING_SKIP_REMINDER_CALLS,
-    SETTING_EXPANDED_TRAVEL,
-    SETTING_BATTLE_SPRITES,
-    SETTING_SPEAKER_NAMES,
-    SETTING_DEFENDER_GUTS,
-    SETTING_ENEMY_CRYING,
-    SETTING_BRAIN_STONE,
     SETTING_REDUCE_SELECTOR_MOTION,
     SETTING_SELECTOR_CONTRAST,
     SETTING_SKIP_SELECTOR,
     SETTING_MENU_HINT_SHOWN, /* bool, not in the menu: the "Press F1" hint was seen */
     SETTING_COUNT
 } SettingId;
-
-typedef enum {
-    PRESET_ORIGINAL,
-    PRESET_ENHANCED,
-    PRESET_REDUX,
-    PRESET_CUSTOM
-} EnhancementPreset;
-
-EnhancementPreset settings_preset(void);
-void settings_apply_preset(EnhancementPreset preset);
 
 typedef enum {
     SCALING_SHARP_BILINEAR,  /* whole-number nearest prescale + one linear pass (fills the screen) */

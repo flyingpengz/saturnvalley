@@ -59,7 +59,7 @@ def load_rom(rom_path: Path, *, verify: bool = True) -> bytes:
     if len(rom) == ROM_SIZE + COPIER_HEADER:
         rom = rom[COPIER_HEADER:]
     if verify:
-        sha1 = hashlib.sha1(rom).hexdigest()
+        sha1 = hashlib.sha1(rom, usedforsecurity=False).hexdigest()
         if len(rom) != ROM_SIZE or sha1 != CLEAN_US_SHA1:
             raise BuildPackError(
                 f"{rom_path.name} is not a clean EarthBound (USA) ROM "
@@ -107,7 +107,7 @@ def write_pack(
         f.write(index)
         for part in blob_parts:
             f.write(part)
-    os.replace(tmp, out_path)
+    tmp.replace(out_path)
     return pos
 
 
@@ -173,7 +173,12 @@ def build_pack(
 
 
 def _build_pack(
-    rom_path: Path, out: Path, res: Path, keep_workspace: bool, verify: bool, redux_out: Path | None = None,
+    rom_path: Path,
+    out: Path,
+    res: Path,
+    keep_workspace: bool,
+    verify: bool,
+    redux_out: Path | None = None,
     redux_only: bool = False,
 ) -> None:
     from ebtools.cli.extract import extract
@@ -191,7 +196,7 @@ def _build_pack(
     if out == rom_path:
         raise BuildPackError("Cannot replace the source ROM")
     rom = load_rom(rom_path, verify=verify)
-    rom_sha1 = hashlib.sha1(rom).digest()
+    rom_sha1 = hashlib.sha1(rom, usedforsecurity=False).digest()
     print(f"ROM OK: {rom_path.name} (SHA-1 {rom_sha1.hex()})")
 
     asset_list = read_asset_list(res / "src" / "data" / "runtime" / "asset_list.txt")
@@ -212,7 +217,9 @@ def _build_pack(
         os.chdir(ws)
         with log_path.open("w", encoding="utf-8") as log:
             print("Extracting assets from the ROM...", flush=True)
-            _run_quietly(log, extract, Path("earthbound.yml"), Path("earthbound.sfc"), commondata=Path("commondefs.yml"))
+            _run_quietly(
+                log, extract, Path("earthbound.yml"), Path("earthbound.sfc"), commondata=Path("commondefs.yml")
+            )
             print(f"  done ({time.monotonic() - t0:.1f}s)", flush=True)
             print("Packing assets...", flush=True)
             _run_quietly(
@@ -232,12 +239,12 @@ def _build_pack(
         # dialogue blob in this pack.
         got_text_refs = (ws / "src" / "data" / "text_refs.h").read_bytes()
         if got_text_refs.replace(b"\r\n", b"\n") != expected_text_refs.replace(b"\r\n", b"\n"):
-            raise BuildPackError("the dialogue built from this ROM does not match this version of the game")
+            raise BuildPackError("the dialogue built from this ROM does not match this version of the game")  # noqa: TRY301
 
         files = _collect_assets(ws / "asm" / "bin" / "assets.manifest", ws / "asm" / "bin", ws / "packed")
         missing = [p for p in asset_list if p not in files]
         if missing:
-            raise BuildPackError(f"{len(missing)} assets were not produced, e.g. {missing[0]}")
+            raise BuildPackError(f"{len(missing)} assets were not produced, e.g. {missing[0]}")  # noqa: TRY301
 
         # Regenerate a clean base in scratch during Redux-only repair.
         if redux_only:
@@ -254,7 +261,7 @@ def _build_pack(
             redux_tmp = redux_out.with_name(redux_out.name + ".tmp")
             with redux_tmp.open("wb") as f:
                 f.write(redux_data)
-            os.replace(redux_tmp, redux_out)
+            redux_tmp.replace(redux_out)
             print(f"Wrote {redux_out} ({len(redux_data)} bytes) in {time.monotonic() - t0:.1f}s")
     except BuildPackError:
         os.chdir(cwd)

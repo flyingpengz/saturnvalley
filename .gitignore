@@ -62,3 +62,6 @@ playtest/out/
 !/third_party/MaternalBound-Redux/LICENSE
 !/third_party/MaternalBound-Redux/README.md
 *.svdelta
+
+# SDL built by tools/build-sdl3.sh
+/deps/

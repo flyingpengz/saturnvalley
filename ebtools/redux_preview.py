@@ -1,4 +1,5 @@
 """Build a local native Redux preview from the verified release IPS and base pack."""
+
 import argparse
 import hashlib
 import struct
@@ -35,8 +36,8 @@ def apply_delta(base: bytes, delta: bytes) -> bytes:
         cursor += 12
         if edits > len(delta) - cursor or offset + count > len(base) or len(output) + edits + count > 4442333:
             raise ValueError("invalid Redux record")
-        output.extend(delta[cursor:cursor + edits])
-        output.extend(base[offset:offset + count])
+        output.extend(delta[cursor : cursor + edits])
+        output.extend(base[offset : offset + count])
         cursor += edits
     if hashlib.sha256(output).hexdigest() != PREVIEW_HASH:
         raise ValueError("Redux data failed verification")
@@ -71,9 +72,7 @@ def _dialogue_labels(resources: Path | None = None) -> dict[str, tuple[int, int]
         if line.startswith("#define ") and len(parts) >= 3:
             flat[parts[1]] = int(parts[2].rstrip("u"), 16)
     return {
-        name: (snes, flat[macro])
-        for name, snes in original.items()
-        if (macro := _text_ref_macro_name(name)) in flat
+        name: (snes, flat[macro]) for name, snes in original.items() if (macro := _text_ref_macro_name(name)) in flat
     }
 
 
@@ -85,9 +84,9 @@ def _repack(pack: bytes, replacements: dict[str, bytes]) -> bytes:
     for _ in range(count):
         offset, size, length = struct.unpack_from("<IIH", pack, cursor)
         cursor += 10
-        name = pack[cursor:cursor + length].decode()
+        name = pack[cursor : cursor + length].decode()
         cursor += length
-        data = replacements[name] if name in replacements else (pack[offset:offset + size] if length else None)
+        data = replacements[name] if name in replacements else (pack[offset : offset + size] if length else None)
         entries.append((name, data))
     index = bytearray()
     blob = bytearray()
@@ -114,29 +113,32 @@ def preview(rom, ips, base, resources: Path | None = None):
     if hashlib.sha256(image).hexdigest() != TARGET:
         raise ValueError("this preview requires the supported MaternalBound Redux release IPS")
     pack = bytearray(base)
-    pack[24:44] = hashlib.sha1(image).digest()
+    pack[24:44] = hashlib.sha1(image, usedforsecurity=False).digest()
     pack[44:48] = b"RDX1"
     assets = {}
     cursor = 48
     for _ in range(struct.unpack_from("<I", pack, 12)[0]):
         offset, size, length = struct.unpack_from("<IIH", pack, cursor)
         cursor += 10
-        name = pack[cursor:cursor + length].decode()
+        name = pack[cursor : cursor + length].decode()
         cursor += length
         if name:
-            assets[name] = memoryview(pack)[offset:offset + size]
+            assets[name] = memoryview(pack)[offset : offset + size]
 
     # Retain native text references, event scripts, and indexes into base
     # sprite/palette tables. The release uses unchanged battle dispatch.
-    for (_, start, count, stride), name, fields in zip(TABLES, (
-        "item_configuration", "battle_action", "enemy_configuration"
-    ), (((0, 35),), ((0, 4), (8, 12)), ((0, 28), (32, 43), (54, 94))), strict=True):
+    for (_, start, count, stride), name, fields in zip(
+        TABLES,
+        ("item_configuration", "battle_action", "enemy_configuration"),
+        (((0, 35),), ((0, 4), (8, 12)), ((0, 28), (32, 43), (54, 94))),
+        strict=True,
+    ):
         output = assets[f"data/{name}_table.bin"]
         if len(output) != count * stride:
             raise ValueError(f"unexpected {name} table size")
         for i in range(0, len(output), stride):
             for lo, hi in fields:
-                output[i + lo:i + hi] = image[start + i + lo:start + i + hi]
+                output[i + lo : i + hi] = image[start + i + lo : start + i + hi]
 
     assets["data/stats_growth_vars.bin"][:] = image[0x15EA5B:0x15EA77]
     # CoilSnake moves both font planes. Resolve the live pointer table
@@ -148,7 +150,7 @@ def preview(rom, ips, base, resources: Path | None = None):
             dest = assets[f"US/fonts/{name}.{suffix}"]
             if start < 0 or start + size > len(image) or len(dest) != size or height not in (8, 16):
                 raise ValueError(f"unexpected {name} font layout")
-            dest[:] = image[start:start + size]
+            dest[:] = image[start : start + size]
 
     dialogue = build_dialogue(image, bytes(assets["dialogue/dialogue.bin"]), _dialogue_labels(resources))
     return _repack(bytes(pack), {"dialogue/dialogue.bin": dialogue})
@@ -161,7 +163,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.output.suffix.lower() != ".svpack":
-            raise ValueError("choose a new .svpack file in the Redux profile")
+            raise ValueError("choose a new .svpack file in the Redux profile")  # noqa: TRY301
         data = preview(load_rom(args.rom), args.ips.read_bytes(), args.base.read_bytes())
         with args.output.open("xb") as dest:
             dest.write(data)

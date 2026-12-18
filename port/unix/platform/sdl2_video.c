@@ -1,7 +1,6 @@
 #include "platform/platform.h"
 #include "sdl2_profile.h"
 #include "sdl2_video.h"
-#include "sdl2_battle_sprites.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
 #include "core/viewport.h"
@@ -203,21 +202,37 @@ void platform_render_frame(scanline_stamp_cb_t fps_overlay_cb) {
     }
 
     uint64_t t0 = SDL_GetPerformanceCounter();
-    ppu_set_obj_mask(sf.party_oam, party_mask);
+    /* With windows open, the window layer (BG3) joins the party in the
+     * unshifted foreground, so opening a menu doesn't move the scenery. */
+    const uint8_t fg_layers = sf.windows ? PPU_LAYER_BG3 : 0;
+    ppu_set_obj_mask(sf.party_oam, party_mask, fg_layers);
     ppu_render_frame(send);
-    ppu_set_obj_mask(NULL, NULL);
+    ppu_set_obj_mask(NULL, NULL, 0);
     uint64_t t1 = SDL_GetPerformanceCounter();
 
-    /* Scenery pass: park the party's OAM entries below the screen, render,
-     * then put them back so the game sees its OAM unchanged. */
+    /* Scenery pass: park the party's OAM entries below the screen and hide
+     * the foreground BG layers, render, then put everything back so the game
+     * sees its PPU state unchanged. */
     int16_t saved_y[128];
     for (int i = 0; i < 128; i++) {
         saved_y[i] = ppu.oam_full_y[i];
         if (sf.party_oam[i])
             ppu.oam_full_y[i] = EB_VIEWPORT_HEIGHT;
     }
+    const uint8_t saved_tm = ppu.tm;
+    static uint8_t saved_tm_lines[sizeof(ppu.tm_per_scanline)];
+    if (fg_layers) {
+        memcpy(saved_tm_lines, ppu.tm_per_scanline, sizeof(saved_tm_lines));
+        ppu.tm &= (uint8_t)~fg_layers;
+        for (size_t i = 0; i < sizeof(saved_tm_lines); i++)
+            ppu.tm_per_scanline[i] &= (uint8_t)~fg_layers;
+    }
     ppu_render_frame(fps_overlay_cb ? scenery_send_scanline_with_stamp
                                     : scenery_send_scanline);
+    if (fg_layers) {
+        ppu.tm = saved_tm;
+        memcpy(ppu.tm_per_scanline, saved_tm_lines, sizeof(saved_tm_lines));
+    }
     memcpy(ppu.oam_full_y, saved_y, sizeof(saved_y));
     uint64_t t2 = SDL_GetPerformanceCounter();
 
@@ -330,13 +345,7 @@ bool platform_video_init(void) {
     if (settings_get(SETTING_SMOOTH_CAMERA))
         smooth_camera_enabled = true;
     qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
-    qol_defender_guts = settings_get(SETTING_DEFENDER_GUTS) != 0;
-    qol_enemy_crying = settings_get(SETTING_ENEMY_CRYING) != 0;
-    qol_brain_stone = settings_get(SETTING_BRAIN_STONE) != 0;
-    qol_speaker_names = settings_get(SETTING_SPEAKER_NAMES) != 0;
-    qol_expanded_travel = settings_get(SETTING_EXPANDED_TRAVEL) != 0;
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
-    qol_equip_goods = settings_get(SETTING_EQUIP_GOODS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
@@ -601,11 +610,6 @@ pixel_t *platform_video_get_framebuffer(void) {
 }
 
 void platform_video_end_frame(void) {
-    if (settings_get(SETTING_BATTLE_SPRITES)) {
-        draw_battle_sprites(headless_fb, EB_VIEWPORT_WIDTH);
-        if (locked_pixels && locked_pixels != headless_fb)
-            draw_battle_sprites(locked_pixels, locked_pitch / sizeof(pixel_t));
-    }
     if (platform_headless) {
         if (capture_out) {
             uint64_t t0 = SDL_GetPerformanceCounter();
@@ -676,26 +680,8 @@ void platform_video_apply_setting(int id) {
     case SETTING_CONTEXT_ACTION:
         qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
         break;
-    case SETTING_EQUIP_GOODS:
-        qol_equip_goods = settings_get(SETTING_EQUIP_GOODS) != 0;
-        break;
     case SETTING_SKIP_REMINDER_CALLS:
         qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
-        break;
-    case SETTING_EXPANDED_TRAVEL:
-        qol_expanded_travel = settings_get(SETTING_EXPANDED_TRAVEL) != 0;
-        break;
-    case SETTING_DEFENDER_GUTS:
-        qol_defender_guts = settings_get(SETTING_DEFENDER_GUTS) != 0;
-        break;
-    case SETTING_ENEMY_CRYING:
-        qol_enemy_crying = settings_get(SETTING_ENEMY_CRYING) != 0;
-        break;
-    case SETTING_BRAIN_STONE:
-        qol_brain_stone = settings_get(SETTING_BRAIN_STONE) != 0;
-        break;
-    case SETTING_SPEAKER_NAMES:
-        qol_speaker_names = settings_get(SETTING_SPEAKER_NAMES) != 0;
         break;
     case SETTING_FASTER_TEXT:
         qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;

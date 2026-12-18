@@ -199,6 +199,8 @@ void place_leader_at_position(uint16_t x, uint16_t y) {
 void clear_all_enemies(void) {
     ow.magic_butterfly_spawned = 0;
     ow.enemy_spawn_too_many_failures = 0;
+    /* Clear before removal as in the original. Enemy decrements can wrap
+     * the counter on retry (see known-original-behaviour.md). */
     ow.overworld_enemy_count = 0;
 
     /* Remove all entities that are NOT party members.

@@ -89,6 +89,10 @@ static void ensure_ready(void) {
 
 SDL_Scancode bindings_key(InputAction a, int slot) {
     ensure_ready();
+    /* Older profiles could clear both menu keys. Keep the displayed
+     * fallback and the actual shortcut in agreement. */
+    if (a == ACT_MENU && slot == 0 && !keys[a][0] && !keys[a][1])
+        return SDL_SCANCODE_F1;
     return (unsigned)a < ACT_COUNT && (unsigned)slot < BIND_KEYS ? keys[a][slot] : SDL_SCANCODE_UNKNOWN;
 }
 
@@ -102,7 +106,7 @@ bool bindings_key_is(InputAction a, SDL_Scancode sc) {
     if ((unsigned)a >= ACT_COUNT || sc == SDL_SCANCODE_UNKNOWN)
         return false;
     for (int s = 0; s < BIND_KEYS; s++)
-        if (keys[a][s] == sc)
+        if (bindings_key(a, s) == sc)
             return true;
     return false;
 }
@@ -114,6 +118,10 @@ bool bindings_key_reserved(SDL_Scancode sc) {
 void bindings_set_key(InputAction a, int slot, SDL_Scancode sc) {
     ensure_ready();
     if ((unsigned)a >= ACT_COUNT || (unsigned)slot >= BIND_KEYS)
+        return;
+    if (a == ACT_MENU && sc == SDL_SCANCODE_UNKNOWN && !keys[a][1 - slot])
+        return;
+    if (a != ACT_MENU && bindings_key_reserved(sc))
         return;
     /* A key drives one action: take it from wherever it was. The settings
      * menu's keys stay with it, so the keyboard can always open the menu. */
@@ -171,6 +179,37 @@ int bindings_pad_input_from_sdl(int button, PadStyle style) {
     case SDL_CONTROLLER_BUTTON_Y: return SDL_CONTROLLER_BUTTON_X; /* top: labelled X */
     default: return button;
     }
+}
+
+void bindings_stick_direction(int x, int y, int deadzone, int *dx, int *dy) {
+    *dx = *dy = 0;
+    /* Round deadzone, then eight equal 45-degree sectors, so a stick pushed
+     * mostly sideways walks straight instead of drifting into a diagonal. */
+    int64_t ax = x < 0 ? -(int64_t)x : x, ay = y < 0 ? -(int64_t)y : y;
+    if (ax * ax + ay * ay <= (int64_t)deadzone * deadzone)
+        return;
+    /* An axis counts when the stick is within 67.5 degrees of it:
+     * other / axis < tan(67.5), i.e. axis > other * tan(22.5) ~= 0.41421 */
+    bool horizontal = ax * 100000 > ay * 41421;
+    bool vertical = ay * 100000 > ax * 41421;
+    if (horizontal)
+        *dx = x < 0 ? -1 : 1;
+    if (vertical)
+        *dy = y < 0 ? -1 : 1;
+}
+
+int bindings_trigger_press(uint8_t *held, Uint8 axis, Sint16 value) {
+    if (axis != SDL_CONTROLLER_AXIS_TRIGGERLEFT && axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT)
+        return PADIN_NONE;
+    bool left = axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT;
+    uint8_t bit = left ? 1 : 2;
+    /* Separate thresholds prevent noise or a held trigger from toggling twice. */
+    if (value < 16000)
+        *held &= ~bit;
+    if (value <= 24000 || (*held & bit))
+        return PADIN_NONE;
+    *held |= bit;
+    return left ? PADIN_LEFT_TRIGGER : PADIN_RIGHT_TRIGGER;
 }
 
 const char *bindings_pad_input_name(int padin, PadStyle style) {

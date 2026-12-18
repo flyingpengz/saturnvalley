@@ -2,6 +2,7 @@
 
 This is a data compatibility probe. No patched ROM or playable pack is written.
 """
+
 import argparse
 import hashlib
 import struct
@@ -30,7 +31,7 @@ class Reader:
         if n > len(self.data) - start:
             raise ValueError("truncated patch")
         self.pos += n
-        return self.data[start:self.pos]
+        return self.data[start : self.pos]
 
     def number(self):
         # BPS uses biased variable-length integers, high bit marks the last byte.
@@ -70,18 +71,18 @@ def apply_bps(source, patch):
         offset = len(target)
         if mode >= 2:
             delta = stream.number()
-            offset = relative[mode-2] + (delta >> 1) * (-1 if delta & 1 else 1)
-            relative[mode-2] = offset + length
+            offset = relative[mode - 2] + (delta >> 1) * (-1 if delta & 1 else 1)
+            relative[mode - 2] = offset + length
         if mode == 3:
             if not 0 <= offset < len(target):
                 raise ValueError("invalid BPS target copy")
             # Overlapping copies repeat the already produced prefix.
-            block = target[offset:offset+length]
+            block = target[offset : offset + length]
             target.extend((block * ((length + len(block) - 1) // len(block)))[:length])
         else:
             if offset < 0 or offset + length > len(source):
                 raise ValueError("invalid BPS source copy")
-            target.extend(source[offset:offset+length])
+            target.extend(source[offset : offset + length])
     if stream.pos != len(stream.data) or zlib.crc32(target) != dst_crc:
         raise ValueError("BPS output verification failed")
     return bytes(target)
@@ -102,8 +103,8 @@ def apply_ips(source, patch):
             data = stream.take(1) * length
         if not length or offset + length > SIZE:
             raise ValueError("invalid IPS write")
-        target[offset:offset+length] = data
-    if stream.data[stream.pos:] not in (b"", SIZE.to_bytes(3, "big")):
+        target[offset : offset + length] = data
+    if stream.data[stream.pos :] not in (b"", SIZE.to_bytes(3, "big")):
         raise ValueError("unsupported IPS trailer or target size")
     return bytes(target)
 
@@ -116,12 +117,12 @@ def extract_tables(source, patch):
     changes = {}
     for name, start, count, stride in TABLES:
         end = start + count * stride
-        changes[name] = sum(source[i:i+stride] != target[i:i+stride] for i in range(start, end, stride))
+        changes[name] = sum(source[i : i + stride] != target[i : i + stride] for i in range(start, end, stride))
         payload.extend(target[start:end])
     if not any(changes.values()):
         raise ValueError("no changes at known table locations")
     # Include both digests for reproducibility. CRC covers the entire record.
-    data = b"SVRDTB01" + hashlib.sha1(source).digest() + hashlib.sha256(target).digest()
+    data = b"SVRDTB01" + hashlib.sha1(source, usedforsecurity=False).digest() + hashlib.sha256(target).digest()
     data += struct.pack("<III", *changes.values()) + payload
     return data + struct.pack("<I", zlib.crc32(data)), changes
 

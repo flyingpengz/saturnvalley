@@ -754,6 +754,10 @@ static void game_over_screen_setup(void) {
 
     /* Initialize battle UI state and load window graphics */
     initialize_battle_ui_state();
+    /* Unlike the battle backdrop, the Game Over spotlight and prompt
+     * are a single SNES frame. Wrapping BG1 repeats the leader at the edge. */
+    ppu.bg_viewport_fill[0] = BG_VIEWPORT_CENTER;
+    ppu.bg_viewport_fill[2] = BG_VIEWPORT_CENTER;
     text_load_window_gfx();
 
     /* Upload text tiles to VRAM (mode 1).
