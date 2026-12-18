@@ -20,6 +20,9 @@ extern "C" {
 #include "music_generated.h"
 #include "sdl2_audio.h"
 #include "sdl2_portrait.h"
+extern "C" {
+#include "game_main.h"
+}
 }
 
 #include "imgui.h"
@@ -1162,6 +1165,42 @@ static void draw_menu(void) {
     ImGui::End();
 }
 
+/* A short notice after a quick save or load, so F6/F7 show what happened */
+static char notice_text[96];
+static Uint32 notice_until;
+static uint32_t notice_seen;
+
+static void poll_notice(void) {
+    uint32_t done = host_capture_finished();
+    if (done == notice_seen)
+        return;
+    notice_seen = done;
+    bool ok = host_capture_status() == HOST_CAPTURE_COMMITTED;
+    const char *text = host_capture_last_was_load()
+                           ? (ok ? "Quick save loaded" : "No quick save to load. Older versions' quick saves can't be loaded.")
+                           : (ok ? "Quick saved" : "Quick save failed");
+    SDL_strlcpy(notice_text, text, sizeof(notice_text));
+    notice_until = SDL_GetTicks() + 2500;
+}
+
+static void draw_notice(void) {
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    float pad = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + pad, vp->Pos.y + vp->Size.y - pad), ImGuiCond_Always,
+                            ImVec2(0.0f, 1.0f));
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
+    if (ImGui::Begin("notice", nullptr, flags)) {
+        ImVec2 wp = ImGui::GetWindowPos();
+        ImVec2 ws = ImGui::GetWindowSize();
+        draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(notice_text);
+    }
+    ImGui::End();
+}
+
 static void draw_hint(void) {
     ImGuiViewport *vp = ImGui::GetMainViewport();
     float pad = ImGui::GetFontSize();
@@ -1195,7 +1234,13 @@ void menu_render(void) {
         hint = false;
         settings_set(SETTING_MENU_HINT_SHOWN, 1);
     }
-    if (!menu_open && !hint)
+    poll_notice();
+    bool notice = notice_until != 0;
+    if (notice && SDL_TICKS_PASSED(SDL_GetTicks(), notice_until)) {
+        notice_until = 0;
+        notice = false;
+    }
+    if (!menu_open && !hint && !notice)
         return;
     if (!ImGui::GetIO().FontDefault && font_get_glyph(FONT_ID_NORMAL, 0))
         install_menu_font();
@@ -1219,8 +1264,10 @@ void menu_render(void) {
     ImGui::NewFrame();
     if (menu_open)
         draw_menu();
-    else
+    else if (hint)
         draw_hint();
+    if (notice && !menu_open)
+        draw_notice();
     ImGui::Render();
     ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), menu_renderer);
 }

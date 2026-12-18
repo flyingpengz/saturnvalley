@@ -172,10 +172,26 @@ DELIVERY = (
     ]
 )
 
+# Ride diagonally in Twoson to leave the camera between whole pixels.
+# Let the bicycle coast to a stop before sampling the dismount prompt.
+BIKE = [
+    "flag 11 1",
+    "give 176 1",
+    "teleport 1794 7132 2",
+    "wait 10",
+    "until idle 300",
+    *presses("A", "RIGHT", "A", "RIGHT", "A", "A"),
+    "wait 100",
+    "1 DOWN+RIGHT",
+    "wait 80",
+    "state riding",
+]
+
 # Each scene starts a fresh game. Require the intended mode on the stack.
 SCENES = {
     "shop": (SHOP, ["press A", "wait 30", "press A", "until in:STORE_MENU 900 advance", "wait 30"], "STORE_MENU"),
     "whom": (["join 2", *SHOP], presses("A", "RIGHT", "A", "RIGHT", "A", "A", "A"), "DETERMINE_TARGETING"),
+    "bike": (BIKE, ["press A", "wait 100"], "BICYCLE_DISMOUNT>DISPLAY_TEXT>TEXT_PROMPT"),
     "phone": (PHONE, CALL, "TELEPHONE_MENU>SELECTION_MENU"),
     "delivery": (["store 90", *PHONE], DELIVERY, "ESCARGO_MENU>SELECTION_MENU"),
 }
@@ -187,6 +203,8 @@ def run_scene(folder, viewport, smooth, name):
     w, h = (int(v) for v in viewport.split("x"))
     steps = BOOT + setup + GRAB + open_ + [f"state {name}", "text", *GRAB, "wait 60", *GRAB]
     steps += ["press B", "until idle 900 B|-", "wait 20", *GRAB]
+    if name == "bike":
+        steps.append("state walking")
     play = folder / f"{name}-{viewport}.play"
     play.write_text("\n".join(steps) + "\n", encoding="ascii")
     cap = folder / f"{name}-{viewport}-{int(smooth)}.rgb"
@@ -200,6 +218,11 @@ def run_scene(folder, viewport, smooth, name):
     trace = proc.stdout + proc.stderr
     assert proc.returncode == 0 and not re.search(r"ERR |TIMEOUT|FATAL", trace), trace[-2000:]
     assert re.search(rf"STATE {name} .*{mode}", trace), (viewport, name, "not open")
+    if name == "bike":
+        riding = re.search(r"STATE riding .*idle=yes .*pos=(\(\d+,\d+\)).*walk=3", trace)
+        walking = re.search(r"STATE walking .*idle=yes .*pos=(\(\d+,\d+\)).*", trace)
+        assert riding and walking and riding[1] == walking[1], trace[-1500:]
+        assert "walk=3" not in walking[0] and "Ness got off the bike" in trace, trace[-1500:]
     if name == "delivery":
         assert "[Stored Goods(1)]| Hamburger" in trace, trace[-1200:]
     size = (w * SCALE, h * SCALE)

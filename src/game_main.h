@@ -91,4 +91,9 @@ typedef enum {
 
 HostCaptureStatus host_capture_status(void);
 
+/* Desktop notices: how many quick saves/loads have finished (either way),
+ * and whether the last one was a load. */
+uint32_t host_capture_finished(void);
+bool host_capture_last_was_load(void);
+
 #endif /* GAME_MAIN_H */

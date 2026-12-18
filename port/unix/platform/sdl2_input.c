@@ -77,6 +77,8 @@ static bool mouse_injected; /* scripted playtest pointer (headless) */
 static bool run_injected, run_injected_held;
 static int mouse_x, mouse_y;
 static bool mouse_moved, mouse_clicked;
+/* Right button held over the game picture: works as B (back out of menus) */
+static bool mouse_back_held;
 
 /* Text typed this frame (naming keyboard): printable ASCII from SDL_TEXTINPUT
  * and '\b' from the Backspace key. Scripted playtests inject it like the
@@ -290,6 +292,7 @@ static void run_menu(void) {
                 quit_requested = 1;
                 break;
             }
+            platform_audio_note_event(&event);
             input_handle_device_event(&event);
             note_device(&event);
             if (menu_handle_event(&event))
@@ -301,6 +304,24 @@ static void run_menu(void) {
             SDL_Delay(8); /* vsync paces the loop otherwise */
     }
     platform_audio_set_paused(false);
+}
+
+/* Hide the pointer over the game after it rests for a moment, as most PC
+ * games do; any mouse motion or click shows it again, and the F1 menu
+ * always shows it. */
+#define CURSOR_IDLE_MS 2000
+static Uint32 cursor_moved_at;
+
+static void update_cursor(bool menu_open, bool pointer_used) {
+    static int shown = -1;
+    Uint32 now = SDL_GetTicks();
+    if (pointer_used || shown < 0)
+        cursor_moved_at = now;
+    int want = menu_open || !SDL_TICKS_PASSED(now, cursor_moved_at + CURSOR_IDLE_MS);
+    if (want != shown) {
+        SDL_ShowCursor(want ? SDL_ENABLE : SDL_DISABLE);
+        shown = want;
+    }
 }
 
 void platform_input_poll(void) {
@@ -315,7 +336,11 @@ void platform_input_poll(void) {
     text_len = 0;
     text_buf[0] = '\0';
 
+    bool pointer_used = false;
     while (SDL_PollEvent(&event)) {
+        if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEWHEEL)
+            pointer_used = true;
+        platform_audio_note_event(&event);
         input_handle_device_event(&event);
         note_device(&event);
         if (menu_handle_event(&event))
@@ -338,6 +363,11 @@ void platform_input_poll(void) {
                 mouse_y = gy;
                 mouse_clicked = true;
             }
+        } else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
+            int gx, gy;
+            mouse_back_held = platform_video_pointer_to_game(event.button.x, event.button.y, &gx, &gy);
+        } else if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_RIGHT) {
+            mouse_back_held = false;
         } else if (event.type == SDL_TEXTINPUT) {
             for (const char *p = event.text.text; *p; p++)
                 if ((unsigned char)*p >= 0x20 && (unsigned char)*p < 0x7F)
@@ -349,12 +379,16 @@ void platform_input_poll(void) {
         }
     }
 
+    if (!platform_headless)
+        update_cursor(menu_is_open(), pointer_used);
+
     bool was_in_menu = false;
     if (menu_is_open()) {
         run_menu();
         was_in_menu = true;
         mouse_moved = false;
         mouse_clicked = false; /* clicks in the menu never reach the game */
+        mouse_back_held = false;
         text_len = 0;
         text_buf[0] = '\0';    /* nor do keys typed there */
     }
@@ -369,6 +403,10 @@ void platform_input_poll(void) {
         if (bit && action_held((InputAction)a, kb, alt, &held))
             pad |= bit;
     }
+    if (mouse_back_held && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_RMASK))
+        pad |= PAD_B;
+    else
+        mouse_back_held = false; /* released outside the window or while focus was elsewhere */
     if (held.stick_x < 0) pad |= PAD_LEFT;
     if (held.stick_x > 0) pad |= PAD_RIGHT;
     if (held.stick_y < 0) pad |= PAD_UP;

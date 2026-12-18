@@ -3135,8 +3135,11 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
                  * layers extend their edge rows, and in overworld space
                  * BG_VIEWPORT_TALL layers (text that scrolls through the
                  * picture) keep drawing to the viewport edge. */
-                if ((unsigned)(bg_scanline - (ppu.sprite_y_offset ? 0 : 1)) >=
-                        SNES_HEIGHT &&
+                /* At native height there are no pad rows. A zero sprite
+                 * offset then also describes centered scenes (gas station),
+                 * whose first visible line must participate in color math. */
+                if (EB_VIEWPORT_PAD_TOP > 0 &&
+                    (unsigned)(bg_scanline - (ppu.sprite_y_offset ? 0 : 1)) >= SNES_HEIGHT &&
                     vp_mode[bg] != BG_VIEWPORT_CLAMP &&
                     (ppu.sprite_y_offset ||
                      vp_mode[bg] != BG_VIEWPORT_TALL)) {

@@ -62,6 +62,13 @@ endif()
 file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platform/*.c")
 add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
 
+# SDL supplies UTF-8 filenames. Use the same encoding for UCRT and Win32 file APIs.
+if(MINGW)
+    enable_language(RC)
+    target_sources(earthbound PRIVATE earthbound.rc)
+    set_source_files_properties(earthbound.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/earthbound.manifest")
+endif()
+
 target_link_libraries(earthbound earthbound_game)
 if(WIN32 AND EB_RUNTIME_ASSETS)
     target_link_libraries(earthbound comdlg32)

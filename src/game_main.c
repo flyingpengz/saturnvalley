@@ -630,6 +630,17 @@ HostCaptureStatus host_capture_status(void) {
     return g_capture_status;
 }
 
+static uint32_t g_capture_finished;
+static bool g_capture_last_load;
+
+uint32_t host_capture_finished(void) {
+    return g_capture_finished;
+}
+
+bool host_capture_last_was_load(void) {
+    return g_capture_last_load;
+}
+
 /* Default no-op: ports whose audio doesn't keep pulling while the root loop is
  * blocked (desktop, and any that don't overlap I/O with playback) need nothing
  * here. Ports with a free-running output callback (G&W SAI ring) override this
@@ -682,6 +693,8 @@ void host_root_boundary(void) {
      * this result would let the firmware poll read the load's COMMITTED as its
      * save's. */
     if (g_pending_root_action == ROOT_ACTION_NONE) {
+        g_capture_finished++;
+        g_capture_last_load = action == ROOT_ACTION_LOAD;
         g_capture_status = result;
         if (result == HOST_CAPTURE_FAILED)
             g_capture_unwind_frames = -CAPTURE_NOTICE_FRAMES;

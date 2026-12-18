@@ -4,21 +4,22 @@
 
 SaturnValley runs EarthBound natively on desktop PCs. The engine is written in C.
 First launch builds game data from your own US EarthBound ROM. The private
-v0.2.7 build includes a partial Redux preview. No ROM or save is included.
+v0.2.8 build includes a partial Redux preview. No ROM or save is included.
 
 The goal is the definitive way to play EarthBound on PC, with the original game
 as the default and modern extras you can switch on.
 
-## [v0.2.7 release notes and Windows download](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.7)
+## [v0.2.8 release notes and Windows download](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.8)
 
-This update keeps scenery steady when opening menus with Smooth Camera,
-aligns mouse clicks with battle targets and PSI labels, and centers the
-Game Over spotlight on wide screens. F1 > Controls now lists connected
-controllers and their layouts. The Windows ZIP includes the Switch 2 driver.
+Open **F1 > Video** to reduce flashing or **F1 > Audio** to mute the game
+while another window has focus. Both options start off. Right-click now
+backs out of menus, and F6 and F7 show whether a quick save or load worked.
 
-Upgrading from v0.2.6? Back up your in-game saves and extract the ZIP into
-a new folder. EarthBound now uses four independent toggles. The older
-enhancement presets and experimental options have been retired.
+**Upgrading from v0.2.7?** Save in game, close SaturnValley and back up
+`earthbound.srm` from your launch folder. Extract the ZIP into a new folder
+and copy your save there. On Windows, the first in-game save of each session
+keeps the previous save as `earthbound.srm.bak`. Quick states can be
+incompatible across versions.
 
 ### Included features
 
@@ -35,7 +36,7 @@ Redux experience is planned.
 
 ## Choose your game at startup
 
-In v0.2.7, choose **EarthBound** or **MaternalBound Redux
+In v0.2.8, choose **EarthBound** or **MaternalBound Redux
 (Preview)**. MaternalBound Redux is a built-in game: setup prepares both games
 automatically from your original EarthBound ROM, with no Redux download or
 patch import. Use Up/Down and
@@ -74,40 +75,40 @@ EarthBound.
 
 ## Development roadmap
 
-**EarthBound comes first.** The next milestone is a complete Windows playthrough
-from a new game through the credits, with reliable controls, stable widescreen
-scenes and saves that survive a restart. The [four F1 enhancements](#settings)
-stay off by default. MaternalBound Redux remains a separate Preview.
+> **Goal: polished, authentic EarthBound.** The finish line is a complete Windows
+> playthrough from a new game through the credits, with stable widescreen scenes
+> and saves that survive a restart. The [four F1 enhancements](#settings) stay
+> off by default. MaternalBound Redux stays a separate Preview until then.
 
-### What the current source covers
+### Done so far
 
-Windows tests cover menu and camera alignment at all six viewport sizes,
-including shops, phone calls and Escargo Express. They also cover mouse
-targeting, Goods, Give, Lifeup, selected battles and Game Over. These checks
-cover specific scenes. A full story playthrough is still pending.
+- [x] Menus and windows no longer shift the picture, with Smooth Camera on or off
+- [x] Optional extras cut to four: run button, faster text, overworld action button, skip Dad's calls
+- [x] Mouse support in menus, shops, battles and targeting (right-click backs out, pointer hides when idle)
+- [x] Menu and camera alignment tested at all six screen sizes, including shops, phone calls, Escargo Express, bike dismount and Teleport
+- [x] PSI clicks show and charge the right PP cost
+- [x] Optional Reduce flashing setting (F1 > Video)
+- [x] Safer Windows saves with a backup, quick save notices, start-up error messages, window stays on its monitor
+- [x] Mute in background (F1 > Audio)
+- [x] Controllers listed in the Controls tab, 8-way stick, Switch 2 Pro detected with a custom SDL build
 
-SDL provides Xbox, PlayStation and Nintendo layouts for mapped controllers.
-The Windows build recognized a Switch 2 Pro Controller over USB with the
-custom SDL3 build after Steam exited. Physical buttons, wireless connections
-and rebinding still need testing. Connected pads control the same player.
+### Polish, in order
 
-### Work in priority order
+| | Step | What it covers | Status |
+| :-: | --- | --- | :-: |
+| 1 | **Widescreen and effects** | Screen edges, cutscenes, battle effects, teleport transitions and the credits. Animation artifacts. Reduce flashing setting done. | 🔨 In progress |
+| 2 | **Story playthrough** | New game to the ending: bicycles, both teleport types, party changes, full inventories, bosses and recovering after defeat. | ⏳ Next |
+| 3 | **Windows usability** | Display scaling, high refresh rates, multiple monitors, focus changes, sleep and resume. Clearer startup errors and upgrade steps. | ⏳ |
+| 4 | **Saves** | In-game saves and quick states across restarts and upgrades. Backups and compatibility checks before extra slots, thumbnails and import/export. | ⏳ |
+| 5 | **Audio** | Original music only. Master volume and Mute in background. | ✅ Done |
+| 6 | **Release checks** | Long sessions, performance, mods, clean setup, repair and upgrades with existing saves. | ⏳ |
+| 7 | **Controllers** | Wired and Bluetooth pads from the selector through F1 and gameplay, reconnecting, button prompts, remapping, dead zones, profiles and optional vibration. | ⏳ |
 
-| Priority | Area | Next steps |
-| --- | --- | --- |
-| 1 | Controllers | Test wired and Bluetooth pads from the selector through F1, gameplay and reconnection. Check prompts and remapping. Evaluate adjustable dead zones, profiles and optional vibration. |
-| 2 | Widescreen and effects | Inspect screen edges, cutscenes, battle effects, teleport transitions and credits. Check animation artifacts and offer reduced flashing. |
-| 3 | Story progression | Play through the ending. Exercise bicycles, both teleport types, party changes, full inventories, bosses and recovery after defeat. |
-| 4 | Windows usability | Check display scaling, high refresh rates, multiple monitors, focus changes, cursor hiding and sleep/resume. Improve startup errors and upgrade guidance. |
-| 5 | Save management | Verify in-game saves and quick states across restarts and upgrades. Prioritize backups and compatibility checks before additional slots, thumbnails and import/export. |
-| 6 | Audio | Keep original music as the default. Investigate separate music and effects volume, mute on focus loss and optional user music packs with seamless loops and original-track fallback. |
-| 7 | Release checks | Test long sessions, performance, mod compatibility, clean setup, repair and upgrades with existing saves. |
-| 8 | Native Redux | Once EarthBound is stable, resume native dialogue, speaker labels, story events, movement, battle and teleport work. Keep the Preview label while compatibility is incomplete. |
+### After EarthBound is polished
 
-### Longer-term plans
-
-- Randomizer - planned
-- Multiplayer - Probably Not but will try
+- **MaternalBound Redux** - resume native dialogue, speaker labels, story events, movement, battle and teleport work. The Preview label stays until it is fully compatible.
+- **Randomizer** - planned
+- **Multiplayer** - probably not, but we'll try
 
 ## Playing
 
@@ -143,14 +144,14 @@ straight away. To rebuild the data, delete those files.
 | Tab | | Fast-forward while held |
 | Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
 
-These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
+These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
 switches fullscreen. F6 and F7 save and load a quick state. F5 turns on debug
 mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 `debug/`.
 
 ### Settings
 
-The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera). The Audio tab has the master volume. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
 **F1 > Enhancements** has four optional conveniences for EarthBound. All are
 off by default, which plays like the original. Changes apply immediately and

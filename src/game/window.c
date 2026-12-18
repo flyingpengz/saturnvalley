@@ -1915,6 +1915,11 @@ static StepResult sm_setup_finish(WindowInfo *w, SelectionMenuState *st) {
     return sm_setup_finish_tail(st);
 }
 
+/* A direct PSI click must finish the same target/cost redraw as a
+ * cursor move before confirming. Keep this in the existing primed byte
+ * across callback frames so quick states retain the pending click. */
+enum { SM_CLICK_BASE = 2 };
+
 /* Tail of @SETUP_CURRENT_OPTION after the hover script and cursor_move_callback
  * (assembly line 160 CLEAR_INSTANT_PRINTING ... line 186 WINDOW_TICK): one
  * window_tick (park-propagating), then arm the render-only next frame at SM_MAIN.
@@ -1929,7 +1934,8 @@ static StepResult sm_move_tick(WindowInfo *w, SelectionMenuState *st) {
     }
     st->cursor_frame = 1;   /* LDA #1; STA @VIRTUAL02: the blink restarts on frame 0 */
     st->redraw_cursor = 1;
-    st->primed = 0;
+    if (st->primed < SM_CLICK_BASE)
+        st->primed = 0;
     st->phase = SM_MAIN;
     return STEP_RESULT_CONTINUE();
 }
@@ -2033,29 +2039,31 @@ static StepResult sm_handle_input(WindowInfo *w, SelectionMenuState *st, bool *h
 
     /* Mouse: hovering an option moves the cursor to it (as a direction press
      * does), and clicking an option picks it. */
-    bool mouse_confirm = false;
-    {
-        int mx, my;
-        bool mmoved = false, mclicked = false;
-        if (platform_input_mouse(&mx, &my, &mmoved, &mclicked) && (mmoved || mclicked)) {
-            int16_t idx = menu_option_at_pixel(w, mx, my);
-            if (idx >= 0) {
-                if ((uint16_t)idx != w->current_option && w->current_option < w->menu_count) {
-                    /* @OPTION_FOUND: clear the old cursor marker, move */
-                    const MenuItem *old = window_menu_item(w, w->current_option);
-                    setup_menu_option_vwf(old, old->text_x, old->text_y);
-                    set_tile_attribute_and_redraw(47);
-                    w->current_option = (uint16_t)idx;
-                    if (!mclicked) {
-                        play_sfx(2);  /* SFX::CURSOR2 */
-                        return sm_setup_current_option(w, st);
-                    }
-                } else if ((uint16_t)idx != w->current_option) {
-                    w->current_option = (uint16_t)idx;
-                }
-                if (mclicked)
-                    mouse_confirm = true;
-            }
+    int mx, my;
+    bool moved = false, clicked = false;
+    int idx = -1;
+    if (st->primed >= SM_CLICK_BASE) {
+        idx = st->primed - SM_CLICK_BASE;
+        st->primed = 1;
+        clicked = true;
+    } else if (platform_input_mouse(&mx, &my, &moved, &clicked) && (moved || clicked)) {
+        idx = menu_option_at_pixel(w, mx, my);
+    }
+    bool mouse_confirm = clicked && idx >= 0 && idx < w->menu_count;
+    if (idx >= 0 && idx < w->menu_count && idx != w->current_option) {
+        if (w->current_option < w->menu_count) {
+            const MenuItem *old = window_menu_item(w, w->current_option);
+            setup_menu_option_vwf(old, old->text_x, old->text_y);
+            set_tile_attribute_and_redraw(47);
+        }
+        w->current_option = (uint16_t)idx;
+        if (!clicked) {
+            play_sfx(2);  /* SFX::CURSOR2 */
+            return sm_setup_current_option(w, st);
+        }
+        if (w->cursor_move_callback_id == CURSOR_CB_PSI_TARGET_COST && idx <= UINT8_MAX - SM_CLICK_BASE) {
+            st->primed = (uint8_t)(SM_CLICK_BASE + idx);
+            return sm_setup_current_option(w, st);
         }
     }
 
@@ -2277,6 +2285,20 @@ StepResult mode_step_selection_menu(ModeState *ms) {
     if (!w || w->menu_count == 0)
         return STEP_RESULT_POP(0);
 
+    /* A click may land on a different spell while the hover redraw is
+     * running. Preserve the first valid target until SM_MAIN polls again. */
+    if (w->cursor_move_callback_id == CURSOR_CB_PSI_TARGET_COST && st->primed < SM_CLICK_BASE &&
+        (st->phase == SM_MOVE_TAIL || st->phase == SM_MOVE_CB ||
+         (st->phase == SM_MAIN && !st->primed)) && platform_input_mouse_clicked()) {
+        int x, y;
+        bool moved, clicked;
+        if (platform_input_mouse(&x, &y, &moved, &clicked) && clicked) {
+            int idx = menu_option_at_pixel(w, x, y);
+            if (idx >= 0 && idx <= UINT8_MAX - SM_CLICK_BASE)
+                st->primed = (uint8_t)(SM_CLICK_BASE + idx);
+        }
+    }
+
     /* Resume after a parked actionscript frame: finish that frame's render, then
      * run the parked site's tail. menu_window focus is restored above so w is the
      * menu window even if the parked actionscript child moved focus. */
@@ -2291,7 +2313,8 @@ StepResult mode_step_selection_menu(ModeState *ms) {
             window_tick_work_flush();
             st->cursor_frame = 1;
             st->redraw_cursor = 1;
-            st->primed = 0;
+            if (st->primed < SM_CLICK_BASE)
+                st->primed = 0;
             st->phase = SM_MAIN;
             return STEP_RESULT_CONTINUE();
         case SMF_PAGE1:

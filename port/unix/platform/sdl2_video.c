@@ -129,7 +129,7 @@ static void open_capture(const char *path) {
     }
     capture_surface = SDL_CreateRGBSurfaceWithFormat(
         0, EB_VIEWPORT_WIDTH * EB_WINDOW_SCALE, EB_VIEWPORT_HEIGHT * EB_WINDOW_SCALE,
-        24, SDL_PIXELFORMAT_RGB24);
+        32, SDL_PIXELFORMAT_RGB888); /* 32-bit, so blended fills work; written out as rgb24 */
     if (capture_surface)
         capture_renderer = SDL_CreateSoftwareRenderer(capture_surface);
     if (capture_renderer) {
@@ -265,7 +265,77 @@ void platform_render_frame(scanline_stamp_cb_t fps_overlay_cb) {
  * scaled here rather than with SDL_RenderSetScale, whose effect on render
  * targets differs between SDL2 and sdl2-compat): the normal texture, or the
  * smoothed composite. */
+/* ---- Reduce flashing (presentation only) ------------------------------------
+ * Each rendered frame's average colour is compared with the average the
+ * player last saw. When the brightness jumps by more than FLASH_STEP, a flat
+ * layer of the last seen colour is drawn over the picture, just opaque enough
+ * that the seen brightness moves by FLASH_STEP. A flash or a flicker becomes a
+ * gentle pulse; ordinary fades move slower than FLASH_STEP and are untouched.
+ * Game state, timing and the debug framebuffer are never modified. */
+#define FLASH_STEP 12.0f /* brightness change allowed per frame, 0..255 */
+static bool flash_have_seen;
+static float flash_seen[3];      /* average R, G, B the player last saw */
+static float flash_alpha;        /* overlay opacity for the current frame */
+static uint8_t flash_colour[3];  /* overlay colour for the current frame */
+
+static float flash_luma(const float c[3]) {
+    return 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+}
+
+/* Once per rendered frame, from headless_fb (the complete picture in every mode) */
+static void flash_update(void) {
+    flash_alpha = 0;
+    if (!settings_get(SETTING_REDUCE_FLASHING)) {
+        flash_have_seen = false;
+        return;
+    }
+    uint32_t sum[3] = {0, 0, 0}, n = 0;
+    for (int y = 0; y < EB_VIEWPORT_HEIGHT; y += 4) {
+        const pixel_t *row = &headless_fb[y * EB_VIEWPORT_WIDTH];
+        for (int x = (y >> 2) & 3; x < EB_VIEWPORT_WIDTH; x += 4) {
+            uint16_t p = row[x]; /* BGR565 */
+            sum[0] += (p & 0x1f) * 255 / 31;
+            sum[1] += ((p >> 5) & 0x3f) * 255 / 63;
+            sum[2] += (p >> 11) * 255 / 31;
+            n++;
+        }
+    }
+    if (!n)
+        return;
+    float cur[3] = {(float)sum[0] / n, (float)sum[1] / n, (float)sum[2] / n};
+    if (!flash_have_seen) {
+        memcpy(flash_seen, cur, sizeof(cur));
+        flash_have_seen = true;
+        return;
+    }
+    float delta = SDL_fabsf(flash_luma(cur) - flash_luma(flash_seen));
+    if (delta > FLASH_STEP)
+        flash_alpha = 1.0f - FLASH_STEP / delta;
+    for (int i = 0; i < 3; i++) {
+        flash_colour[i] = (uint8_t)SDL_roundf(flash_seen[i]);
+        flash_seen[i] = cur[i] + (flash_seen[i] - cur[i]) * flash_alpha;
+    }
+}
+
+static void flash_draw(SDL_Renderer *r, const SDL_Rect *full) {
+    if (flash_alpha <= 0)
+        return;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, flash_colour[0], flash_colour[1], flash_colour[2],
+                           (uint8_t)SDL_roundf(flash_alpha * 255));
+    SDL_RenderFillRect(r, full);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+}
+
+static void present_picture(SDL_Renderer *r, SDL_Texture *normal_tex, int k);
+
 static void present_to(SDL_Renderer *r, SDL_Texture *normal_tex, int k) {
+    const SDL_Rect full = {0, 0, EB_VIEWPORT_WIDTH * k, EB_VIEWPORT_HEIGHT * k};
+    present_picture(r, normal_tex, k);
+    flash_draw(r, &full);
+}
+
+static void present_picture(SDL_Renderer *r, SDL_Texture *normal_tex, int k) {
     const SDL_Rect full = {0, 0, EB_VIEWPORT_WIDTH * k, EB_VIEWPORT_HEIGHT * k};
     SDL_RenderClear(r);
     if (!smooth_pending) {
@@ -326,10 +396,16 @@ static void capture_frame(void) {
     SDL_RenderPresent(capture_renderer);
     const int w = EB_VIEWPORT_WIDTH * EB_WINDOW_SCALE;
     const int h = EB_VIEWPORT_HEIGHT * EB_WINDOW_SCALE;
-    for (int y = 0; y < h; y++)
-        memcpy(&capture_rgb[(size_t)y * w * 3],
-               (const uint8_t *)capture_surface->pixels + (size_t)y * capture_surface->pitch,
-               (size_t)w * 3);
+    for (int y = 0; y < h; y++) {
+        const uint32_t *src = (const uint32_t *)((const uint8_t *)capture_surface->pixels +
+                                                 (size_t)y * capture_surface->pitch);
+        uint8_t *dst = &capture_rgb[(size_t)y * w * 3];
+        for (int x = 0; x < w; x++) {
+            dst[x * 3] = (uint8_t)(src[x] >> 16);
+            dst[x * 3 + 1] = (uint8_t)(src[x] >> 8);
+            dst[x * 3 + 2] = (uint8_t)src[x];
+        }
+    }
     fwrite(capture_rgb, 1, (size_t)w * h * 3, capture_out);
 }
 
@@ -344,6 +420,9 @@ bool platform_video_init(void) {
         smooth_camera_enabled = true;
     if (settings_get(SETTING_SMOOTH_CAMERA))
         smooth_camera_enabled = true;
+    env = getenv("EB_REDUCE_FLASHING"); /* scripted checks of the presentation filter */
+    if (env && env[0] && strcmp(env, "0") != 0)
+        settings_override(SETTING_REDUCE_FLASHING, 1);
     qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
@@ -472,6 +551,7 @@ static void draw_game(void) {
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         SDL_RenderCopy(renderer, texture, NULL, &dst);
+        flash_draw(renderer, &dst);
         return;
     }
 
@@ -486,6 +566,7 @@ static void draw_game(void) {
     /* No render-target support: nearest-neighbour straight to the rect */
     SDL_RenderClear(renderer);
     SDL_RenderCopy(renderer, texture, NULL, &dst);
+    flash_draw(renderer, &dst);
 }
 
 
@@ -610,6 +691,7 @@ pixel_t *platform_video_get_framebuffer(void) {
 }
 
 void platform_video_end_frame(void) {
+    flash_update();
     if (platform_headless) {
         if (capture_out) {
             uint64_t t0 = SDL_GetPerformanceCounter();
@@ -661,9 +743,24 @@ void platform_video_apply_setting(int id) {
         break;
     case SETTING_WINDOW_SCALE:
         if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
+            /* Resize about the window's centre and keep it on the display it is
+             * on, so a window moved to a second monitor stays there. */
             int k = settings_get(SETTING_WINDOW_SCALE);
-            SDL_SetWindowSize(window, EB_VIEWPORT_WIDTH * k, EB_VIEWPORT_HEIGHT * k);
-            SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+            int x, y, w, h, nw = EB_VIEWPORT_WIDTH * k, nh = EB_VIEWPORT_HEIGHT * k;
+            SDL_GetWindowPosition(window, &x, &y);
+            SDL_GetWindowSize(window, &w, &h);
+            SDL_Rect area;
+            int display = SDL_GetWindowDisplayIndex(window);
+            x += (w - nw) / 2;
+            y += (h - nh) / 2;
+            if (display >= 0 && SDL_GetDisplayUsableBounds(display, &area) == 0) {
+                if (x + nw > area.x + area.w) x = area.x + area.w - nw;
+                if (y + nh > area.y + area.h) y = area.y + area.h - nh;
+                if (x < area.x) x = area.x;
+                if (y < area.y) y = area.y;
+            }
+            SDL_SetWindowSize(window, nw, nh);
+            SDL_SetWindowPosition(window, x, y);
         }
         break;
     case SETTING_VSYNC:

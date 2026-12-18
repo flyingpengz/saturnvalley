@@ -1370,7 +1370,7 @@ typedef enum {
 typedef struct {
     uint8_t  phase;         /* SelectionMenuPhase */
     uint8_t  allow_cancel;  /* selection_menu() arg */
-    uint8_t  primed;        /* SM_MAIN: 1 = read input this frame, 0 = render only */
+    uint8_t  primed;        /* SM_MAIN: 0 render, 1 read input, 2+ pending PSI option index + 2 */
     uint8_t  redraw_cursor; /* toggle + rewrite the cursor tiles this frame */
     uint8_t  cursor_frame;  /* blink sub-frame (0/1) */
     uint8_t  menu_window;   /* focus window id captured at SM_SETUP; used to restore

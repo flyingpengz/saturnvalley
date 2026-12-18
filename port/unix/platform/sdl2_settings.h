@@ -19,7 +19,9 @@ typedef enum {
     SETTING_ASPECT,          /* enum AspectRatio: the game picture's shape (runtime-viewport builds) */
     SETTING_VSYNC,           /* bool */
     SETTING_SMOOTH_CAMERA,   /* bool: sub-pixel scenery scroll (presentation only) */
+    SETTING_REDUCE_FLASHING, /* bool: soften sudden full-screen brightness changes (presentation only) */
     SETTING_MASTER_VOLUME,   /* int 0..100 (%) */
+    SETTING_MUTE_IN_BACKGROUND, /* bool: silence while another window has focus */
     SETTING_STARTUP_JINGLE,
     SETTING_SELECTOR_SOUNDS,
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */

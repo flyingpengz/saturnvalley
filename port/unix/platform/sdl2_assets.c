@@ -565,13 +565,14 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
     }
     bool need_eb = probe != ASSET_PACK_OK;
     bool need_redux = false;
+    AssetPackStatus redux_probe = ASSET_PACK_MISSING;
     GameProfile rp;
     if (profile.variant == GAME_EARTHBOUND && !pack_override &&
         (interactive || rom_override) && profile_locate(&rp, GAME_REDUX)) {
-        AssetPackStatus status = asset_pack_probe(rp.pack, GAME_REDUX);
-        if (status == ASSET_PACK_WRONG_GAME) {
+        redux_probe = asset_pack_probe(rp.pack, GAME_REDUX);
+        if (redux_probe == ASSET_PACK_WRONG_GAME) {
             fprintf(stderr, "Foreign Redux profile data left untouched.\n");
-        } else if (status != ASSET_PACK_OK) {
+        } else if (redux_probe != ASSET_PACK_OK) {
             need_redux = true;
             snprintf(redux_pack, sizeof(redux_pack), "%s", rp.pack);
         }
@@ -580,6 +581,13 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
         bool have_rom = false;
 #ifdef _WIN32
         if (!platform_headless && !rom_override && (need_eb || interactive)) {
+            if (probe == ASSET_PACK_INVALID || probe == ASSET_PACK_STALE ||
+                redux_probe == ASSET_PACK_INVALID || redux_probe == ASSET_PACK_STALE) {
+                report(false, "SaturnValley - Repair game data",
+                       "Some game data is damaged or out of date.\n\n"
+                       "Select your original EarthBound (USA) ROM in the next window to rebuild it. "
+                       "Your ROM and save files will stay unchanged.");
+            }
             if (!choose_rom(rom, sizeof(rom))) {
                 if (need_eb) goto done;
                 goto load_existing;

@@ -48,14 +48,56 @@ def run(folder, viewport, steps):
     return trace
 
 
+def check_intro(folder, viewport, original):
+    """Compare title art before Start skips the intro. NPC timing varies in attract mode."""
+    folder.mkdir()
+    run(
+        folder,
+        viewport,
+        [
+            "wait 960",
+            "shot static.png",
+            "wait 1680",
+            "shot title.png",
+            "wait 1080",
+            "shot spotlight.png",
+        ],
+    )
+    width, height = map(int, viewport.split("x"))
+    x, y = (width - 256) // 2, (height - 224) // 2
+    for name in ("static", "title", "spotlight"):
+        with Image.open(folder / f"{name}.png") as image:
+            assert image.size == (width, height)
+            frame = image.convert("RGB")
+        center = frame.crop((x, y, x + 256, y + 224))
+        if name == "spotlight":
+            # Compare the aperture, not the moving actors inside it.
+            assert frame.getbbox() == (x + 46, y + 47, x + 211, y + 178), viewport
+        else:
+            assert center.getbbox(), (viewport, name)
+            if name == "static":
+                assert center.crop((0, 0, 256, 1)).getbbox(), viewport
+            pixels = center.tobytes()
+            assert pixels == original.setdefault(name, pixels), (viewport, name)
+    print(viewport, "intro static, title and spotlight passed")
+
+
 def check_view(folder, viewport, original):
     folder.mkdir()
     # Split the final wait in the new-game route without changing its timing.
     assert BOOT[-1] == "wait 8300"
     steps = BOOT[:-1] + [
-        "wait 2400",
+        "wait 400",
+        "shot pan_town.png",
+        "wait 1000",
+        "shot pan_caption.png",
+        "wait 600",
+        "shot pan_hill.png",
+        "wait 400",
         "shot exterior.png",
-        "wait 3000",
+        "wait 400",
+        "shot pan_bedroom.png",
+        "wait 2600",
         "shot opening.png",
         "wait 2900",
         "shot bedroom.png",
@@ -114,7 +156,7 @@ def check_view(folder, viewport, original):
             center = frame.crop((x, y, x + 256, y + 224)).convert("RGB").tobytes()
             assert center == original.setdefault(scene, center), (viewport, scene)
             # Also compare the extra world tiles visible in both widest modes.
-            if viewport == "496x224" and scene.startswith(("west", "street", "highway")):
+            if viewport == "496x224" and scene.startswith(("west", "street", "highway", "pan_", "exterior")):
                 with Image.open(folder.parent / "432x240" / f"{scene}.png") as wide:
                     shared = wide.crop((0, 8, 432, 232)).convert("RGB")
                     assert frame.crop((32, 0, 464, 224)).convert("RGB").tobytes() == shared.tobytes(), scene
@@ -393,17 +435,81 @@ def check_services(folder, viewport):
     print(viewport, "Equip, Status, purchase, resale, ATM and hospital passed")
 
 
+def check_teleport(folder, viewport):
+    """Stage only the unlocks and starting location, then cast through the PSI menu."""
+    width, height = map(int, viewport.split("x"))
+    x, y = (width - 256) // 2, (height - 224) // 2
+    start = [
+        "restore room",
+        "wait 12",
+        "flag 11 1",
+        "flag 209 1",
+        "flag 210 1",
+        "learnpsi 1",
+        "learnpsi 4",
+        "teleport 4000 9300 6",
+        "wait 10",
+        "until idle 300",
+        "press A",
+        "wait 45",
+        "press DOWN",
+        "wait 45",
+        "press A",
+        "wait 45",
+    ]
+    alpha = f"mouse {x + 186} {y + 55}"
+    beta = f"mouse {x + 202} {y + 55}"
+    destination = ["wait 45", "state choosing", "text"]
+    # Back out of destination, PSI and pause without charging PP.
+    for delay in (1, 2):
+        quick = [f"{beta} move", f"wait {delay}", f"{beta} click"]
+        cancel = ["press B", "wait 45"] * 3 + ["until idle 300", "state cancelled"]
+        trace = run(folder, viewport, start + quick + destination + cancel)
+        assert "TELEPORT_MENU>SELECTION_MENU]" in trace and "PP Cost: 8" in trace, trace[-1200:]
+        assert re.search(r"STATE cancelled .*idle=yes .*pos=\(4000,9300\)", trace), trace[-1200:]
+        assert "PP 10/10" in trace.split("STATE cancelled")[1], trace[-1200:]
+
+    # Compare keyboard, crossing beta to click alpha, and a direct beta click.
+    # Request the next F1 size while choosing beta. Only the map load may apply it.
+    next_size = SIZES[(SIZES.index(viewport) + 1) % len(SIZES)]
+    for cost, select, travel in [
+        (2, ["press A"], ["press DOWN", "wait 45", "press A"]),
+        (2, [f"{beta} move", "wait 1", f"{alpha} click"], ["press DOWN", "wait 45", "press A"]),
+        (
+            8,
+            ["press RIGHT", "wait 45", f"{alpha} move", "wait 2", f"{beta} click"],
+            [f"viewport {next_size}", "shot choosing.png", f"mouse {x + 193} {y + 39} click"],
+        ),
+        (8, [f"{beta} click"], [f"viewport {next_size}", "shot choosing.png", f"mouse {x + 193} {y + 39} click"]),
+    ]:
+        arrival = ["wait 45", "state departing", "until idle 1200", "state landed", "shot landed.png"]
+        trace = run(folder, viewport, start + select + destination + travel + arrival)
+        assert "TELEPORT_MENU>SELECTION_MENU]" in trace and f"PP Cost: {cost}" in trace, trace[-1200:]
+        assert "OVERWORLD>TELEPORT]" in trace, trace[-1200:]
+        assert re.search(r"STATE landed .*idle=yes .*pos=\(1412,6560\)", trace), trace[-1200:]
+        assert f"PP {10 - cost}/10" in trace.split("STATE landed")[1], trace[-1200:]
+        if cost == 8:
+            with Image.open(folder / "choosing.png") as frame:
+                assert frame.size == (width, height), frame.size
+        with Image.open(folder / "landed.png") as frame:
+            expected = next_size if cost == 8 else viewport
+            assert frame.size == tuple(map(int, expected.split("x"))), frame.size
+    print(viewport, "Teleport alpha, beta, cancellation and arrival resize passed")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="earthbound-views-") as scratch:
         root = Path(scratch)
         original = {}
         battles = {}
         for viewport in SIZES:
+            check_intro(root / f"intro-{viewport}", viewport, original)
             check_view(root / viewport, viewport, original)
             check_battles(root / viewport, viewport, battles)
             check_targeting(root / viewport, viewport)
             check_allies(root / viewport, viewport)
             check_services(root / viewport, viewport)
+            check_teleport(root / viewport, viewport)
         check_switches(root / "496x224")
         check_routes(root / "496x224")
 

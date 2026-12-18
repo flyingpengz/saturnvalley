@@ -43,6 +43,7 @@ static bool window_only_mode(uint8_t mode) {
     case GAME_MODE_PROCESS_INTERACTION:
     case GAME_MODE_TEXT_WAIT_FADE:
     case GAME_MODE_HP_ALERT:
+    case GAME_MODE_BICYCLE_DISMOUNT: /* stationary message and sprite swap */
     case GAME_MODE_STORE_MENU:
     case GAME_MODE_ESCARGO_MENU:
     case GAME_MODE_TELEPHONE_MENU:

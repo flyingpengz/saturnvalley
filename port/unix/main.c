@@ -79,6 +79,17 @@ static int restart_game(char **argv) {
     return 1;
 }
 
+/* A start-up failure a player can hit. Windows has no console for a
+ * double-clicked game, so a windowed run also shows the message in a box. */
+static int startup_failed(const char *what, const char *detail) {
+    char msg[1024];
+    SDL_snprintf(msg, sizeof(msg), "%s%s%s", what, detail && detail[0] ? "\n\n" : "", detail ? detail : "");
+    fprintf(stderr, "%s\n", msg);
+    if (!platform_headless)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley", msg, NULL);
+    return 1;
+}
+
 /* --list-controllers: what SDL sees, for checking a new controller without
  * opening the game window. Waits briefly so wireless pads can report in. */
 static int list_controllers(void) {
@@ -248,8 +259,8 @@ int main(int argc, char *argv[]) {
         else startup = START_ASK;
     }
     if (!profile_init(variant)) {
-        fprintf(stderr, "No usable game profile directory.\n");
-        return 1;
+        return startup_failed("SaturnValley could not create its settings and save folder.",
+                              "Check that your user folder (AppData on Windows) can be written to.");
     }
     if (profile_info) {
         printf("settings=%s\npack=%s\nmods=%s\nsave=%s\nstates=%s\nsnapshots=%s\n",
@@ -295,8 +306,7 @@ int main(int argc, char *argv[]) {
 #endif
     }
     if (SDL_Init(sdl_flags) < 0) {
-        fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
-        return 1;
+        return startup_failed("SaturnValley could not start SDL (video, audio or input).", SDL_GetError());
     }
 
     /* Settings (settings.ini in the pref path); --fullscreen wins for this run */
@@ -331,7 +341,8 @@ int main(int argc, char *argv[]) {
 
     /* Initialize subsystems */
     if (!platform_video_init()) {
-        fprintf(stderr, "Video init failed: %s\n", SDL_GetError());
+        startup_failed("SaturnValley could not open its window. Updating your graphics driver may help.",
+                       SDL_GetError());
         SDL_Quit();
         return 1;
     }

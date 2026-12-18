@@ -18,6 +18,8 @@
 #include <string.h>
 #ifdef _WIN32
 #include <io.h>        /* _commit, _fileno */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>   /* MoveFileExW */
 #else
 #include <unistd.h>    /* fsync, fileno, close */
 #include <fcntl.h>     /* open, O_RDONLY */
@@ -81,7 +83,34 @@ static void fsync_containing_dir(void) {
 }
 #endif
 
+/* Before the first save of a session, keep the file as it was when the
+ * game started in "<save>.bak", so a bad session can be undone by hand. */
+static bool backed_up;
+
+static void backup_once(void) {
+    if (backed_up)
+        return;
+    backed_up = true;
+    FILE *in = fopen(save_file_path, "rb");
+    if (!in)
+        return;
+    char bak[1024];
+    int n = snprintf(bak, sizeof(bak), "%s.bak", save_file_path);
+    FILE *out = n > 0 && (size_t)n < sizeof(bak) ? fopen(bak, "wb") : NULL;
+    if (out) {
+        unsigned char chunk[4096];
+        size_t got;
+        bool ok = true;
+        while ((got = fread(chunk, 1, sizeof(chunk), in)) > 0)
+            ok &= fwrite(chunk, 1, got, out) == got;
+        if (fclose(out) != 0 || !ok)
+            remove(bak);
+    }
+    fclose(in);
+}
+
 bool platform_save_write(const void *src, size_t offset, size_t size) {
+    backup_once();
     /* Read whatever's on disk now so a write that only touches one
      * SaveBlock copy (or the 2-byte version word) doesn't lose the rest
      * of the file -- callers always write a sub-range, never the whole
@@ -142,19 +171,23 @@ bool platform_save_write(const void *src, size_t offset, size_t size) {
     }
 
 #ifdef _WIN32
-    /* POSIX rename() atomically replaces an existing destination; the
-     * MSVC/mingw C runtime's rename() does not, so the old file has to be
-     * removed first. A crash between remove() and rename() would lose the
-     * previous save on Windows specifically -- still strictly better than
-     * the old in-place write, which could tear mid-write on every
-     * platform (Windows included), corrupting the live save outright
-     * rather than, in the worst case, losing one generation of it. */
-    remove(save_file_path);
-#endif
+    /* The C runtime's rename() will not replace an existing file on
+     * Windows. MoveFileExW replaces it in one step, so there is no moment
+     * with neither the old save nor the new one on disk. */
+    wchar_t wtmp[1024], wdst[1024];
+    bool moved = MultiByteToWideChar(CP_UTF8, 0, tmp_path, -1, wtmp, 1024) > 0 &&
+                 MultiByteToWideChar(CP_UTF8, 0, save_file_path, -1, wdst, 1024) > 0 &&
+                 MoveFileExW(wtmp, wdst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (!moved) {
+        remove(tmp_path);
+        return false;
+    }
+#else
     if (rename(tmp_path, save_file_path) != 0) {
         remove(tmp_path);
         return false;
     }
+#endif
 
 #ifndef _WIN32
     fsync_containing_dir();

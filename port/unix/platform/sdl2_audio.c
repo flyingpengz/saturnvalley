@@ -16,6 +16,16 @@
 static SDL_AudioDeviceID audio_device;
 static SDL_mutex *audio_mutex;
 static SDL_atomic_t selector_mix;
+static SDL_atomic_t in_background;
+
+void platform_audio_note_event(const SDL_Event *event) {
+    if (event->type != SDL_WINDOWEVENT)
+        return;
+    if (event->window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+        SDL_AtomicSet(&in_background, 1);
+    else if (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+        SDL_AtomicSet(&in_background, 0);
+}
 
 void platform_audio_selector_mix(bool enabled) {
     SDL_AtomicSet(&selector_mix, enabled);
@@ -81,6 +91,8 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
     int32_t gain = volume * 65536 / 100;
     if (SDL_AtomicGet(&selector_mix))
         gain = gain * 28 / 100;
+    if (SDL_AtomicGet(&in_background) && settings_get(SETTING_MUTE_IN_BACKGROUND))
+        gain = 0;
     if (gain < 65536) {
         for (int i = 0; i < total_samples * 2; i++)
             out[i] = (int16_t)(((int32_t)out[i] * gain) >> 16);
@@ -159,5 +171,6 @@ void platform_audio_selector_mix(bool enabled) { (void)enabled; }
 void platform_audio_lock(void) {}
 void platform_audio_unlock(void) {}
 void platform_audio_set_paused(bool paused) { (void)paused; }
+void platform_audio_note_event(const union SDL_Event *event) { (void)event; }
 
 #endif /* EB_ENABLE_AUDIO */
