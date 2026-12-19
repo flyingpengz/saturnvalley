@@ -87,6 +87,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                              0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu."},
     [SETTING_SKIP_REMINDER_CALLS] = {"gameplay.skip_reminder_calls", "Skip reminder calls", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "Skip Dad's two-hour break reminder. Story calls and calls you make still work."},
+    [SETTING_START_PAUSE] = {"gameplay.start_pause", "Start pauses", "Enhancements", SETTING_BOOL,
+                             1, 0, 1, NULL, "Start pauses the game and Start again resumes. The SNES game has no use for Start once you are playing."},
     [SETTING_REDUCE_SELECTOR_MOTION] = {"ui.selector_reduce_motion", "Reduced motion", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SELECTOR_CONTRAST] = {"ui.selector_contrast", "High contrast", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SKIP_SELECTOR] = {"ui.skip_selector", "Skip game selector", "Video", SETTING_BOOL, 0, 0, 1, NULL,

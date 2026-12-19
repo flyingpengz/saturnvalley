@@ -877,10 +877,30 @@ static void ImGui_ImplSDL2_UpdateGamepads()
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceRight,   SDL_CONTROLLER_BUTTON_B);              // Xbox B, PS Circle
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceUp,      SDL_CONTROLLER_BUTTON_Y);              // Xbox Y, PS Triangle
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceDown,    SDL_CONTROLLER_BUTTON_A);              // Xbox A, PS Cross
-    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadLeft,    SDL_CONTROLLER_BUTTON_DPAD_LEFT);
-    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadRight,   SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
-    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadUp,      SDL_CONTROLLER_BUTTON_DPAD_UP);
-    ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadDpadDown,    SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    // SaturnValley: the left stick also works as the d-pad, so it moves the
+    // menu cursor (this ImGui only scrolls with it). Pushed past half way,
+    // and only along its stronger axis, so a diagonal doesn't move and edit.
+    {
+        bool stick_left = false, stick_right = false, stick_up = false, stick_down = false;
+        for (SDL_GameController* gamepad : bd->Gamepads)
+        {
+            int x = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX);
+            int y = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTY);
+            int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+            if (ax > 16000 && ax >= ay) { stick_left |= x < 0; stick_right |= x > 0; }
+            if (ay > 16000 && ay > ax) { stick_up |= y < 0; stick_down |= y > 0; }
+        }
+        const SDL_GameControllerButton dpad[4] = { SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN };
+        const ImGuiKey keys[4] = { ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown };
+        const bool stick[4] = { stick_left, stick_right, stick_up, stick_down };
+        for (int i = 0; i < 4; i++)
+        {
+            bool down = stick[i];
+            for (SDL_GameController* gamepad : bd->Gamepads)
+                down |= SDL_GameControllerGetButton(gamepad, dpad[i]) != 0;
+            io.AddKeyEvent(keys[i], down);
+        }
+    }
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadL1,          SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadR1,          SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
     ImGui_ImplSDL2_UpdateGamepadAnalog(bd, io, ImGuiKey_GamepadL2,          SDL_CONTROLLER_AXIS_TRIGGERLEFT,  0.0f, 32767);

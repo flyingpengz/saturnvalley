@@ -17,9 +17,16 @@ void platform_video_apply_setting(int id);
 
 /* Present the last frame again, with the menu on top (the game is paused). */
 void platform_video_present_again(void);
+/* Scripted tests: save the next presented window (game and F1 menu) as a BMP */
+void platform_video_request_window_shot(const char *path);
 
 /* Window pixel (wx, wy) -> game-picture pixel (gx, gy), the viewport's
  * coordinates. False if the window pixel is outside the picture. */
 bool platform_video_pointer_to_game(int wx, int wy, int *gx, int *gy);
+
+/* Window and taskbar icon: Mr. Saturn, read from the player's asset pack
+ * (the exe itself carries no game art). Call once the pack is loaded.
+ * Returns false and keeps the default icon if the sprite can't be read. */
+bool platform_video_set_icon(void);
 
 #endif

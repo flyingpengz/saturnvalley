@@ -68,7 +68,7 @@ void logo_screen_load(uint16_t logo_id) {
      * PAD_LEFT+256) for every explicit-FILL layer (see render_bg_scanline's
      * fill_pad), so no manual hofs compensation is needed — doing so would
      * double-shift the logo. */
-    ppu.bg_viewport_fill[2] = BG_VIEWPORT_FILL;
+    ppu.bg_viewport_fill[2] = BG_VIEWPORT_CLAMP;
     ppu.bg_hofs[2] = 0;
 
     /* Vertically center the logo: an explicit-FILL layer's vertical position is

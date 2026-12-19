@@ -525,6 +525,7 @@ void host_process_frame(void) {
     if (aux_new & AUX_FAST_FORWARD) {
         fast_forward_active = !fast_forward_active;
         platform_video_set_vsync(!fast_forward_active);
+        frame_deadline = platform_timer_ticks(); /* no catch-up burst on toggle */
     }
     /* F6 (save) / F7 (load): request the action rather than performing it here —
      * this host_process_frame() may be reached while a mode-step or a synchronous
@@ -570,8 +571,19 @@ void host_process_frame(void) {
         uint64_t frame_period = tps / TARGET_FPS;
 
         if (fast_forward_active) {
-            /* Fast-forward: use the original simple timing */
-            platform_timer_frame_end();
+            /* Fast-forward: the same deadline pacing at EB_FAST_FORWARD_MULTIPLIER
+             * times the speed. A deadline (not a per-frame budget) lets the
+             * frames after a VSync-blocked present catch up, so fast-forward
+             * keeps its full speed with VSync on. */
+            uint64_t ff_period = frame_period / EB_FAST_FORWARD_MULTIPLIER;
+            frame_deadline += ff_period;
+            uint64_t now = platform_timer_ticks();
+            if ((int64_t)(now - frame_deadline) > (int64_t)(EB_MAX_FRAME_SKIP * frame_period))
+                frame_deadline = now;
+            if (!platform_headless && !capture_unwinding)
+                platform_timer_sleep_until(frame_deadline);
+            if (do_render)
+                platform_timer_update_fps();
         } else {
             /* Advance deadline by one frame */
             frame_deadline += frame_period;

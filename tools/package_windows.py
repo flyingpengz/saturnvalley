@@ -15,7 +15,8 @@ GUIDE = r"""SATURNVALLEY   /   Windows x64
    prompted. Leave the ROM where it is. First setup takes about a minute.
    Leave saturnvalley-setup.exe and the DLLs in place.
 
-Use arrows to move, X to confirm, Z to cancel and F1 for settings and mods.
+Use arrows or WASD to move, X to confirm, Z to cancel, Enter to pause and
+F1 for settings and mods. Controllers work too.
 Save in game before restarting. Back up earthbound.srm in your launch
 folder before updating. Extract upgrades to a new folder and copy your
 save there. Keep your original ROM backup.

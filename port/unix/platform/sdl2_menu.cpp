@@ -40,6 +40,11 @@ static bool restart_requested;
 
 bool menu_restart_requested(void) { return restart_requested; }
 static bool focus_on_open;
+static bool close_requested; /* the pad's Back on the menu itself */
+/* The pointer is in use in the menu: false once a pad button or stick is used
+ * (the pointer hides and stops hovering items), true again when the mouse
+ * moves or clicks. */
+static bool pointer_active = true;
 static Uint32 hint_until;      /* SDL_GetTicks() deadline of the first-launch hint */
 static float applied_scale;
 static ImGuiStyle base_style;
@@ -180,8 +185,14 @@ static void draw_game_arrow(ImDrawList *dl, ImVec2 pos, float u, ImU32 light, Im
 }
 
 static void draw_cursor(ImVec2 pos) {
-    draw_game_arrow(ImGui::GetWindowDrawList(), pos, ImGui::GetFontSize() / 16,
+    /* Inside a child list (Enhancements, key bindings) the arrow sits left
+     * of the child's edge: widen the clip so it isn't cut off. */
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    float fs = ImGui::GetFontSize();
+    dl->PushClipRect(ImVec2(pos.x - fs, pos.y - fs), ImVec2(pos.x + 2 * fs, pos.y + 2 * fs), false);
+    draw_game_arrow(dl, pos, fs / 16,
                     ImGui::GetColorU32(ImGuiCol_Text), ImGui::GetColorU32(ImGuiCol_TextDisabled), false);
+    dl->PopClipRect();
 }
 
 static bool cursor_drawn;
@@ -216,21 +227,43 @@ static void capture_end(void) {
     capture_action = -1;
 }
 
-static bool any_pad_button_held(void) {
+/* Which pad buttons are held, on any pad (bit per SDL button; bits 62/63
+ * the triggers) */
+static uint64_t pad_held_mask(void) {
+    uint64_t mask = 0;
     /* SDL keeps the state of every open pad: ask each instance */
     for (int i = 0; i < SDL_NumJoysticks(); i++) {
         SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
         SDL_GameController *pad = SDL_GameControllerFromInstanceID(id);
         if (!pad)
             continue;
-        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX && b < 62; b++)
             if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b))
-                return true;
-        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000 ||
-            SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000)
-            return true;
+                mask |= (uint64_t)1 << b;
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000)
+            mask |= (uint64_t)1 << 62;
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000)
+            mask |= (uint64_t)1 << 63;
     }
-    return false;
+    return mask;
+}
+
+/* Pad navigation waits for the buttons held when it was suspended (the press
+ * that opened the menu or was just bound) to be let go. Only those buttons,
+ * and at most 1.5 s, so a pad that reports a button stuck down never locks
+ * the menu. */
+static uint64_t suspend_mask;
+static Uint32 suspend_started;
+
+static void suspend_pad_nav(void) {
+    suspend_mask = pad_held_mask();
+    suspend_started = SDL_GetTicks();
+}
+
+static bool suspend_held(void) {
+    if (SDL_TICKS_PASSED(SDL_GetTicks(), suspend_started + 1500))
+        return false;
+    return (pad_held_mask() & suspend_mask) != 0;
 }
 
 /* An event while capturing: bind it, or cancel (Esc), or clear (Backspace /
@@ -477,10 +510,10 @@ static void draw_controls(void) {
         ImGui::TextDisabled("No controller connected. Plug one in at any time.");
     for (int i = 0; const char *pad = input_pad_description(i); i++)
         ImGui::TextDisabled("Connected: %s", pad);
-    if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg |
-                                          ImGuiTableFlags_ScrollY,
-                          ImVec2(0, ImGui::GetFontSize() * 7))) {
-        ImGui::TableSetupScrollFreeze(0, 1);
+    /* A scrolling table is a child window the pad cursor can't enter, so
+     * scroll a nav-flattened child instead: D-pad and stick walk the cells. */
+    ImGui::BeginChild("binds area", ImVec2(0, ImGui::GetFontSize() * 7), ImGuiChildFlags_NavFlattened);
+    if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, cell);
         ImGui::TableSetupColumn("Alt key", ImGuiTableColumnFlags_WidthFixed, cell);
@@ -498,6 +531,7 @@ static void draw_controls(void) {
         }
         ImGui::EndTable();
     }
+    ImGui::EndChild();
     if (capture_note[0])
         ImGui::TextWrapped("%s", capture_note);
     if (ImGui::Button("Reset controls")) {
@@ -623,6 +657,9 @@ bool menu_init(SDL_Window *window, SDL_Renderer *renderer) {
         ImGui::DestroyContext();
         return false;
     }
+    /* Any connected pad drives the menu, not only the first one SDL lists
+     * (a Switch 2 pad or a second controller can sit behind another). */
+    ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoAll);
     ready = true;
     if (!settings_get(SETTING_MENU_HINT_SHOWN))
         hint_until = SDL_GetTicks() + 8000;
@@ -647,6 +684,14 @@ void menu_set_open(bool want) {
         return;
     menu_open = want;
     focus_on_open = want;
+    /* The pad press that opened the menu (Home, or a held trigger such as
+     * fast-forward) must not also move it: no pad navigation until every
+     * pad button is let go. */
+    if (want) {
+        pad_nav_suspended = true;
+        suspend_pad_nav();
+        ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    }
     capture_end();
     if (want && hint_until) {
         hint_until = 0;
@@ -681,9 +726,31 @@ static bool is_toggle(const SDL_Event *e) {
     return false;
 }
 
+bool menu_pointer_active(void) {
+    return pointer_active;
+}
+
+static void note_pointer(const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL:
+        pointer_active = true;
+        break;
+    case SDL_CONTROLLERBUTTONDOWN:
+        pointer_active = false;
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if (e->caxis.value > 16000 || e->caxis.value < -16000)
+            pointer_active = false;
+        break;
+    default:
+        break;
+    }
+}
+
 bool menu_handle_event(const SDL_Event *event) {
     if (!ready)
         return false;
+    note_pointer(event);
     /* Latch before capture so assigning a held trigger does not also fire it. */
     int trigger = event->type == SDL_CONTROLLERAXISMOTION ? input_trigger_press(&event->caxis) : PADIN_NONE;
     if (menu_open && capture_event(event))
@@ -731,10 +798,13 @@ static void tooltip(const SettingInfo *info) {
 static int row_direction(void) {
     if (!ImGui::IsItemFocused())
         return 0;
+    /* A d-pad rolled into a diagonal while moving up or down must not also
+     * change the setting: sideways counts only with up and down let go. */
+    const bool vertical = ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown);
     bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
-                ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
+                (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)); /* the stick too (backend) */
     bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
-                 ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
+                 (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight));
     if (left || right)
         ImGui::NavMoveRequestCancel();
     return (int)right - (int)left;
@@ -913,6 +983,60 @@ static void restart_button(bool choose_game) {
     ImGui::EndPopup();
 }
 
+/* EB_MENU_DEBUG=1: log the menu's view of the pad whenever it changes, for
+ * pads that move the game but not the menu */
+static void debug_pad_nav(void) {
+    static int enabled = -1;
+    if (enabled < 0)
+        enabled = SDL_getenv("EB_MENU_DEBUG") != nullptr;
+    if (!enabled)
+        return;
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    ImGuiIO &io = ImGui::GetIO();
+    static const ImGuiKey keys[] = {ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadLeft,
+                                    ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadFaceDown, ImGuiKey_GamepadFaceRight,
+                                    ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown};
+    char line[512];
+    int n = SDL_snprintf(line, sizeof(line), "MENUPAD has_pad=%d nav_pad=%d nomouse=%d suspended=%d swap=%d src=%d nav_id=%08x win=%s keys=",
+                         (io.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0,
+                         (io.ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) != 0,
+                         (io.ConfigFlags & ImGuiConfigFlags_NoMouse) != 0, pad_nav_suspended,
+                         io.ConfigNavSwapGamepadButtons, (int)g.NavInputSource, (unsigned)g.NavId,
+                         g.NavWindow ? g.NavWindow->Name : "-");
+    for (ImGuiKey k : keys)
+        n += SDL_snprintf(line + n, sizeof(line) - n, "%d", ImGui::IsKeyDown(k) ? 1 : 0);
+    static char last[512];
+    if (SDL_strcmp(line, last) != 0) {
+        SDL_strlcpy(last, line, sizeof(last));
+        printf("%s\n", line);
+        fflush(stdout);
+    }
+}
+
+static void quit_button(void) {
+    if (ImGui::Button("Quit Game"))
+        ImGui::OpenPopup("Quit?");
+    item_cursor();
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopup("Quit?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
+    ImGui::TextUnformatted("Quit Game?");
+    ImGui::TextUnformatted("Unsaved progress will be lost.");
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    ImGui::SetItemDefaultFocus();
+    item_cursor();
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::Button("Quit")) {
+        ImGui::CloseCurrentPopup();
+        platform_request_quit();
+    }
+    item_cursor();
+    ImGui::EndPopup();
+}
+
 #ifdef EB_RUNTIME_ASSETS
 static void draw_mods(void) {
     if (mods_bypassed()) {
@@ -1004,6 +1128,8 @@ static void draw_mods(void) {
 #endif
 
 static ImVec2 draw_tab_row(void) {
+    static int drawn_tab = -1;
+    const bool refocus = drawn_tab >= 0 && drawn_tab != current_tab;
     const int count = IM_ARRAYSIZE(tabs);
     // Share spare space after measuring labels in the active font.
     float spare = ImGui::GetContentRegionAvail().x;
@@ -1015,10 +1141,13 @@ static ImVec2 draw_tab_row(void) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 cells[count];
     int highlight = -1;
+    /* A d-pad rolled into a diagonal while moving up or down must not also
+     * change the setting: sideways counts only with up and down let go. */
+    const bool vertical = ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown);
     bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
-                ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
+                (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)); /* the stick too (backend) */
     bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
-                 ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
+                 (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight));
     for (int i = 0; i < count; ++i) {
         if (i)
             ImGui::SameLine(0, 0);
@@ -1027,6 +1156,10 @@ static ImVec2 draw_tab_row(void) {
         // A default Selectable spans the remaining row and steals later clicks.
         if (ImGui::InvisibleButton(tabs[i], ImVec2(width, height), ImGuiButtonFlags_EnableNav))
             current_tab = i;
+        /* A new page: put the cursor on its tab, so Down starts at the top of
+         * the page instead of from where a row of the old page used to be */
+        if (refocus && i == current_tab)
+            ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
         if (ImGui::IsItemHovered())
             highlight = i;
         if (ImGui::IsItemFocused()) {
@@ -1043,6 +1176,7 @@ static ImVec2 draw_tab_row(void) {
         float y = cells[i].y + SDL_floorf(height / 2);
         dl->AddText(ImVec2(x + 9*u, y - 8*u), ink, tabs[i]);
     }
+    drawn_tab = current_tab;
     int target = highlight >= 0 ? highlight : current_tab;
     return ImVec2(cells[target].x + 2*u, cells[target].y + SDL_floorf(height / 2) - 8*u);
 }
@@ -1067,6 +1201,21 @@ static void draw_menu(void) {
         ImVec2 ws = ImGui::GetWindowSize();
         draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
         cursor_drawn = false;
+        /* Pad: L/R switch tabs from anywhere, and Back closes the menu as Esc
+         * does (a dropdown open or a button being bound takes Back first). */
+        const bool pad_free = !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+                              capture_action < 0 && !ImGui::IsAnyItemActive();
+        const ImGuiKey pad_back = ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown
+                                                                             : ImGuiKey_GamepadFaceRight;
+        if (pad_free && (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad)) {
+            const int count = IM_ARRAYSIZE(tabs);
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false))
+                current_tab = (current_tab + count - 1) % count;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false))
+                current_tab = (current_tab + 1) % count;
+            if (ImGui::IsKeyPressed(pad_back, false))
+                close_requested = true;
+        }
         ImVec2 tab_cursor = draw_tab_row();
         ImGui::Spacing();
         ImGui::Separator();
@@ -1074,14 +1223,15 @@ static void draw_menu(void) {
         const char *tab = tabs[current_tab];
         const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
         if (enhancements)
-            ImGui::TextWrapped("Optional conveniences. All are off by default, which plays like the original.");
+            ImGui::TextWrapped("Optional conveniences. With them off, it plays like the original.");
         if (enhancements && game_variant == GAME_REDUX)
             ImGui::TextWrapped("Preview: Guts, crying and Brain Stone fixes are always active.");
         if (enhancements) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
                                     3 * ImGui::GetFrameHeightWithSpacing();
             ImGui::BeginChild("EnhancementOptions", ImVec2(0, SDL_max(ImGui::GetFrameHeight(),
-                SDL_min(available, 4 * ImGui::GetFrameHeightWithSpacing()))));
+                SDL_min(available, 4 * ImGui::GetFrameHeightWithSpacing()))),
+                ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
         }
         int shown = 0;
         for (int i = 0; i < SETTING_COUNT; i++) {
@@ -1152,6 +1302,8 @@ static void draw_menu(void) {
         if (ImGui::Button("Close"))
             menu_set_open(false);
         item_cursor();
+        ImGui::SameLine(0, ImGui::GetFontSize());
+        quit_button();
         if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 20) {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
@@ -1201,6 +1353,28 @@ static void draw_notice(void) {
     ImGui::End();
 }
 
+static bool paused_banner;
+
+void menu_set_paused(bool paused) {
+    paused_banner = paused;
+}
+
+static void draw_paused(void) {
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
+    if (ImGui::Begin("paused", nullptr, flags)) {
+        ImVec2 wp = ImGui::GetWindowPos();
+        ImVec2 ws = ImGui::GetWindowSize();
+        draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Paused");
+    }
+    ImGui::End();
+}
+
 static void draw_hint(void) {
     ImGuiViewport *vp = ImGui::GetMainViewport();
     float pad = ImGui::GetFontSize();
@@ -1240,7 +1414,7 @@ void menu_render(void) {
         notice_until = 0;
         notice = false;
     }
-    if (!menu_open && !hint && !notice)
+    if (!menu_open && !hint && !notice && !paused_banner)
         return;
     if (!ImGui::GetIO().FontDefault && font_get_glyph(FONT_ID_NORMAL, 0))
         install_menu_font();
@@ -1248,8 +1422,11 @@ void menu_render(void) {
     apply_theme();
     /* No pad navigation while a pad button is being captured, and until every
      * button is let go after (the press would also move the menu) */
-    bool want_suspend = (capture_action >= 0 && capture_slot == SLOT_PAD) ||
-                        (pad_nav_suspended && any_pad_button_held());
+    const bool capturing_pad = capture_action >= 0 && capture_slot == SLOT_PAD;
+    if (capturing_pad)
+        suspend_pad_nav(); /* after it, wait for the bound button to be let go */
+    bool want_suspend = capturing_pad ||
+                        (pad_nav_suspended && suspend_held());
     if (want_suspend != pad_nav_suspended) {
         pad_nav_suspended = want_suspend;
         if (want_suspend)
@@ -1259,15 +1436,30 @@ void menu_render(void) {
     }
     if (capture_action >= 0 && SDL_TICKS_PASSED(SDL_GetTicks(), capture_started + 6000))
         capture_end(); /* nothing pressed: give up */
+    /* Confirm with the button the game confirms with: on Nintendo pads A is
+     * on the right, so swap ImGui's bottom = activate, right = back. */
+    ImGui::GetIO().ConfigNavSwapGamepadButtons = input_last_pad_style() == PADSTYLE_NINTENDO;
+    if (pointer_active)
+        ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+    else
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
+    if (menu_open)
+        debug_pad_nav();
     if (menu_open)
         draw_menu();
     else if (hint)
         draw_hint();
     if (notice && !menu_open)
         draw_notice();
+    if (paused_banner && !menu_open)
+        draw_paused();
     ImGui::Render();
     ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), menu_renderer);
+    if (close_requested) {
+        close_requested = false;
+        menu_set_open(false);
+    }
 }

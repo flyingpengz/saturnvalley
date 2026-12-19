@@ -1153,6 +1153,10 @@ void ppu_prepare_frame(void) {
 #endif
 }
 
+/* This frame renders at the full viewport width (see frame_wide_mode); set
+ * by the frame renderer before its scanline loop. */
+static bool obj_frame_wide;
+
 /* Render OBJ (sprites) for one scanline into separate color/prio arrays.
  * Returns true if any sprite overlapped this scanline (i.e. obj_prio may hold
  * nonzero entries). When false, the compositor skips its per-pixel obj_prio
@@ -1311,6 +1315,12 @@ static bool PPU_HOT_FUNC(render_obj_scanline)(int ctx_id, int scanline, uint16_t
             for (int px = 0; px < 8; px++) {
                 int screen_x = tile_screen_x + px;
                 if (screen_x < 0 || screen_x >= LINE_BUF_WIDTH) continue;
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0
+                /* A centred (SNES-size) frame's line buffer is the band already. */
+                if (ppu_obj_band_only && obj_frame_wide &&
+                    (unsigned)(screen_x - EB_VIEWPORT_PAD_LEFT) >= SNES_WIDTH)
+                    continue;
+#endif
 
                 int idx_x = hflip ? (7 - px) : px;
                 uint8_t color_idx = indices[idx_x];
@@ -2668,6 +2678,7 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
     /* Wide mode: a filling layer, or a backdrop-only frame (frame_wide_mode). */
     bool wide_mode = frame_wide_mode(bg_bpp, layers_needed,
                                      color_math_active && use_sub_screen);
+    obj_frame_wide = wide_mode;
 
     /* Per-layer viewport mode for this frame: BG_VIEWPORT_SEAM resolves to
      * FILL or CONTINUE (see bg_seam_wraps). */

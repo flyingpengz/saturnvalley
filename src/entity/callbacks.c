@@ -20,6 +20,7 @@
 #include "game/overworld.h"
 #include "game/game_state.h"
 #include "game/map_loader.h"
+#include "core/mode_stack.h"
 #include "include/binary.h"
 #include "snes/ppu.h"
 #include "core/log.h"
@@ -876,11 +877,20 @@ void render_all_priority_sprites(void) {
         memset(smooth_camera_oam_owner, 0, sizeof(smooth_camera_oam_owner));
 #endif
 
+    /* Wide views: the SNES clips sprites at its screen edge. Keep that edge
+     * where nothing but sprites could show beyond it: the title letters fly
+     * in from off-screen, and scripted scenes on a blank map (the bedtime
+     * blackout, the photographer after the cast) walk people off the edge. */
+    ppu_obj_band_only = (EB_VIEWPORT_WIDTH > SNES_WIDTH) && g_mode_stack.depth > 1 &&
+                        g_mode_stack.mode[0] == GAME_MODE_OVERWORLD && !ow.battle_mode &&
+                        map_camera_is_void();
     for (int prio = 0; prio < 4; prio++) {
         SpritePriorityQueue *q = &sprite_priority[prio];
         for (uint16_t i = 0; i < q->offset; i++) {
             uint16_t smap_id = q->spritemaps[i];
             uint16_t bank = q->spritemap_banks[i];
+            if (bank == SMAP_BANK_TITLE)
+                ppu_obj_band_only = true;
 
             const uint8_t *spritemap = NULL;
 

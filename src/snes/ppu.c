@@ -4,6 +4,7 @@
 
 /* 4-byte aligned: the renderer reads VRAM tiles as aligned words. */
 PPUState ppu __attribute__((aligned(4)));
+bool ppu_obj_band_only;
 
 void ppu_init(void) {
     memset(&ppu, 0, sizeof(ppu));

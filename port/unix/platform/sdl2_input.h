@@ -29,6 +29,15 @@ void platform_input_text_inject(const char *s);
 /* Scripted playtests: hold or release the Run action until changed */
 void platform_input_run_inject(bool held);
 
+/* Scripted controller tests: attach a software pad of a kind (xbox, ps4,
+ * ps5, switch, switch2, generic), set its buttons ("a", "dpup", "start" ...)
+ * and axes ("leftx", "lefttrigger" ...), and read the pad the keyboard and
+ * pads gave this frame (a script replaces the game's) */
+bool input_vpad_add(const char *kind);
+void input_vpad_remove(void);
+bool input_vpad_set(const char *control, int value);
+uint16_t input_live_pad(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -92,7 +92,7 @@ static int startup_failed(const char *what, const char *detail) {
 
 /* --list-controllers: what SDL sees, for checking a new controller without
  * opening the game window. Waits briefly so wireless pads can report in. */
-static int list_controllers(void) {
+static int list_controllers(int watch_seconds) {
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
     if (SDL_Init(SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
@@ -118,9 +118,43 @@ static int list_controllers(void) {
             static const char *const styles[] = {"Xbox", "PlayStation", "Nintendo"};
             printf(", type %d, %s layout", (int)SDL_GameControllerGetType(pad),
                    styles[bindings_pad_style(pad)]);
-            SDL_GameControllerClose(pad);
+            if (watch_seconds > 0) {
+                /* What reads as held with nothing pressed */
+                printf("\n   at rest:");
+                for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+                    if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b))
+                        printf(" %s", SDL_GameControllerGetStringForButton((SDL_GameControllerButton)b));
+                for (int a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++)
+                    printf(" %s=%d", SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)a),
+                           SDL_GameControllerGetAxis(pad, (SDL_GameControllerAxis)a));
+            } else {
+                SDL_GameControllerClose(pad);
+            }
         }
         printf("\n");
+    }
+    /* --pad-test N: keep the pads open and print what they send */
+    if (watch_seconds > 0) {
+        printf("Watching for %d seconds: press buttons, move sticks.\n", watch_seconds);
+        fflush(stdout);
+        Uint32 end = SDL_GetTicks() + (Uint32)watch_seconds * 1000;
+        while (!SDL_TICKS_PASSED(SDL_GetTicks(), end)) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {
+                if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP)
+                    printf("pad %d %s %s\n", (int)e.cbutton.which,
+                           SDL_GameControllerGetStringForButton((SDL_GameControllerButton)e.cbutton.button),
+                           e.type == SDL_CONTROLLERBUTTONDOWN ? "down" : "up");
+                else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.value > 12000 || e.caxis.value < -12000))
+                    printf("pad %d %s %d\n", (int)e.caxis.which,
+                           SDL_GameControllerGetStringForAxis((SDL_GameControllerAxis)e.caxis.axis), e.caxis.value);
+                else if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED)
+                    printf("device %s %d\n", e.type == SDL_CONTROLLERDEVICEADDED ? "added" : "removed",
+                           (int)e.cdevice.which);
+                fflush(stdout);
+            }
+            SDL_Delay(5);
+        }
     }
     SDL_Quit();
     return 0;
@@ -146,7 +180,9 @@ int main(int argc, char *argv[]) {
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--list-controllers") == 0) {
-            return list_controllers();
+            return list_controllers(0);
+        } else if (strcmp(argv[i], "--pad-test") == 0 && i + 1 < argc) {
+            return list_controllers(atoi(argv[i + 1]));
         } else if (strcmp(argv[i], "--check-redux") == 0 && i + 1 < argc) {
             redux_check = argv[++i];
         } else if (strcmp(argv[i], "--profile-info") == 0) {
@@ -353,6 +389,8 @@ int main(int argc, char *argv[]) {
 
     /* Initialize game systems */
     game_init();
+    if (!platform_headless)
+        platform_video_set_icon();
 
     /* Savestate round-trip self-test: prove state_dump_load() reads back exactly
      * what state_dump_save() wrote (byte-identical), then exit. Runs against the

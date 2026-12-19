@@ -571,6 +571,24 @@ read_group_entry_count:
 #define SPAWN_VERTICAL_CELLS \
     (EB_VIEWPORT_HEIGHT > SNES_HEIGHT ? (EB_VIEWPORT_HEIGHT / 8 + 23) / 8 : 5)
 
+/* Blank cutscene backdrops (Ness going to bed, the Lost Underworld fall,
+ * the Phase Distorter stage) park the camera where the SNES's 256x224 view
+ * is all void. A wide view's extra spawn cells can reach real terrain with
+ * enemy placements there, and those enemies then walk into the black screen
+ * at the edges. While the native view is void, spawn only in the cells the
+ * SNES scan covers: 5 cells from 8 tiles left of / above its screen. */
+static bool outside_native_spawn(int16_t col, int16_t row) {
+    if (EB_VIEWPORT_WIDTH == SNES_WIDTH && EB_VIEWPORT_HEIGHT == SNES_HEIGHT)
+        return false;
+    if (!map_camera_is_void())
+        return false;
+    int32_t cx = (uint16_t)(ppu.bg_hofs[0] + EB_VIEWPORT_CENTER_X);
+    int32_t cy = (uint16_t)(ppu.bg_vofs[0] + EB_VIEWPORT_CENTER_Y);
+    int32_t col0 = (((cx - SNES_WIDTH / 2) >> 3) - 8) >> 3;
+    int32_t row0 = (((cy - SNES_HEIGHT / 2) >> 3) - 8) >> 3;
+    return col < col0 || col > col0 + 4 || row < row0 || row > row0 + 4;
+}
+
 /* SPAWN_HORIZONTAL (asm/overworld/spawn_horizontal.asm).
  * Spawns enemies along new map columns when the camera scrolls horizontally.
  * new_x: the new x position (in 8px tile coordinates).
@@ -629,6 +647,8 @@ void spawn_horizontal(uint16_t new_x, uint16_t y_coord) {
          * 16th call, rolls the sector's Magic Butterfly chance, so butterflies
          * appear on tiles without an enemy placement. */
         for (uint16_t i = tile_count; i > 0; i--) {
+            if (outside_native_spawn(x_tile_start, y_grid))
+                break;
             attempt_enemy_spawn((uint16_t)x_tile_start, (uint16_t)y_grid, first_id);
         }
 
@@ -692,6 +712,8 @@ void spawn_vertical(uint16_t x_coord, uint16_t new_y) {
          * 16th call, rolls the sector's Magic Butterfly chance, so butterflies
          * appear on tiles without an enemy placement. */
         for (uint16_t i = tile_count; i > 0; i--) {
+            if (outside_native_spawn(x_grid, y_tile_start))
+                break;
             attempt_enemy_spawn((uint16_t)x_grid, (uint16_t)y_tile_start, first_id);
         }
 

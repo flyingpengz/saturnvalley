@@ -4,18 +4,18 @@
 
 SaturnValley runs EarthBound natively on desktop PCs. The engine is written in C.
 First launch builds game data from your own US EarthBound ROM. The private
-v0.2.8 build includes a partial Redux preview. No ROM or save is included.
+v0.2.9 build includes a partial Redux preview. No ROM or save is included.
 
 The goal is the definitive way to play EarthBound on PC, with the original game
 as the default and modern extras you can switch on.
 
-## [v0.2.8 release notes and Windows download](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.8)
+## [v0.2.9 release notes and Windows download](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.9)
 
-Open **F1 > Video** to reduce flashing or **F1 > Audio** to mute the game
-while another window has focus. Both options start off. Right-click now
-backs out of menus, and F6 and F7 show whether a quick save or load worked.
+Controllers now work throughout, including the Switch 2 Pro Controller over
+USB or Bluetooth. Start pauses the game, WASD moves, the game is louder, and
+F1 and the game selector have Quit Game.
 
-**Upgrading from v0.2.7?** Save in game, close SaturnValley and back up
+**Upgrading from v0.2.8?** Save in game, close SaturnValley and back up
 `earthbound.srm` from your launch folder. Extract the ZIP into a new folder
 and copy your save there. On Windows, the first in-game save of each session
 keeps the previous save as `earthbound.srm.bak`. Quick states can be
@@ -27,16 +27,16 @@ incompatible across versions.
 - **In-game F1 menu** with video, audio, controls, enhancements and mod settings.
 - **Mouse, keyboard and gamepad support** with rebindable controls and Xbox, PlayStation and Switch prompts.
 - **Drop-in asset mods** loaded from folders.
-- **Four optional [enhancements](#settings)**: Run button, Faster text, Context
-  action and Skip reminder calls. All four are off by default, so EarthBound plays
-  like the original.
+- **Optional [enhancements](#settings)**: Run button, Faster text, Context
+  action and Skip reminder calls are off by default, so EarthBound plays like
+  the original. Start pauses is on, since the game has no other use for Start.
 
 Widescreen support is available and still in progress. The full MaternalBound
 Redux experience is planned.
 
 ## Choose your game at startup
 
-In v0.2.8, choose **EarthBound** or **MaternalBound Redux
+In v0.2.9, choose **EarthBound** or **MaternalBound Redux
 (Preview)**. MaternalBound Redux is a built-in game: setup prepares both games
 automatically from your original EarthBound ROM, with no Redux download or
 patch import. Use Up/Down and
@@ -77,8 +77,8 @@ EarthBound.
 
 > **Goal: polished, authentic EarthBound.** The finish line is a complete Windows
 > playthrough from a new game through the credits, with stable widescreen scenes
-> and saves that survive a restart. The [four F1 enhancements](#settings) stay
-> off by default. MaternalBound Redux stays a separate Preview until then.
+> and saves that survive a restart. The optional [F1 enhancements](#settings) stay
+> off by default (Start pauses is the one exception). MaternalBound Redux stays a separate Preview until then.
 
 ### Done so far
 
@@ -91,18 +91,19 @@ EarthBound.
 - [x] Safer Windows saves with a backup, quick save notices, start-up error messages, window stays on its monitor
 - [x] Mute in background (F1 > Audio)
 - [x] Controllers listed in the Controls tab, 8-way stick, Switch 2 Pro detected with a custom SDL build
+- [x] Start pauses the game, Quit Game in F1 and the game selector, WASD movement by default
 
 ### Polish, in order
 
 | | Step | What it covers | Status |
 | :-: | --- | --- | :-: |
-| 1 | **Widescreen and effects** | Screen edges, cutscenes, battle effects, teleport transitions and the credits. Animation artifacts. Reduce flashing setting done. | 🔨 In progress |
-| 2 | **Story playthrough** | New game to the ending: bicycles, both teleport types, party changes, full inventories, bosses and recovering after defeat. | ⏳ Next |
-| 3 | **Windows usability** | Display scaling, high refresh rates, multiple monitors, focus changes, sleep and resume. Clearer startup errors and upgrade steps. | ⏳ |
-| 4 | **Saves** | In-game saves and quick states across restarts and upgrades. Backups and compatibility checks before extra slots, thumbnails and import/export. | ⏳ |
-| 5 | **Audio** | Original music only. Master volume and Mute in background. | ✅ Done |
-| 6 | **Release checks** | Long sessions, performance, mods, clean setup, repair and upgrades with existing saves. | ⏳ |
-| 7 | **Controllers** | Wired and Bluetooth pads from the selector through F1 and gameplay, reconnecting, button prompts, remapping, dead zones, profiles and optional vibration. | ⏳ |
+| 1 | **Widescreen and effects** | Screen edges, cutscenes, battle effects, teleport transitions, the ending and credits checked at all six sizes with the 36 story saves. Reduce flashing setting done. | ✅ Done |
+| 2 | **Story playthrough** | Story scripts from every save run at all six sizes without crashes. Left: a hands-on Windows playthrough to the credits. | 🔨 In progress |
+| 3 | **Windows usability** | Startup error boxes, window stays on its monitor, 60 FPS on high refresh rates. Checked on a real PC: display scaling at 125% and 150%, a second monitor and waking from sleep. | ✅ Done |
+| 4 | **Saves** | Safer Windows saves with a per-session backup, quick save notices, quick saves load at any screen size. | ✅ Done |
+| 5 | **Audio** | Original music and its original balance. Master volume (100% is the SNES level +6 dB) and Mute in background. | ✅ Done |
+| 6 | **Release checks** | Long sessions, performance, mods, clean setup, repair and upgrades checked for v0.2.8. | ✅ Done |
+| 7 | **Controllers** | Switch 2 Pro tested wired and over Bluetooth: game selector, F1 menu (D-pad and stick, Nintendo A/B), gameplay, Start pause. Software pads cover Xbox, PlayStation and Switch prompts, remapping and reconnecting. Left, optional: profiles and vibration. | ✅ Done |
 
 ### After EarthBound is polished
 
@@ -132,14 +133,14 @@ straight away. To rebuild the data, delete those files.
 
 | Key | Button | What it does |
 |---|---|---|
-| Arrow keys | D-Pad | Move, navigate menus |
+| Arrow keys or WASD | D-Pad | Move, navigate menus |
 | X | A | Confirm, talk, open the command menu |
 | Z | B | Cancel, show HP/PP |
-| S | X | Town map |
-| A | Y | Open commands when Context action is enabled |
+| C | X | Town map |
+| V | Y | Open commands when Context action is enabled |
 | Q | L | Check / talk |
-| W | R | Bicycle bell |
-| Enter | Start | Start (title screen) |
+| E | R | Bicycle bell |
+| Enter | Start | Start (title screen); pauses and resumes while playing |
 | Right Shift | Select | Same as B |
 | Tab | | Fast-forward while held |
 | Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
@@ -153,18 +154,21 @@ mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 
 The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
-**F1 > Enhancements** has four optional conveniences for EarthBound. All are
-off by default, which plays like the original. Changes apply immediately and
+**F1 > Enhancements** has optional conveniences for EarthBound. All but Start
+pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
 - **Run button** lets you hold Left Shift or the left trigger to run.
 - **Faster text** shows dialogue at once.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.
-  Y (keyboard A) opens commands directly. L still does a quick check.
+  Y (keyboard V) opens commands directly. L still does a quick check.
 - **Skip reminder calls** skips Dad's periodic two-hour break reminder.
   Story calls and calls you make are unaffected. A call already in progress
   finishes normally.
+- **Start pauses** (on by default) freezes the game with a Paused banner;
+  Start again resumes. The SNES game has no use for Start once you are
+  playing, so this changes nothing else.
 
 The aspect ratio sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),

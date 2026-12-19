@@ -26,6 +26,10 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice);
 bool menu_handle_event(const SDL_Event *event);
 
 bool menu_is_open(void);
+/* The mouse is the menu's pointer now (not a pad): show the cursor */
+bool menu_pointer_active(void);
+/* Start-button pause: show or hide the Paused banner */
+void menu_set_paused(bool paused);
 bool menu_restart_requested(void);
 void menu_set_open(bool open);
 

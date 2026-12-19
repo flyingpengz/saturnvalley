@@ -123,8 +123,34 @@ def check_view(folder, viewport, original):
         "until idle 2500 advance",
         "state returned",
         "shot returned.png",
+        "snap returned",
     ]
     expected = {"hall": (7656, 1000), "stairs": (7472, 336), "returned": (8120, 1104)}
+    # After Mom sends Ness upstairs, walk outside and back without
+    # teleporting or changing story flags. Sample both sides of each fade.
+    steps += [
+        "until in:DOOR_TRANSITION 200 LEFT",
+        "until idle 450 advance",
+        "until in:DOOR_TRANSITION 240 LEFT",
+        "until idle 650 advance",
+        "31 DOWN+RIGHT",
+        "200 RIGHT",
+        "36 UP+RIGHT",
+    ]
+    for label, direction, position in (("yard", "RIGHT", (2656, 344)), ("home", "UP", (7792, 336))):
+        steps.append(f"until in:DOOR_TRANSITION 100 {direction}")
+        for frame in range(5, 50, 5):
+            steps += ["wait 5", f"shot {label}_{frame}.png"]
+        steps += ["until idle 300", f"state {label}", f"shot {label}.png"]
+        expected[label] = position
+        if label == "yard":
+            steps.append("snap yard")
+    # Replay from the actual front door, before the re-entry above.
+    route = ROOT / "playtest/scripts/onett-meteor.play"
+    steps += ["restore yard", *route.read_text(encoding="ascii").splitlines()]
+    expected["woke"] = (8120, 1104)
+    # Preserve the original event state for the independent map probes.
+    steps.append("restore returned")
     # X=384 is a door. Check the actual tunnel mouth and the interior separately.
     steps += ["teleport 384 10032 0", "wait 25", "until idle 600", "state inside", "shot inside.png"]
     expected["inside"] = (6880, 96)
@@ -144,6 +170,13 @@ def check_view(folder, viewport, original):
         expected[f"{name}8"] = end
 
     trace = run(folder, viewport, steps)
+    assert "jammies before you go" in trace, viewport
+    assert "Tomorrow I, Pokey" in trace and "meteorite." in trace, viewport
+    assert re.search(r"STATE pokey .*modes=\[OVERWORLD\] idle=yes", trace), viewport
+    assert "scoot off to bed" in trace, viewport
+    for name in ("night_early", "night_late"):
+        with Image.open(folder / f"{name}.png") as night:
+            assert night.convert("RGB").getbbox() is None, (viewport, name, "sprite during blackout")
     for label, (x, y) in expected.items():
         assert re.search(rf"STATE {label} .*pos=\({x},{y}\)", trace), (viewport, label, x, y)
     for step in steps:
@@ -155,6 +188,8 @@ def check_view(folder, viewport, original):
             x, y = (frame.width - 256) // 2, (frame.height - 224) // 2
             center = frame.crop((x, y, x + 256, y + 224)).convert("RGB").tobytes()
             assert center == original.setdefault(scene, center), (viewport, scene)
+            if scene.startswith(("yard_", "home_")) and not any(center):
+                assert frame.convert("RGB").getbbox() is None, (viewport, scene, "visible edges during blackout")
             # Also compare the extra world tiles visible in both widest modes.
             if viewport == "496x224" and scene.startswith(("west", "street", "highway", "pan_", "exterior")):
                 with Image.open(folder.parent / "432x240" / f"{scene}.png") as wide:
@@ -194,6 +229,33 @@ def check_switches(folder):
     print("Doorway viewport switches passed")
 
 
+def check_crow_fade(folder, viewport, reference):
+    # The backdrop scrolls at a different phase after a surprise attack.
+    # Isolate the neutral silhouette from the colored background.
+    width, height = map(int, viewport.split("x"))
+    x, y = width // 2, height // 2
+    brightness = []
+    for i in range(8):
+        with Image.open(folder / f"crow-fade-{i}.png") as image:
+            assert image.size == (width, height)
+            sprite = image.convert("RGB").crop((x - 18, y, x + 18, y + 32))
+        pixels = sprite.load()
+        mask = {}
+        for row in range(sprite.height):
+            for col in range(sprite.width):
+                rgb = pixels[col, row]
+                if max(rgb) - min(rgb) < 10:
+                    mask[col, row] = rgb
+        assert mask == reference.setdefault(("crow-fade", i), mask), (viewport, i)
+        if i == 7:
+            assert not mask, (viewport, "crow still visible")
+        else:
+            assert len(mask) > 500, (viewport, i, len(mask))
+            brightness.append(mask[18, 14][0])
+    a, b, c, d, e, f, g = brightness
+    assert a < b < c > d > e > f > g, (viewport, brightness)
+
+
 def check_battles(folder, viewport, reference):
     for name in ("crow-victory", "snake-loss"):
         victory = name == "crow-victory"
@@ -208,6 +270,20 @@ def check_battles(folder, viewport, reference):
                 steps.extend([*setup, "rng 123 456"])
             if line == "press A":
                 steps.append(f"shot {name}-selected.png")
+            if victory and line.startswith("until idle "):
+                # This seed misses once. Advance the next attack and damage
+                # prompts, then sample the crow turning white and fading out.
+                steps += [
+                    "until said:missed 900 advance",
+                    "until said:attacks 900 advance",
+                    "until in:TEXT_PROMPT 100",
+                    "press A",
+                    "until in:TEXT_PROMPT 150",
+                    "press A",
+                    "wait 56",
+                ]
+                for i in range(8):
+                    steps += ["wait 4", f"shot crow-fade-{i}.png"]
             if line.startswith("shot "):
                 line = f"shot {name}-{line.split()[1]}.png"
             steps.append(line)
@@ -217,7 +293,9 @@ def check_battles(folder, viewport, reference):
             steps.extend(["press A", "until idle 5000 advance", "state retry", "shot retry.png"])
         trace = run(folder, viewport, steps)
         assert "STATE entry " in trace, (name, viewport)
-        if not victory:
+        if victory:
+            check_crow_fade(folder, viewport, reference)
+        else:
             assert re.search(r"STATE retry .*modes=\[OVERWORLD\] idle=yes .*pos=\(8120,1104\)", trace), viewport
             with Image.open(folder / "retry.png") as retry:
                 assert retry.size == tuple(map(int, viewport.split("x")))
@@ -349,6 +427,22 @@ def check_allies(folder, viewport):
     )
     assert "[Paula]| Cookie  Hamburger" in trace, trace[-1200:]
 
+    # Paula starts with three items. Fill all but the last slot, transfer
+    # into it and use the item by clicking the bottom-right Goods cell.
+    almost_full = setup + ["give 88 2"] * 10
+    reopen = ["until in:SELECTION_MENU 900 advance", "wait 15"] + press("A")
+    trace = run(
+        folder,
+        viewport,
+        almost_full + transfer + reopen + paula + ["text"] + click(175, 119) + press("A") + paula + finish,
+    )
+    assert "[Cookie] " * 11 + "[Hamburger]" in trace, trace[-1600:]
+    assert "the Hamburger." in trace and "Paula L1 HP 30/30" in trace.split("STATE healed")[-1], trace[-1200:]
+
+    # With no room left, the sender must keep the item.
+    trace = run(folder, viewport, almost_full + ["give 88 2"] + transfer + reopen + click(45, 179) + ["text"])
+    assert "too much stuff." in trace and "[Ness]| ATM card  Hamburger" in trace, trace[-1200:]
+
     # Poo is the only available caster here. Adjacent Lifeup labels must
     # spend 5 and 8 PP respectively, with the same healed recipient.
     for px, remaining in [(185, 30), (200, 27)]:
@@ -357,7 +451,7 @@ def check_allies(folder, viewport):
     print(viewport, "Goods, Give and Lifeup checks passed")
 
 
-def check_routes(folder):
+def check_routes(folder, viewport):
     routes = {
         "crow-victory": ("after", "OVERWORLD", 1),
         "snake-loss": ("after", "OVERWORLD>GAME_OVER>DISPLAY_TEXT>SELECTION_MENU", 1),
@@ -365,15 +459,29 @@ def check_routes(folder):
         "onett-family": ("finished", "OVERWORLD", 3),
     }
     for name, (label, modes, count) in routes.items():
+        # The unseeded encounter routes rely on ultrawide enemy spawning.
+        if viewport != "496x224" and name in ("crow-victory", "snake-loss"):
+            continue
         path = ROOT / "playtest/scripts" / f"{name}.play"
         # Replace only the debug save's boot sequence with the bedroom snapshot.
         route = path.read_text(encoding="utf-8").split("state loaded\n", 1)[1]
-        trace = run(folder, "496x224", ["restore room", "wait 12", *route.splitlines()])
+        steps = ["restore room", "wait 12", *route.splitlines()]
+        if name == "onett-family":
+            # Declining storage should leave Tracy's gift in Ness's Goods.
+            steps += ["press A", "wait 30", "press RIGHT", "wait 30", "press A", "wait 45", "text"]
+        trace = run(folder, viewport, steps)
+        if name == "onett-guard":
+            assert trace.count("STATE question ") == 2, trace[-1500:]
+            first, second = trace.split("STATE answer ", 1)
+            assert "Just kidding." in first and "You're busy." in second, trace[-1500:]
+        elif name == "onett-family":
+            assert "Would you answer it?" in trace and "Be careful!" in trace, trace[-1500:]
+            assert "MENU w2| >[ATM card] [Cookie]" in trace, trace[-1500:]
         pattern = rf"STATE {label} .*modes=\[{modes}\]"
         if modes == "OVERWORLD":
             pattern += " idle=yes"
         assert len(re.findall(pattern, trace)) == count, (name, trace[-1500:])
-        print(name, "passed")
+        print(viewport, name, "passed")
 
 
 def check_services(folder, viewport):
@@ -435,7 +543,7 @@ def check_services(folder, viewport):
     print(viewport, "Equip, Status, purchase, resale, ATM and hospital passed")
 
 
-def check_teleport(folder, viewport):
+def check_teleport(folder, viewport, reference):
     """Stage only the unlocks and starting location, then cast through the PSI menu."""
     width, height = map(int, viewport.split("x"))
     x, y = (width - 256) // 2, (height - 224) // 2
@@ -460,6 +568,30 @@ def check_teleport(folder, viewport):
     alpha = f"mouse {x + 186} {y + 55}"
     beta = f"mouse {x + 202} {y + 55}"
     destination = ["wait 45", "state choosing", "text"]
+    # Sample both casts through the fade and first visible arrival frame.
+    # Keep the viewport fixed here. The arrival checks below exercise resizing.
+    for spell, select, samples in [
+        ("alpha", [], (48, 120, 180, 204, 228)),
+        ("beta", ["press RIGHT", "wait 45"], (64, 208, 352, 416, 448, 464)),
+    ]:
+        steps = start + select + ["press A"] + destination + ["press DOWN", "wait 45", "press A"]
+        previous = 0
+        for frame in samples:
+            steps += [f"wait {frame - previous}", f"shot {spell}-{frame}.png"]
+            previous = frame
+        run(folder, viewport, steps)
+        for frame in samples:
+            with Image.open(folder / f"{spell}-{frame}.png") as image:
+                assert image.size == (width, height)
+                center = image.crop((x, y, x + 256, y + 224)).convert("RGB")
+            # The pedestrian at the right edge can already be walking on
+            # arrival. Exclude just that sprite, keeping Ness and the fade.
+            if frame == samples[-1]:
+                center.paste((0, 0, 0), (236, 88, 254, 112))
+            pixels = center.tobytes()
+            assert pixels == reference.setdefault((spell, frame), pixels), (viewport, spell, frame)
+            assert (center.getbbox() is None) == (frame == samples[-2]), (viewport, spell, frame)
+
     # Back out of destination, PSI and pause without charging PP.
     for delay in (1, 2):
         quick = [f"{beta} move", f"wait {delay}", f"{beta} click"]
@@ -502,6 +634,7 @@ def main():
         root = Path(scratch)
         original = {}
         battles = {}
+        teleports = {}
         for viewport in SIZES:
             check_intro(root / f"intro-{viewport}", viewport, original)
             check_view(root / viewport, viewport, original)
@@ -509,9 +642,9 @@ def main():
             check_targeting(root / viewport, viewport)
             check_allies(root / viewport, viewport)
             check_services(root / viewport, viewport)
-            check_teleport(root / viewport, viewport)
+            check_teleport(root / viewport, viewport, teleports)
+            check_routes(root / viewport, viewport)
         check_switches(root / "496x224")
-        check_routes(root / "496x224")
 
 
 if __name__ == "__main__":

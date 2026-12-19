@@ -7,12 +7,14 @@
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
 #include "game/qol.h"
+#include "core/mode_stack.h"
 #include <SDL.h>
 #include <signal.h>
 
 static uint16_t pad_state;
 static uint16_t pad_prev;
 static uint16_t aux_state;
+static uint16_t live_pad; /* this frame's pad from the keyboard and pads, before a script */
 static bool text_mode; /* naming keyboard: modifier keys are typing, not buttons */
 static volatile sig_atomic_t quit_requested;
 
@@ -281,6 +283,8 @@ void input_handle_device_event(const SDL_Event *e) {
 /* The settings menu is open: the game is paused here (no frame advances, audio
  * stopped) and only the menu runs, until it is closed or the window is. Held
  * game buttons are released, so nothing carries over when play resumes. */
+static void update_cursor(bool menu_open, bool pointer_used);
+
 static void run_menu(void) {
     platform_audio_set_paused(true);
     pad_state = 0;
@@ -299,10 +303,83 @@ static void run_menu(void) {
                 continue; /* the menu's (a key being captured for a binding, too) */
             handle_press(&event);
         }
+        if (!platform_headless)
+            update_cursor(true, false);
+        /* Scripted menu tests: the script keeps stepping (vpad, winshot,
+         * wait) while the game is paused under the menu */
+        if (input_script_active()) {
+            uint16_t script_aux = 0;
+            (void)input_script_next(&script_aux);
+        }
+        Uint64 shown_at = SDL_GetPerformanceCounter();
         platform_video_present_again();
-        if (!settings_get(SETTING_VSYNC))
-            SDL_Delay(8); /* vsync paces the loop otherwise */
+        /* About 60 menu frames a second even when VSync is off or not
+         * honoured, so the menu never spins at thousands of frames. */
+        Uint64 spent_ms = (SDL_GetPerformanceCounter() - shown_at) * 1000 / SDL_GetPerformanceFrequency();
+        if (spent_ms < 15)
+            SDL_Delay((Uint32)(16 - spent_ms));
     }
+    platform_audio_set_paused(false);
+}
+
+/* Start-button pause (F1 > Enhancements, on by default). Only in play: the
+ * title and file select use Start. Start again (or the key bound to it)
+ * resumes; F1 still opens the settings while paused. */
+static bool in_play(void) {
+    return g_mode_stack.depth >= 1 && g_mode_stack.mode[0] == GAME_MODE_OVERWORLD &&
+           g_mode_stack.state[0].overworld.phase < OWP_BOOT_SETUP;
+}
+
+static bool is_start_press(const SDL_Event *e) {
+    if (e->type == SDL_KEYDOWN && !e->key.repeat)
+        return bindings_key_is(ACT_START, e->key.keysym.scancode);
+    if (e->type == SDL_CONTROLLERBUTTONDOWN) {
+        SDL_GameController *pad = SDL_GameControllerFromInstanceID(e->cbutton.which);
+        int padin = bindings_pad_input_from_sdl(e->cbutton.button,
+                                                pad ? bindings_pad_style(pad) : PADSTYLE_XBOX);
+        return padin != PADIN_NONE && bindings_pad(ACT_START) == padin;
+    }
+    return false;
+}
+
+static void run_pause(void) {
+    platform_audio_set_paused(true);
+    menu_set_paused(true);
+    bool resume = false;
+    while (!resume && !quit_requested) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT) {
+                quit_requested = 1;
+                break;
+            }
+            platform_audio_note_event(&event);
+            input_handle_device_event(&event);
+            note_device(&event);
+            if (menu_handle_event(&event))
+                continue;
+            if (is_start_press(&event))
+                resume = true;
+            else
+                handle_press(&event);
+        }
+        if (menu_is_open()) {
+            menu_set_paused(false);
+            run_menu();
+            menu_set_paused(true);
+            platform_audio_set_paused(true);
+        }
+        if (input_script_active()) { /* windowed scripted tests step while paused */
+            uint16_t script_aux = 0;
+            (void)input_script_next(&script_aux);
+        }
+        Uint64 shown_at = SDL_GetPerformanceCounter();
+        platform_video_present_again();
+        Uint64 spent_ms = (SDL_GetPerformanceCounter() - shown_at) * 1000 / SDL_GetPerformanceFrequency();
+        if (spent_ms < 15)
+            SDL_Delay((Uint32)(16 - spent_ms));
+    }
+    menu_set_paused(false);
     platform_audio_set_paused(false);
 }
 
@@ -317,7 +394,8 @@ static void update_cursor(bool menu_open, bool pointer_used) {
     Uint32 now = SDL_GetTicks();
     if (pointer_used || shown < 0)
         cursor_moved_at = now;
-    int want = menu_open || !SDL_TICKS_PASSED(now, cursor_moved_at + CURSOR_IDLE_MS);
+    int want = menu_open ? menu_pointer_active()
+                         : !SDL_TICKS_PASSED(now, cursor_moved_at + CURSOR_IDLE_MS);
     if (want != shown) {
         SDL_ShowCursor(want ? SDL_ENABLE : SDL_DISABLE);
         shown = want;
@@ -420,6 +498,17 @@ void platform_input_poll(void) {
     if (kb[SDL_SCANCODE_F5]) aux |= AUX_DEBUG_TOGGLE;
     if (kb[SDL_SCANCODE_F8]) aux |= AUX_DEBUG_DUMP;
     if (kb[SDL_SCANCODE_F9]) aux |= AUX_VRAM_DUMP;
+    /* Start pauses: the press itself never reaches the game, nor does the
+     * Start that resumed (both are held over until let go) */
+    static bool start_held;
+    bool start_now = (pad & PAD_START) != 0;
+    if (start_now && !start_held && !was_in_menu && !platform_headless &&
+        settings_get(SETTING_START_PAUSE) && in_play()) {
+        run_pause();
+        was_in_menu = true;
+        pad = PAD_START; /* this frame: nothing but the (masked) Start */
+    }
+    start_held = start_now;
     /* Buttons still held from the menu (Enter on "Close", a pad's A) do not
      * reach the game until they are let go */
     if (was_in_menu) {
@@ -432,6 +521,7 @@ void platform_input_poll(void) {
     aux &= (uint16_t)~menu_held_aux;
     pad_state = pad;
     aux_state = aux;
+    live_pad = pad;
 
     if (input_script_active()) {
         uint16_t script_aux = 0;
@@ -445,6 +535,74 @@ void platform_input_poll(void) {
     if (run_injected)
         run = run_injected_held;
     qol_run_held = settings_get(SETTING_RUN_BUTTON) && run;
+}
+
+/* ---- Scripted controller tests ----
+ * A software pad with a real pad's USB ids, so SDL gives it that pad's type
+ * (Xbox, PlayStation, Switch). Its buttons reach the game like a real pad's;
+ * input_live_pad() shows the result, as a script replaces the game's pad. */
+static SDL_JoystickID vpad_id = -1;
+static SDL_Joystick *vpad_joy;
+
+bool input_vpad_add(const char *kind) {
+    static const struct { const char *kind, *name; Uint16 vid, pid; } kinds[] = {
+        {"xbox", "Xbox One Controller", 0x045e, 0x02ea},
+        {"ps4", "PS4 Controller", 0x054c, 0x09cc},
+        {"ps5", "DualSense Wireless Controller", 0x054c, 0x0ce6},
+        {"switch", "Nintendo Switch Pro Controller", 0x057e, 0x2009},
+        {"switch2", "Nintendo Switch 2 Pro Controller", 0x057e, 0x2069},
+        {"generic", "Generic Gamepad", 0x1234, 0x5678},
+    };
+    input_vpad_remove();
+    for (size_t i = 0; i < SDL_arraysize(kinds); i++) {
+        if (SDL_strcmp(kind, kinds[i].kind) != 0)
+            continue;
+        SDL_VirtualJoystickDesc d;
+        SDL_zero(d);
+        d.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        d.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        d.naxes = SDL_CONTROLLER_AXIS_MAX;
+        d.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+        d.vendor_id = kinds[i].vid;
+        d.product_id = kinds[i].pid;
+        d.name = kinds[i].name;
+        d.button_mask = (1u << SDL_CONTROLLER_BUTTON_MAX) - 1;
+        d.axis_mask = (1u << SDL_CONTROLLER_AXIS_MAX) - 1;
+        int index = SDL_JoystickAttachVirtualEx(&d);
+        if (index < 0)
+            return false;
+        vpad_joy = SDL_JoystickOpen(index);
+        vpad_id = vpad_joy ? SDL_JoystickInstanceID(vpad_joy) : -1;
+        return vpad_joy != NULL;
+    }
+    return false;
+}
+
+void input_vpad_remove(void) {
+    if (!vpad_joy)
+        return;
+    SDL_JoystickClose(vpad_joy);
+    for (int i = 0, n = SDL_NumJoysticks(); i < n; i++)
+        if (SDL_JoystickGetDeviceInstanceID(i) == vpad_id)
+            SDL_JoystickDetachVirtual(i);
+    vpad_joy = NULL;
+    vpad_id = -1;
+}
+
+bool input_vpad_set(const char *control, int value) {
+    if (!vpad_joy)
+        return false;
+    SDL_GameControllerButton b = SDL_GameControllerGetButtonFromString(control);
+    if (b != SDL_CONTROLLER_BUTTON_INVALID)
+        return SDL_JoystickSetVirtualButton(vpad_joy, b, value ? 1 : 0) == 0;
+    SDL_GameControllerAxis a = SDL_GameControllerGetAxisFromString(control);
+    if (a != SDL_CONTROLLER_AXIS_INVALID)
+        return SDL_JoystickSetVirtualAxis(vpad_joy, a, (Sint16)SDL_clamp(value, -32768, 32767)) == 0;
+    return false;
+}
+
+uint16_t input_live_pad(void) {
+    return live_pad;
 }
 
 void platform_input_run_inject(bool held) {

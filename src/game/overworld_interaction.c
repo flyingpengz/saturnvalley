@@ -471,8 +471,17 @@ static uint32_t resolve_talk_to(void) {
  * from NPC_CONFIG_TABLE. For PERSON type returns text, for ITEM_BOX
  * sets up gift data and returns text, for OBJECT returns text.
  * Returns 0 if nothing to check. */
+/* The gift a CHECK of an ITEM_BOX put in the text memory registers. The
+ * registers belong to the focused window, so the context action, which opens
+ * its window only after the search, puts them in again on the new window. */
+static struct {
+    bool item_set, amount_set;
+    uint32_t item, amount;
+} check_gift;
+
 static uint32_t resolve_check_action(void) {
     uint32_t text_ptr = 0;
+    check_gift.item_set = check_gift.amount_set = false;
 
     find_nearby_checkable_tpt_entry();
 
@@ -500,11 +509,16 @@ static uint32_t resolve_check_action(void) {
             /* Item gift: working_memory = item_id.
              * Port of check.asm @ITEM_BOX (lines 52-54). */
             set_working_memory((uint32_t)item);
+            check_gift.item_set = true;
+            check_gift.item = item;
         } else {
             /* Money gift: working_memory = 0, argument_memory = amount (item - 256).
              * Port of check.asm @GIFT_MONEY (lines 57-77). */
             set_working_memory(0);
             set_argument_memory((uint32_t)(item - 256));
+            check_gift.item_set = check_gift.amount_set = true;
+            check_gift.item = 0;
+            check_gift.amount = (uint32_t)(item - 256);
         }
         /* Store event flag for later flag-setting by text script */
         dt.current_interacting_event_flag = get_npc_config_event_flag(ow.interacting_npc_id);
@@ -532,10 +546,19 @@ uint32_t check_action(void) {
 
 /* Defer window creation so an empty search can open the command menu. */
 uint32_t resolve_context_action(void) {
+    check_gift.item_set = check_gift.amount_set = false;
     uint32_t text = resolve_talk_to();
     if (!text)
         text = resolve_check_action();
-    if (text)
+    if (text) {
         create_window(WINDOW_TEXT_STANDARD);
+        /* A present's contents go in the window that shows its text, as
+         * Check does (it opens the window first); without this the present
+         * says it was empty. */
+        if (check_gift.item_set)
+            set_working_memory(check_gift.item);
+        if (check_gift.amount_set)
+            set_argument_memory(check_gift.amount);
+    }
     return text;
 }

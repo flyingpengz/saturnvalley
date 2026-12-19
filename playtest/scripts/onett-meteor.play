@@ -1,0 +1,123 @@
+# Start at the front door after changing out of pajamas.
+13 DOWN+LEFT
+49 DOWN
+48 LEFT
+60 DOWN+LEFT
+78 DOWN
+76 DOWN+LEFT
+# Pass the patrol car and follow the lower trail.
+97 LEFT
+95 UP+LEFT
+85 UP
+23 DOWN+LEFT
+61 LEFT+UP
+116 UP+LEFT
+85 RIGHT+UP
+49 LEFT
+128 UP+LEFT
+82 UP+RIGHT
+167 LEFT+DOWN
+112 UP+LEFT
+120 LEFT
+59 LEFT+DOWN
+120 LEFT
+120 UP
+# Follow the switchbacks west, then climb back east.
+165 LEFT+DOWN
+121 LEFT
+144 UP
+168 LEFT
+147 LEFT+UP
+120 RIGHT+UP
+44 LEFT
+145 UP
+116 UP+LEFT
+160 RIGHT+UP
+52 LEFT
+39 UP
+250 RIGHT
+130 DOWN+RIGHT
+83 DOWN
+150 DOWN+RIGHT
+# Climb the narrow ramp toward the hilltop.
+68 RIGHT
+45 UP+LEFT
+103 UP+RIGHT
+119 UP+LEFT
+18 LEFT
+75 UP
+110 UP+LEFT
+178 RIGHT+UP
+145 RIGHT
+97 RIGHT+DOWN
+178 RIGHT
+# Approach Pokey from below, clear of the police officer.
+19 LEFT
+52 DOWN
+111 RIGHT
+17 UP
+5 RIGHT
+12 UP
+press A
+wait 30
+press A
+until idle 3500 advance
+state pokey
+
+# Retrace the switchbacks and pass the patrol car on the south side.
+22 DOWN
+115 LEFT
+69 UP
+45 UP+LEFT
+155 LEFT
+17 LEFT
+133 DOWN
+44 LEFT
+99 UP+LEFT
+160 LEFT
+20 DOWN
+91 LEFT
+76 DOWN+RIGHT
+110 DOWN
+50 RIGHT+DOWN
+7 RIGHT
+85 DOWN
+180 RIGHT
+95 DOWN+RIGHT
+131 UP+RIGHT
+46 RIGHT
+112 RIGHT+UP
+52 DOWN+RIGHT
+112 RIGHT+DOWN
+112 RIGHT
+# Cross the last bend and follow the path to Mom.
+22 LEFT
+24 DOWN
+86 RIGHT+DOWN
+103 RIGHT
+90 UP+RIGHT
+81 UP
+49 RIGHT
+110 RIGHT+UP
+74 UP
+44 RIGHT+UP
+49 RIGHT
+66 UP
+55 UP+RIGHT
+45 RIGHT
+59 UP
+47 RIGHT
+55 UP
+press A
+wait 30
+press A
+until in:SELECTION_MENU 1000 advance
+wait 20
+press A
+wait 600
+shot night_early.png
+wait 80
+shot night_late.png
+until idle 3000 advance
+state woke
+shot woke.png

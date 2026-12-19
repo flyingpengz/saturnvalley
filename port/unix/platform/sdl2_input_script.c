@@ -38,6 +38,9 @@
  * Instant commands (take no frame; they act on the state after all earlier
  * input):
  *
+ *   winshot PATH     (windowed runs) save the next presented window, F1
+ *                    menu included, as a BMP. Prints WINSHOT path. Scripts
+ *                    keep running while the F1 menu is open.
  *   shot [--crop W H] [--zoom N] [PATH|LABEL]
  *                    write the current frame as a PNG (PATH if it ends in
  *                    .png, else shots/NNNN[-LABEL].png). Prints SHOT path.
@@ -75,6 +78,7 @@
  *                    battle, also the member's battler HP/PP (and its target)
  *   heal             restore every party member's HP/PP to max (as hp/pp)
  *   aux NAME         pulse an aux key for one frame: F8 (F1 also accepted) F5 F6 F7
+ *                    TAB (fast-forward toggle)
  *   mouse X Y [click|move]
  *                    put the pointer on game-picture pixel (X,Y) for this frame;
  *                    'click' also presses the left button (the menu or battle
@@ -92,6 +96,22 @@
  *                    takes effect at the next map load (warp, teleport, door)
  *   warp NAME|N      teleport to a PSI Teleport destination (town), by index
  *                    or name prefix; 'warps' lists them
+ *   vpad add KIND | vpad remove | vpad CONTROL VALUE
+ *                    plug in / unplug a software controller (KIND xbox, ps4,
+ *                    ps5, switch, switch2, generic) or set one of its
+ *                    buttons (a, b, x, y, dpup, start ... 1/0) or axes
+ *                    (leftx, lefttrigger ... -32768..32767)
+ *   pads             print PADS: the device used last, its button layout,
+ *                    the SNES pad the keyboard and pads give this frame, and
+ *                    a PAD line per open controller
+ *   bindpad ACTION BUTTON
+ *                    bind a pad button (label space: a, b, x, y, leftshoulder,
+ *                    lefttrigger ...) to ACTION (settings.ini name), as the
+ *                    Controls tab does
+ *   setting KEY VALUE
+ *                    change a setting for this run, as the F1 menu does (KEY
+ *                    as in settings.ini, e.g. gameplay.context_action 1);
+ *                    headless runs never write settings.ini
  *   snap NAME | restore NAME
  *                    save / load an in-process savestate at snaps/NAME.*
  *
@@ -102,6 +122,8 @@
 #include "platform/platform.h"
 #include "sdl2_profile.h"
 #include "sdl2_input.h"
+#include "sdl2_bindings.h"
+#include "sdl2_settings.h"
 #include "sdl2_video.h"
 #include "include/pad.h"
 #include "include/constants.h"
@@ -1144,6 +1166,8 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         printf("PADLOG %s\n", pad_log ? arg : "off");
     } else if (strcmp(cmd, "shot") == 0) {
         take_shot(line);
+    } else if (strcmp(cmd, "winshot") == 0) {
+        platform_video_request_window_shot(arg);
     } else if (strcmp(cmd, "state") == 0) {
         print_state(arg);
     } else if (strcmp(cmd, "text") == 0) {
@@ -1396,6 +1420,7 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else if (strcmp(arg, "F5") == 0) *aux |= AUX_DEBUG_TOGGLE;
         else if (strcmp(arg, "F6") == 0) *aux |= AUX_SAVESTATE;
         else if (strcmp(arg, "F7") == 0) *aux |= AUX_LOAD_STATE;
+        else if (strcmp(arg, "TAB") == 0) *aux |= AUX_FAST_FORWARD;
         else script_error("unknown aux '%s'", arg);
     } else if (strcmp(cmd, "mouse") == 0) {
         int x = 0, y = 0;
@@ -1419,6 +1444,53 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else
             script_error("usage: run on|off%s", "");
         printf("RUN %s\n", arg);
+    } else if (strcmp(cmd, "vpad") == 0) {
+        char what[32] = "", val[32] = "";
+        sscanf(line, "%*s %31s %31s", what, val);
+        bool ok;
+        if (strcmp(what, "add") == 0)
+            ok = input_vpad_add(val);
+        else if (strcmp(what, "remove") == 0)
+            ok = (input_vpad_remove(), true);
+        else
+            ok = val[0] && input_vpad_set(what, atoi(val));
+        if (!ok)
+            script_error("vpad failed: '%s'", arg);
+        printf("VPAD %s %s\n", what, val);
+    } else if (strcmp(cmd, "pads") == 0) {
+        static const char *const styles[PADSTYLE_COUNT] = {"xbox", "playstation", "nintendo"};
+        printf("PADS last=%s style=%s live=0x%04x\n",
+               input_last_device() == INPUT_DEVICE_PAD ? "pad" : "keyboard",
+               styles[input_last_pad_style()], input_live_pad());
+        for (int i = 0; input_pad_description(i); i++)
+            printf("PAD %d %s\n", i, input_pad_description(i));
+    } else if (strcmp(cmd, "bindpad") == 0) {
+        char act[32] = "", btn[32] = "";
+        sscanf(line, "%*s %31s %31s", act, btn);
+        int padin = strcmp(btn, "lefttrigger") == 0    ? PADIN_LEFT_TRIGGER
+                    : strcmp(btn, "righttrigger") == 0 ? PADIN_RIGHT_TRIGGER
+                    : strcmp(btn, "none") == 0         ? PADIN_NONE
+                                                       : SDL_GameControllerGetButtonFromString(btn);
+        int a = 0;
+        while (a < ACT_COUNT && strcmp(bindings_action((InputAction)a)->key, act) != 0)
+            a++;
+        if (a == ACT_COUNT || (padin == SDL_CONTROLLER_BUTTON_INVALID && strcmp(btn, "none") != 0))
+            script_error("usage: bindpad ACTION BUTTON, got '%s'", arg);
+        else
+            bindings_set_pad((InputAction)a, padin);
+        printf("BINDPAD %s %s\n", act, btn);
+    } else if (strcmp(cmd, "setting") == 0) {
+        char key[64] = "";
+        int value = 0;
+        int id = 0;
+        if (sscanf(line, "%*s %63s %d", key, &value) == 2)
+            while (id < SETTING_COUNT && strcmp(settings_info((SettingId)id)->key, key) != 0)
+                id++;
+        if (!key[0] || id == SETTING_COUNT)
+            script_error("usage: setting KEY VALUE, got '%s'", arg);
+        else
+            settings_set((SettingId)id, value);
+        printf("SETTING %s %d\n", key, value);
     } else if (strcmp(cmd, "warps") == 0) {
         for (int i = 1; psi_teleport_entry(i); i++) {
             const uint8_t *e = psi_teleport_entry(i);

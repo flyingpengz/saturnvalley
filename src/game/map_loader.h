@@ -79,6 +79,9 @@ void spawn_npcs_at_sector(uint16_t sector_x, uint16_t sector_y);
  * Parameters are the camera center in pixels. */
 void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels);
 
+/* Is the current native camera band a blank cutscene backdrop? */
+bool map_camera_is_void(void);
+
 /* Set the BG1/BG2 scroll to (bg_x, bg_y) and blank (tile 0) each map column/row
  * the view origin crosses, without loading map tiles or spawning NPCs.
  * Port of SCROLL_MAP_TO_POSITION (asm/overworld/camera/scroll_map_to_position.asm),

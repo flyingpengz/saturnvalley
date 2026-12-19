@@ -29,6 +29,7 @@ typedef enum {
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_CONTEXT_ACTION,
     SETTING_SKIP_REMINDER_CALLS,
+    SETTING_START_PAUSE,     /* bool QOL: Start pauses and resumes play */
     SETTING_REDUCE_SELECTOR_MOTION,
     SETTING_SELECTOR_CONTRAST,
     SETTING_SKIP_SELECTOR,

@@ -1054,6 +1054,13 @@ static void load_cast_scene(void) {
      * X = BG2 layer (NONE), as LOAD_BACKGROUND_ANIMATION passes them on to
      * LOAD_BATTLE_BG. */
     load_background_animation(BATTLEBG_LAYER_UNKNOWN279, BATTLEBG_LAYER_NONE);
+    /* load_background_animation centres sprites for a visible battle
+     * background (Mu's training). The cast's background stays blank, so the
+     * renderer draws this scene at SNES size, centred, and the sprites are
+     * already in SNES coordinates: a second offset pushed every cast member
+     * PAD_LEFT/PAD_TOP away from their name in wide views. */
+    ppu.sprite_x_offset = 0;
+    ppu.sprite_y_offset = 0;
 
     /* Set up BG3 VRAM layout for cast */
     set_bg3_vram_location(BG_TILEMAP_SIZE_NORMAL, VRAM_CAST_TILEMAP, VRAM_CAST_TILES);

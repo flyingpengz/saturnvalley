@@ -1334,6 +1334,14 @@ static bool band_is_void(int32_t x0, int32_t x1, int32_t y0, int32_t y1) {
     return true;
 }
 
+bool map_camera_is_void(void) {
+    if (game_state.camera_mode != 0) return false;
+    int32_t x = (uint16_t)(ppu.bg_hofs[0] + EB_VIEWPORT_CENTER_X);
+    int32_t y = (uint16_t)(ppu.bg_vofs[0] + EB_VIEWPORT_CENTER_Y);
+    return band_is_void((x - SNES_WIDTH / 2) >> 3, (x + SNES_WIDTH / 2 - 1) >> 3,
+                        (y - SNES_HEIGHT / 2) >> 3, (y + SNES_HEIGHT / 2 - 1) >> 3);
+}
+
 /* The overworld tilemaps are one 64x32-tile hardware window (two 32x32
  * nametables side by side, one high): 512x256 px. A viewport needs
  * ceil((7 + W) / 8) tile columns and ceil((7 + H) / 8) rows with fine scroll;

@@ -238,6 +238,12 @@ void ppu_set_line_out(int ctx_id, pixel_t *buf);
  * NULL, NULL, 0 turns it off (the default); the renderer then does no extra
  * work. */
 void ppu_set_obj_mask(const uint8_t *oam_tags, uint8_t *mask_out, uint8_t bg_layers);
+
+/* Wide viewports: draw sprites only inside the native 256-px band, so ones the
+ * SNES would clip at the screen edge stay hidden in the side gutters (the
+ * title screen's letters fly in from off-screen). Set every frame by the OAM
+ * rebuild; not part of the saved PPU state. */
+extern bool ppu_obj_band_only;
 #endif
 
 #ifdef EB_PPU_PROFILE

@@ -3,6 +3,7 @@
 #include "sdl2_video.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
+#include "sdl2_portrait.h"
 #include "core/viewport.h"
 #include "game/smooth_camera.h"
 #include "game/qol.h"
@@ -603,6 +604,29 @@ static void present_window(void) {
     menu_render();
 }
 
+static char window_shot_path[256];
+
+void platform_video_request_window_shot(const char *path) {
+    SDL_strlcpy(window_shot_path, path, sizeof(window_shot_path));
+}
+
+/* Before a present: write the requested window shot, if any */
+static void take_window_shot(void) {
+    if (!window_shot_path[0] || !renderer)
+        return;
+    int w, h;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (s && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch) == 0 &&
+        SDL_SaveBMP(s, window_shot_path) == 0)
+        printf("WINSHOT %s\n", window_shot_path);
+    else
+        printf("WINSHOT FAILED %s\n", SDL_GetError());
+    fflush(stdout);
+    SDL_FreeSurface(s);
+    window_shot_path[0] = '\0';
+}
+
 void platform_video_present_again(void) {
     if (!renderer)
         return;
@@ -610,6 +634,7 @@ void platform_video_present_again(void) {
     draw_game();
     menu_render();
     smooth_pending = false;
+    take_window_shot();
     SDL_RenderPresent(renderer);
 }
 
@@ -707,6 +732,7 @@ void platform_video_end_frame(void) {
     uint64_t t0 = SDL_GetPerformanceCounter();
     present_window();
     prof_present_ticks += smooth_pending ? SDL_GetPerformanceCounter() - t0 : 0;
+    take_window_shot();
     SDL_RenderPresent(renderer);
     smooth_pending = false;
 }
@@ -730,6 +756,19 @@ void platform_video_apply_setting(int id) {
         int w, h;
         settings_aspect_size(settings_get(SETTING_ASPECT), &w, &h);
         viewport_request(w, h);
+        return;
+    }
+    /* Gameplay options need no window (headless scripts set them too) */
+    if (id == SETTING_CONTEXT_ACTION) {
+        qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
+        return;
+    }
+    if (id == SETTING_SKIP_REMINDER_CALLS) {
+        qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
+        return;
+    }
+    if (id == SETTING_FASTER_TEXT) {
+        qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
         return;
     }
     if (!window)
@@ -774,21 +813,56 @@ void platform_video_apply_setting(int id) {
         }
         smooth_camera_enabled = settings_get(SETTING_SMOOTH_CAMERA) != 0;
         break;
-    case SETTING_CONTEXT_ACTION:
-        qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
-        break;
-    case SETTING_SKIP_REMINDER_CALLS:
-        qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
-        break;
-    case SETTING_FASTER_TEXT:
-        qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
-        break;
     default:
         break;
     }
 }
 
+/* The game asks for VSync off while fast-forwarding. On PC that tears badly,
+ * so keep the player's VSync setting: fast-forward already draws only one
+ * frame in EB_FAST_FORWARD_MULTIPLIER and paces the rest itself. */
 void platform_video_set_vsync(bool enabled) {
+    (void)enabled;
     if (renderer)
-        SDL_RenderSetVSync(renderer, enabled ? 1 : 0);
+        SDL_RenderSetVSync(renderer, settings_get(SETTING_VSYNC) ? 1 : 0);
+}
+
+bool platform_video_set_icon(void) {
+    OverworldPortrait sprite;
+    if (!window || !read_overworld_portrait(171, &sprite)) /* MR_SATURN */
+        return false;
+    /* Square 64x64 canvas, sprite scaled by whole pixels and centred at the
+     * bottom, so it stays crisp when Windows shrinks it for the taskbar. */
+    const int size = 64;
+    int big = sprite.width > sprite.height ? sprite.width : sprite.height;
+    int scale = big > 0 ? size / big : 1;
+    if (scale < 1) scale = 1;
+    SDL_Surface *icon = SDL_CreateRGBSurfaceWithFormat(0, size, size, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!icon)
+        return false;
+    SDL_FillRect(icon, NULL, 0);
+    Uint32 colors[16] = {0};
+    for (int i = 1; i < 16; ++i) {
+        uint16_t c = sprite.palette[i];
+        int r = (c & 31) * 255 / 31, g = ((c >> 5) & 31) * 255 / 31, b = ((c >> 10) & 31) * 255 / 31;
+        colors[i] = 0xFF000000u | (Uint32)r << 16 | (Uint32)g << 8 | (Uint32)b;
+    }
+    int left = (size - sprite.width * scale) / 2;
+    int top = size - sprite.height * scale - (size - sprite.height * scale) / 4;
+    Uint32 *px = (Uint32 *)icon->pixels;
+    int pitch = icon->pitch / 4;
+    for (int y = 0; y < sprite.height; ++y)
+        for (int x = 0; x < sprite.width; ++x) {
+            int ink = sprite.indices[y][x];
+            if (!ink) continue;
+            for (int dy = 0; dy < scale; ++dy)
+                for (int dx = 0; dx < scale; ++dx)
+                    px[(top + y * scale + dy) * pitch + left + x * scale + dx] = colors[ink];
+        }
+    SDL_SetWindowIcon(window, icon);
+    const char *dump = SDL_getenv("EB_ICON_DUMP"); /* tests: save the icon */
+    if (dump)
+        SDL_SaveBMP(icon, dump);
+    SDL_FreeSurface(icon);
+    return true;
 }

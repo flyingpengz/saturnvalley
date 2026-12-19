@@ -84,18 +84,28 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
         }
     }
 
-    /* Master volume (setting): scale the mixed output; 100% leaves it untouched */
+    /* Master volume (setting). The SNES mixes quietly next to PC games, so
+     * 100% is the console level doubled (+6 dB), with a soft knee near full
+     * scale so loud moments round off instead of clipping. */
     int volume = settings_get(SETTING_MASTER_VOLUME);
     // The SPC delivers music and SFX together. Keep the selector theme
     // in the background and restore normal gain before the intro.
-    int32_t gain = volume * 65536 / 100;
+    int32_t gain = volume * 2 * 65536 / 100;
     if (SDL_AtomicGet(&selector_mix))
         gain = gain * 28 / 100;
     if (SDL_AtomicGet(&in_background) && settings_get(SETTING_MUTE_IN_BACKGROUND))
         gain = 0;
-    if (gain < 65536) {
-        for (int i = 0; i < total_samples * 2; i++)
-            out[i] = (int16_t)(((int32_t)out[i] * gain) >> 16);
+    if (gain != 65536) {
+        const int32_t knee = 24000, room = 32767 - knee;
+        for (int i = 0; i < total_samples * 2; i++) {
+            int32_t v = (int32_t)(((int64_t)out[i] * gain) >> 16);
+            int32_t mag = v < 0 ? -v : v;
+            if (mag > knee) {
+                int32_t over = mag - knee;
+                mag = knee + (int32_t)((int64_t)over * room / (over + room));
+            }
+            out[i] = (int16_t)(v < 0 ? -mag : mag);
+        }
     }
 }
 

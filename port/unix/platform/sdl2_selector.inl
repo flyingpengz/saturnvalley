@@ -9,7 +9,7 @@ struct SelectorLayout {
     int rows, pitch;
     float scale, left, top;
     SelectorLayout(float w, float h, bool options) {
-        rows = options ? IM_ARRAYSIZE(selector_options) + 1 : 4;
+        rows = options ? IM_ARRAYSIZE(selector_options) + 1 : 5;
         pitch = 84 / rows;
         scale = SDL_min(w / 256.f, h / 224.f);
         if (scale >= 1) scale = SDL_floorf(scale);
@@ -125,7 +125,8 @@ void selector_draw(int row, bool remember, bool options, bool rejected, bool ava
 
     const ImU32 ink = contrast ? IM_COL32_WHITE : ImGui::GetColorU32(menu_theme().light);
     const char *games[] = {"EarthBound", available ? "MaternalBound Redux (Preview)" : "MaternalBound Redux",
-                           remember ? "Remember my choice: On" : "Remember my choice: Off", "Options"};
+                           remember ? "Remember my choice: On" : "Remember my choice: Off", "Options",
+                           "Quit Game"};
     for (int i = 0; i < l.rows; ++i) {
         int y = l.row_y(i);
         char text[64];
@@ -158,7 +159,8 @@ void selector_draw(int row, bool remember, bool options, bool rejected, bool ava
                          row == 2 ? "Change in F1 > Video" :
                          row == 1 && available ? "Preview: EarthBound story and maps" :
                          row == 1 ? "Redux unavailable for this launch" :
-                         row == 3 ? "Sound and accessibility" : "Original EarthBound";
+                         row == 3 ? "Sound and accessibility" :
+                         row == 4 ? "Close SaturnValley" : "Original EarthBound";
     label(status,128,186,16,contrast ? IM_COL32_WHITE : gold);
     label(prompt,128,201,16,IM_COL32_WHITE);
     if (fade > 0) dl->AddRectFilled(ImVec2(0,0),size,IM_COL32(0,0,0,int(fade*255)));
@@ -221,10 +223,15 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 } else {
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_UP) move = -1;
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) move = 1;
-                    confirm = e.cbutton.button == SDL_CONTROLLER_BUTTON_A || e.cbutton.button == SDL_CONTROLLER_BUTTON_START;
-                    back = e.cbutton.button == SDL_CONTROLLER_BUTTON_B;
+                    /* By label, as in the game: A confirms and B backs out,
+                     * so on Nintendo pads A is the right button */
+                    SDL_GameController *pad = SDL_GameControllerFromInstanceID(e.cbutton.which);
+                    int padin = bindings_pad_input_from_sdl(e.cbutton.button,
+                                                            pad ? bindings_pad_style(pad) : PADSTYLE_XBOX);
+                    confirm = padin == SDL_CONTROLLER_BUTTON_A || padin == SDL_CONTROLLER_BUTTON_START;
+                    back = padin == SDL_CONTROLLER_BUTTON_B;
                 }
-                prompt = "D-pad: Move    Start: Select";
+                prompt = "D-pad: Move    A: Select";
             } else if (e.type == SDL_MOUSEMOTION || (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT)) {
                 int w, h;
                 SDL_GetWindowSize(menu_window, &w, &h);
@@ -236,9 +243,15 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 prompt = "Click to select";
                 confirm = click;
             }
-            const int count = options ? IM_ARRAYSIZE(selector_options) + 1 : 4;
+            const int count = options ? IM_ARRAYSIZE(selector_options) + 1 : 5;
             row = (row + move + count) % count;
-            if (back && !options) return false;
+            /* Back goes to Quit Game first; only Back on Quit Game quits */
+            if (back && !options) {
+                if (row == 4) return false;
+                row = 4;
+                continue;
+            }
+            if (confirm && !options && row == 4) return false;
             if (row != 1 || options) rejected = false;
             if (options && (back || confirm)) {
                 if (back || row == count-1) {

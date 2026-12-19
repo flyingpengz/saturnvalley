@@ -24,17 +24,18 @@ static const ActionInfo actions[ACT_COUNT] = {
 };
 
 /* The keys the port has always used, and an SNES-like pad layout by label */
+/* Arrows or WASD move; Z X C V are B A X Y in a row, Q and E the shoulders. */
 static const SDL_Scancode default_keys[ACT_COUNT][BIND_KEYS] = {
-    [ACT_UP] = {SDL_SCANCODE_UP},
-    [ACT_DOWN] = {SDL_SCANCODE_DOWN},
-    [ACT_LEFT] = {SDL_SCANCODE_LEFT},
-    [ACT_RIGHT] = {SDL_SCANCODE_RIGHT},
+    [ACT_UP] = {SDL_SCANCODE_UP, SDL_SCANCODE_W},
+    [ACT_DOWN] = {SDL_SCANCODE_DOWN, SDL_SCANCODE_S},
+    [ACT_LEFT] = {SDL_SCANCODE_LEFT, SDL_SCANCODE_A},
+    [ACT_RIGHT] = {SDL_SCANCODE_RIGHT, SDL_SCANCODE_D},
     [ACT_A] = {SDL_SCANCODE_X},
     [ACT_B] = {SDL_SCANCODE_Z},
-    [ACT_X] = {SDL_SCANCODE_S},
-    [ACT_Y] = {SDL_SCANCODE_A},
+    [ACT_X] = {SDL_SCANCODE_C},
+    [ACT_Y] = {SDL_SCANCODE_V},
     [ACT_L] = {SDL_SCANCODE_Q},
-    [ACT_R] = {SDL_SCANCODE_W},
+    [ACT_R] = {SDL_SCANCODE_E},
     [ACT_START] = {SDL_SCANCODE_RETURN},
     [ACT_SELECT] = {SDL_SCANCODE_RSHIFT},
     [ACT_FAST_FORWARD] = {SDL_SCANCODE_TAB},
@@ -164,8 +165,21 @@ PadStyle bindings_pad_style(SDL_GameController *pad) {
 #endif
         return PADSTYLE_NINTENDO;
     default:
-        return PADSTYLE_XBOX;
+        break;
     }
+    /* An SDL older than the pad (a Switch 2 Pro Controller on SDL before
+     * 3.4, for one) reports it as an unknown type. Nintendo's own Switch
+     * pads keep the Nintendo layout by their USB ids. */
+    if (SDL_GameControllerGetVendor(pad) == 0x057e) {
+        switch (SDL_GameControllerGetProduct(pad)) {
+        case 0x2006: case 0x2007: case 0x2008: case 0x2009: /* Switch */
+        case 0x2066: case 0x2067: case 0x2068: case 0x2069: /* Switch 2 */
+            return PADSTYLE_NINTENDO;
+        default:
+            break;
+        }
+    }
+    return PADSTYLE_XBOX;
 }
 
 int bindings_pad_input_from_sdl(int button, PadStyle style) {

@@ -119,14 +119,17 @@ bool smooth_camera_prepare(SmoothCameraFrame *f) {
         if (slot < MAX_ENTITIES)
             is_party[slot] = true;
     }
-    bool any = false;
+    bool have_party = false;
+    for (int i = 0; i < MAX_ENTITIES; i++)
+        have_party |= is_party[i];
     for (int i = 0; i < 128; i++) {
         uint8_t owner = smooth_camera_oam_owner[i];
-        bool party = owner != 0 && is_party[owner - 1];
-        f->party_oam[i] = party;
-        any |= party;
+        f->party_oam[i] = owner != 0 && is_party[owner - 1];
     }
-    return any;
+    /* Keep shifting while the party blinks after a battle: on frames where
+     * no party sprite is drawn the scenery must not snap to whole pixels, or
+     * the whole screen shakes with the blink. */
+    return have_party;
 }
 
 #endif /* EB_SMOOTH_CAMERA */
