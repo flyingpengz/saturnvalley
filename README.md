@@ -5,20 +5,17 @@
 SaturnValley uses a native C engine. First launch builds game data offline
 from your own unmodified US EarthBound ROM. No ROM or save is included.
 
-## [v0.3.1 release notes and downloads](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.1)
+## [v0.3.2 release notes and downloads](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.2)
 
-**New in 0.3.1 on Windows and Android**
-
-- Choose **Off**, **Hold**, or **Toggle** under **F1 > Enhancements > Run button**.
-- Open **F1 > States** to save or load four manual slots, separate from quick saves.
-- Press **Tab**, the right trigger, or **FF** on Android to toggle fast-forward.
-  The upper-right indicator stays visible while fast-forward is active.
+**New in 0.3.2** — An animated setup screen guides you through ROM selection
+and offline setup. Windows also accepts drag-and-drop. To rebuild game data,
+open **F1 > States > Setup & Repair**.
 
 ### Android preview
 
-Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.1/SaturnValley-Android.apk)
+Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.2/SaturnValley-Android.apk)
 on Android 9 or newer (ARM64 or x86_64) with an up-to-date Android System WebView.
-Tap **Select ROM**, choose your US EarthBound `.sfc` or `.smc`, and keep the app
+Tap **Select EarthBound ROM**, choose your US EarthBound `.sfc` or `.smc`, and keep the app
 open for a few minutes. Setup runs directly on the device. Android currently
 supports EarthBound only. Saves live inside the app. Install updates over the
 existing app since uninstalling or clearing app data removes your saves.
@@ -34,7 +31,7 @@ with a virtual Xbox-style gamepad. Physical device testing is still pending.
 
 ### Windows
 
-Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.1/SaturnValley-Windows-x64.zip)
+Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.2/SaturnValley-Windows-x64.zip)
 and launch `SaturnValley.exe`. Windows includes the MaternalBound Redux preview.
 
 **Upgrading on Windows?** Save in game, close SaturnValley and back up
@@ -42,6 +39,18 @@ and launch `SaturnValley.exe`. Windows includes the MaternalBound Redux preview.
 and copy your save there. On Windows, the first in-game save of each session
 keeps the previous save as `earthbound.srm.bak`. Manual and quick states can be
 incompatible across versions.
+
+### Setup and repair
+
+Choose **Select EarthBound ROM** to browse for your unmodified US .sfc or
+.smc file. On Windows you can also drop the file onto the setup window.
+Keep the app open while it prepares the game locally. Setup runs automatically
+when required and skips future launches once the data is ready.
+
+To rebuild game data manually, save in game first. Open **F1 > States >
+Setup & Repair** and confirm leaving the game. If your existing data is
+usable, press Esc on Windows or choose Continue on Android to keep it.
+Setup leaves your ROM and saves unchanged.
 
 ### Windows features
 

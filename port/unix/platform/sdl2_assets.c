@@ -57,10 +57,11 @@ static void report(bool error, const char *title, const char *msg) {
 }
 
 #ifdef _WIN32
-static bool choose_rom(char *rom, int capacity) {
+static bool choose_rom(HWND owner, char *rom, int capacity) {
     WCHAR path[1024] = {0};
     OPENFILENAMEW dialog = {0};
     dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = owner;
     dialog.lpstrTitle = L"SaturnValley - Select your EarthBound (USA) ROM";
     dialog.lpstrFilter = L"SNES ROMs (*.sfc, *.smc)\0*.sfc;*.smc\0";
     dialog.lpstrFile = path;
@@ -212,6 +213,10 @@ static bool build_pack(const char *base_dir, const char *rom, const char *pack, 
         fprintf(stderr, "Asset setup %s (status %d)\n", rc == -1 ? "tool not found" : "failed", rc);
     return rc == 0;
 }
+
+#ifdef _WIN32
+#include "win_setup.inl"
+#endif
 
 /* ---- Mods: mods/<mod name>/<asset path> files replace pack assets ---- */
 
@@ -563,36 +568,39 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
         report(true, "SaturnValley", "Redux is not set up. Start SaturnValley normally and select your ROM to prepare both games.");
         goto done;
     }
+    bool manual = false;
+#ifdef _WIN32
+    const char *once = SDL_getenv("SATURNVALLEY_SETUP_ONCE");
+    manual = !platform_headless && !pack_override && !rom_override && once && !strcmp(once,"1");
+    if (manual) SDL_setenv("SATURNVALLEY_SETUP_ONCE", "0", 1);
+#endif
     bool need_eb = probe != ASSET_PACK_OK;
     bool need_redux = false;
     AssetPackStatus redux_probe = ASSET_PACK_MISSING;
     GameProfile rp;
     if (profile.variant == GAME_EARTHBOUND && !pack_override &&
-        (interactive || rom_override) && profile_locate(&rp, GAME_REDUX)) {
+        (interactive || manual || rom_override) && profile_locate(&rp, GAME_REDUX)) {
         redux_probe = asset_pack_probe(rp.pack, GAME_REDUX);
         if (redux_probe == ASSET_PACK_WRONG_GAME) {
             fprintf(stderr, "Foreign Redux profile data left untouched.\n");
-        } else if (redux_probe != ASSET_PACK_OK) {
+        } else if (redux_probe != ASSET_PACK_OK || manual) {
             need_redux = true;
             snprintf(redux_pack, sizeof(redux_pack), "%s", rp.pack);
         }
     }
-    if (need_eb || need_redux) {
+    if (need_eb || need_redux || manual) {
         bool have_rom = false;
 #ifdef _WIN32
-        if (!platform_headless && !rom_override && (need_eb || interactive)) {
-            if (probe == ASSET_PACK_INVALID || probe == ASSET_PACK_STALE ||
-                redux_probe == ASSET_PACK_INVALID || redux_probe == ASSET_PACK_STALE) {
-                report(false, "SaturnValley - Repair game data",
-                       "Some game data is damaged or out of date.\n\n"
-                       "Select your original EarthBound (USA) ROM in the next window to rebuild it. "
-                       "Your ROM and save files will stay unchanged.");
-            }
-            if (!choose_rom(rom, sizeof(rom))) {
-                if (need_eb) goto done;
-                goto load_existing;
-            }
-            have_rom = true;
+        if (!platform_headless && !rom_override && (need_eb || interactive || manual)) {
+            SetupWindow loader = {
+                .base = base_dir, .pack = pack, .redux = need_redux ? redux_pack : NULL,
+                .redux_only = !need_eb && !manual, .optional = !need_eb,
+                .manual = manual,
+                .repair = probe != ASSET_PACK_MISSING || redux_probe == ASSET_PACK_INVALID ||
+                          redux_probe == ASSET_PACK_STALE
+            };
+            if (!setup_window(&loader) && need_eb) goto done;
+            goto load_existing;
         }
 #endif
         if (rom_override) {

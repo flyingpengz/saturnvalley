@@ -36,6 +36,7 @@ void menu_set_open(bool open);
 /* Draw the menu (or the first-launch hint) on the current render target,
  * after the game picture and before SDL_RenderPresent. */
 void menu_render(void);
+void menu_allow_setup(bool allow);
 void menu_root_boundary(void);
 
 #ifdef __cplusplus

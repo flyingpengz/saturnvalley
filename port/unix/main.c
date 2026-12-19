@@ -299,6 +299,16 @@ int main(int argc, char *argv[]) {
         if (profile_redux_ready()) variant = GAME_REDUX;
         else startup = START_ASK;
     }
+#if defined(_WIN32) && defined(EB_RUNTIME_ASSETS)
+    menu_allow_setup(!custom_paths);
+    const char *setup_once = SDL_getenv("SATURNVALLEY_SETUP_ONCE");
+    if (interactive && !custom_paths && setup_once && !strcmp(setup_once, "1")) {
+        variant = GAME_EARTHBOUND;
+        SDL_setenv("SATURNVALLEY_SELECT_ONCE", "1", 1);
+    }
+#elif defined(__ANDROID__)
+    menu_allow_setup(true);
+#endif
     if (!profile_init(variant)) {
         return startup_failed("SaturnValley could not create its settings and save folder.",
                               "Check that your user folder (AppData on Windows) can be written to.");
@@ -474,5 +484,11 @@ int main(int argc, char *argv[]) {
     verify_shutdown();
 #endif
 
+#ifdef __ANDROID__
+    // SDL_main returns to Java without running C atexit handlers.
+    platform_cleanup();
+    return 0;
+#else
     return menu_restart_requested() ? restart_game(argv) : 0;
+#endif
 }

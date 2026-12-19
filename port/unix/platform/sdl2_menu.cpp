@@ -6,6 +6,9 @@
 #include "sdl2_menu.h"
 #include <sys/stat.h>
 #include <ctime>
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
 extern "C" void platform_savestate_set_path(const char *prefix);
 
 extern "C" {
@@ -959,9 +962,29 @@ static void setting_widget(SettingId id) {
     ImGui::PopID();
 }
 
-static void restart_button(bool choose_game) {
-    const char *popup = choose_game ? "Change Game?" : "Restart?";
-    if (ImGui::Button(choose_game ? "Change Game" : "Restart Game"))
+static bool allow_setup;
+void menu_allow_setup(bool allow) { allow_setup = allow; }
+
+#ifdef __ANDROID__
+static bool open_setup() {
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+    if (!env) return false;
+    jobject game = static_cast<jobject>(SDL_AndroidGetActivity());
+    if (!game) return false;
+    jclass cls = env->GetObjectClass(game);
+    jmethodID open = env->GetMethodID(cls, "openSetup", "()V");
+    if (open) env->CallVoidMethod(game, open);
+    bool ok = !env->ExceptionCheck();
+    if (!ok) env->ExceptionClear();
+    env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(game);
+    return ok;
+}
+#endif
+
+static void restart_button(bool choose_game, bool setup = false) {
+    const char *popup = setup ? "Open setup?" : choose_game ? "Change Game?" : "Restart?";
+    if (ImGui::Button(setup ? "Setup & Repair" : choose_game ? "Change Game" : "Restart Game"))
         ImGui::OpenPopup(popup);
     item_cursor();
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -969,16 +992,26 @@ static void restart_button(bool choose_game) {
         return;
     ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
     draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
-    ImGui::TextUnformatted(choose_game ? "Restart at the game selector?" : "Restart Game?");
+    ImGui::TextUnformatted(setup ? "Leave the game for setup?" : choose_game ? "Restart at the game selector?" : "Restart Game?");
     ImGui::TextUnformatted("Unsaved progress will be lost.");
     if (ImGui::Button("Cancel"))
         ImGui::CloseCurrentPopup();
     ImGui::SetItemDefaultFocus();
     item_cursor();
     ImGui::SameLine(0, ImGui::GetFontSize());
-    if (ImGui::Button("Restart")) {
+    if (ImGui::Button(setup ? "Open setup" : "Restart")) {
         ImGui::CloseCurrentPopup();
-        if (choose_game && SDL_setenv("SATURNVALLEY_SELECT_ONCE", "1", 1) != 0) {
+        if (setup) {
+#ifdef __ANDROID__
+            bool ok = open_setup();
+#else
+            bool ok = SDL_setenv("SATURNVALLEY_SETUP_ONCE", "1", 1) == 0;
+            restart_requested = ok;
+#endif
+            if (ok) platform_request_quit();
+            else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
+                                          "Could not open setup. Your game is still running.", menu_window);
+        } else if (choose_game && SDL_setenv("SATURNVALLEY_SELECT_ONCE", "1", 1) != 0) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
                                      "Could not request the selector. Your game is still running.", menu_window);
         } else {
@@ -1409,6 +1442,10 @@ static void draw_menu(void) {
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
 #endif
+        if (states && allow_setup) {
+            restart_button(false, true);
+            ImGui::SameLine(0, ImGui::GetFontSize());
+        }
         if (ImGui::Button("Close"))
             menu_set_open(false);
         item_cursor();
