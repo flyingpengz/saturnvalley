@@ -5,11 +5,18 @@
 SaturnValley uses a native C engine. First launch builds game data offline
 from your own unmodified US EarthBound ROM. No ROM or save is included.
 
-## [v0.3.0 release notes and downloads](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.0)
+## [v0.3.1 release notes and downloads](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.1)
+
+**New in 0.3.1 on Windows and Android**
+
+- Choose **Off**, **Hold**, or **Toggle** under **F1 > Enhancements > Run button**.
+- Open **F1 > States** to save or load four manual slots, separate from quick saves.
+- Press **Tab**, the right trigger, or **FF** on Android to toggle fast-forward.
+  The upper-right indicator stays visible while fast-forward is active.
 
 ### Android preview
 
-Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.0/SaturnValley-Android.apk)
+Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.1/SaturnValley-Android.apk)
 on Android 9 or newer (ARM64 or x86_64) with an up-to-date Android System WebView.
 Tap **Select ROM**, choose your US EarthBound `.sfc` or `.smc`, and keep the app
 open for a few minutes. Setup runs directly on the device. Android currently
@@ -27,19 +34,19 @@ with a virtual Xbox-style gamepad. Physical device testing is still pending.
 
 ### Windows
 
-Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.0/SaturnValley-Windows-x64.zip)
+Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.1/SaturnValley-Windows-x64.zip)
 and launch `SaturnValley.exe`. Windows includes the MaternalBound Redux preview.
 
-**Upgrading from v0.2.9?** Save in game, close SaturnValley and back up
+**Upgrading on Windows?** Save in game, close SaturnValley and back up
 `earthbound.srm` from your launch folder. Extract the ZIP into a new folder
 and copy your save there. On Windows, the first in-game save of each session
-keeps the previous save as `earthbound.srm.bak`. Quick states can be
+keeps the previous save as `earthbound.srm.bak`. Manual and quick states can be
 incompatible across versions.
 
 ### Windows features
 
 - **Native Windows build** with first-launch setup that extracts game data from your own ROM.
-- **In-game F1 menu** with video, audio, controls, enhancements and mod settings.
+- **In-game F1 menu** with video, audio, controls, enhancements, save states and mod settings.
 - **Mouse, keyboard and gamepad support** with rebindable controls and Xbox, PlayStation and Switch prompts.
 - **Drop-in asset mods** loaded from folders.
 - **Optional [enhancements](#settings)**: Run button, Faster text, Context
@@ -157,11 +164,13 @@ straight away. To rebuild the data, delete those files.
 | E | R | Bicycle bell |
 | Enter | Start | Start (title screen); pauses and resumes while playing |
 | Right Shift | Select | Same as B |
-| Tab | | Fast-forward while held |
+| Tab | Right trigger | Toggle fast-forward. Android also has an FF button. |
 | Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
 
 These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
-switches fullscreen. F6 and F7 save and load a quick state. F5 turns on debug
+switches fullscreen. F1 > States offers four manual slots with local save times.
+Choose Save or Load on a slot. Confirm before overwriting a state or loading
+over your current session. F6 and F7 use a separate quick state. F5 turns on debug
 mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 `debug/`.
 
@@ -173,7 +182,10 @@ The settings menu has video options (fullscreen, window size, scaling, aspect ra
 pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
-- **Run button** lets you hold Left Shift or the left trigger to run.
+- **Run button** defaults to Off. Choose Hold or Toggle in F1 > Enhancements.
+  Use Left Shift, the left trigger, or RUN on Android. Toggle keeps you running
+  until the next press. The game remembers the setting between sessions.
+- **Fast Forward** appears in the upper right while fast-forward is active.
 - **Faster text** shows dialogue at once.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.

@@ -9,6 +9,7 @@
 
 #include "sdl2_profile.h"
 
+static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
 static const char *const scaling_choices[SCALING_COUNT] = {
     "Sharp (fill screen)", "Integer only", "Nearest",
 };
@@ -79,8 +80,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
                         GLYPHS_COUNT - 1, glyph_choices,
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
-    [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
-                             "Hold the Run button to walk faster on the overworld (bind it in Controls)"},
+    [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Enhancements", SETTING_ENUM, 0, 0, 2, run_choices,
+                            "Hold Run to move faster, or toggle running with each press."},
     [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                               "Show dialogue text all at once instead of letter by letter"},
     [SETTING_CONTEXT_ACTION] = {"gameplay.context_action", "Context action", "Enhancements", SETTING_BOOL,

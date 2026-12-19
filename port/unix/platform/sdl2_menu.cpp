@@ -4,6 +4,9 @@
  * entry to appear here. */
 
 #include "sdl2_menu.h"
+#include <sys/stat.h>
+#include <ctime>
+extern "C" void platform_savestate_set_path(const char *prefix);
 
 extern "C" {
 #include "sdl2_settings.h"
@@ -54,8 +57,11 @@ static const char *const tabs[] = {
 #if defined(EB_RUNTIME_ASSETS) && !defined(__ANDROID__)
     "Mods",
 #endif
+    "States",
 };
 static int current_tab;
+static int confirm_slot, pending_slot, finished_slot;
+static bool confirm_load;
 
 /* ---- EarthBound window colours ----
  * The menu uses the colours of the game's text windows for the current
@@ -680,6 +686,7 @@ bool menu_is_open(void) {
 }
 
 void menu_set_open(bool want) {
+    confirm_slot = 0;
     if (!ready || menu_open == want)
         return;
     menu_open = want;
@@ -1181,6 +1188,96 @@ static ImVec2 draw_tab_row(void) {
     return ImVec2(cells[target].x + 2*u, cells[target].y + SDL_floorf(height / 2) - 8*u);
 }
 
+// Each manual state owns a separate pair of crash-safe files. Scope its
+// prefix to the outer loop so quick saves and scripted captures keep theirs.
+static bool slot_name(char *out, size_t size, int slot) {
+    int n = SDL_snprintf(out, size, "%s.slot%d", profile.states, slot);
+    return n > 0 && (size_t)n < size;
+}
+
+void menu_root_boundary(void) {
+    char path[1024];
+    if (!pending_slot || host_capture_status() != HOST_CAPTURE_PENDING ||
+        !slot_name(path, sizeof(path), pending_slot)) {
+        pending_slot = 0;
+        host_root_boundary();
+        return;
+    }
+    platform_savestate_set_path(path);
+    host_root_boundary();
+    platform_savestate_set_path(nullptr);
+    finished_slot = pending_slot;
+    pending_slot = 0;
+}
+
+static void draw_states(void) {
+    ImGui::TextWrapped("Save or restore your progress. Loading replaces your current session.");
+    for (int i = 1; i <= 4; ++i) {
+        char prefix[1024], path[1030], label[32] = "Empty";
+        if (!slot_name(prefix, sizeof(prefix), i)) {
+            ImGui::TextDisabled("State path too long");
+            break;
+        }
+        time_t newest = 0;
+        for (int bank = 0; bank < 2; ++bank) {
+            SDL_snprintf(path, sizeof(path), "%s.%d", prefix, bank);
+            struct stat info;
+            if (stat(path, &info) == 0 && info.st_mtime > newest)
+                newest = info.st_mtime;
+        }
+        if (newest) {
+            SDL_strlcpy(label, "Saved", sizeof(label));
+            if (tm *when = localtime(&newest))
+                strftime(label, sizeof(label), "%Y-%m-%d %H:%M", when);
+        }
+        ImGui::PushID(i);
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Slot %d", i);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(host_capture_status() == HOST_CAPTURE_PENDING);
+        if (confirm_slot == i) {
+            if (ImGui::Button("Cancel"))
+                confirm_slot = 0;
+            item_cursor();
+            ImGui::SameLine();
+            if (ImGui::Button(confirm_load ? "Load state?" : "Overwrite?")) {
+                pending_slot = i;
+                if (confirm_load)
+                    host_request_load();
+                else
+                    host_request_capture();
+                close_requested = true;
+                confirm_slot = 0;
+            }
+            item_cursor();
+        } else {
+            if (ImGui::Button("Save")) {
+                if (newest) {
+                    confirm_slot = i;
+                    confirm_load = false;
+                } else {
+                    pending_slot = i;
+                    host_request_capture();
+                    close_requested = true;
+                }
+            }
+            item_cursor();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!newest);
+            if (ImGui::Button("Load")) {
+                confirm_slot = i;
+                confirm_load = true;
+            }
+            item_cursor();
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", label);
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+}
+
 static void draw_menu(void) {
     ImGuiViewport *vp = ImGui::GetMainViewport();
     // Anchor the tabs while switching between short and tall pages.
@@ -1234,6 +1331,13 @@ static void draw_menu(void) {
                 ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
         }
         int shown = 0;
+        const bool states = SDL_strcmp(tab, "States") == 0;
+        if (states) {
+            draw_states();
+            shown++;
+        } else {
+            confirm_slot = 0;
+        }
         for (int i = 0; i < SETTING_COUNT; i++) {
             const SettingInfo *info = settings_info((SettingId)i);
 #ifdef __ANDROID__
@@ -1288,7 +1392,7 @@ static void draw_menu(void) {
             ImGui::SameLine(0, ImGui::GetFontSize());
         } else
 #endif
-        {
+        if (!states) {
             if (ImGui::Button("Reset settings")) {
                 for (int i = 0; i < SETTING_COUNT; i++) {
                     const SettingInfo *info = settings_info((SettingId)i);
@@ -1337,7 +1441,14 @@ static void poll_notice(void) {
     const char *text = host_capture_last_was_load()
                            ? (ok ? "Quick save loaded" : "No quick save to load. Older versions' quick saves can't be loaded.")
                            : (ok ? "Quick saved" : "Quick save failed");
-    SDL_strlcpy(notice_text, text, sizeof(notice_text));
+    if (finished_slot) {
+        const char *result = host_capture_last_was_load()
+            ? (ok ? "Loaded" : "Load failed") : (ok ? "Saved" : "Save failed");
+        SDL_snprintf(notice_text, sizeof(notice_text), "Slot %d - %s", finished_slot, result);
+        finished_slot = 0;
+    } else {
+        SDL_strlcpy(notice_text, text, sizeof(notice_text));
+    }
     notice_until = SDL_GetTicks() + 2500;
 }
 
@@ -1420,7 +1531,8 @@ void menu_render(void) {
         notice_until = 0;
         notice = false;
     }
-    if (!menu_open && !hint && !notice && !paused_banner)
+    const bool fast = game_is_fast_forward() && !menu_open && !paused_banner;
+    if (!menu_open && !hint && !notice && !paused_banner && !fast)
         return;
     if (!ImGui::GetIO().FontDefault && font_get_glyph(FONT_ID_NORMAL, 0))
         install_menu_font();
@@ -1452,6 +1564,17 @@ void menu_render(void) {
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
+    if (fast) {
+        const char *label = "Fast Forward";
+        ImGuiViewport *vp = ImGui::GetMainViewport();
+        float pad = ImGui::GetFontSize() * .3f;
+        ImVec2 size = ImGui::CalcTextSize(label);
+        ImVec2 pos(vp->Pos.x + vp->Size.x - size.x - 3 * pad, vp->Pos.y + pad);
+        ImDrawList *draw = ImGui::GetForegroundDrawList();
+        draw->AddRectFilled(pos, ImVec2(pos.x + size.x + 2 * pad, pos.y + size.y + pad),
+                            IM_COL32(15, 12, 40, 225), pad);
+        draw->AddText(ImVec2(pos.x + pad, pos.y + pad / 2), IM_COL32(255, 233, 165, 255), label);
+    }
     if (menu_open)
         debug_pad_nav();
     if (menu_open)

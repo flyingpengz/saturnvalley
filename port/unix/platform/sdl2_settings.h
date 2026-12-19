@@ -25,7 +25,7 @@ typedef enum {
     SETTING_STARTUP_JINGLE,
     SETTING_SELECTOR_SOUNDS,
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
-    SETTING_RUN_BUTTON,      /* bool QOL: hold Run to walk faster on the overworld */
+    SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_CONTEXT_ACTION,
     SETTING_SKIP_REMINDER_CALLS,

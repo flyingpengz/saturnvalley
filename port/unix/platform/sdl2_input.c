@@ -534,7 +534,14 @@ void platform_input_poll(void) {
     bool run = action_held(ACT_RUN, kb, alt, &held);
     if (run_injected)
         run = run_injected_held;
-    qol_run_held = settings_get(SETTING_RUN_BUTTON) && run;
+    static bool run_down, running;
+    int mode = settings_get(SETTING_RUN_BUTTON);
+    if (mode != 2)
+        running = false;
+    else if (run && !run_down && !was_in_menu)
+        running = !running;
+    run_down = run;
+    qol_run_held = mode == 2 ? running : mode == 1 && run;
 }
 
 /* ---- Scripted controller tests ----
