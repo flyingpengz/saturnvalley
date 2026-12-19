@@ -5,15 +5,20 @@
 SaturnValley uses a native C engine. First launch builds game data offline
 from your own unmodified US EarthBound ROM. No ROM or save is included.
 
-## [v0.3.2 release notes and downloads](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.2)
+## [Android v0.3.3 release notes](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.3)
 
-**New in 0.3.2** — An animated setup screen guides you through ROM selection
-and offline setup. Windows also accepts drag-and-drop. To rebuild game data,
-open **F1 > States > Setup & Repair**.
+**New in 0.3.3** — Launch on the screen you want to play on, then enable
+**F1 > Video > Dual screen**. A compatible second Android display shows
+party HP and PP, the Town Map once acquired, and shortcuts for Goods,
+States, Run, fast-forward and settings. Tap the map to expand it or
+choose **Touch pad** for controls. Dual screen defaults to Off.
+
+Tested with virtual displays. Physical AYN Thor testing is pending.
+[Display requirements and controls](port/android/README.md)
 
 ### Android preview
 
-Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.2/SaturnValley-Android.apk)
+Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.3/SaturnValley-Android.apk)
 on Android 9 or newer (ARM64 or x86_64) with an up-to-date Android System WebView.
 Tap **Select EarthBound ROM**, choose your US EarthBound `.sfc` or `.smc`, and keep the app
 open for a few minutes. Setup runs directly on the device. Android currently
@@ -29,7 +34,7 @@ Tested on an Android 15 virtual device at both Galaxy Z Fold7 display sizes
 with a virtual Xbox-style gamepad. Physical device testing is still pending.
 [Android build instructions](port/android/README.md)
 
-### Windows
+### Windows v0.3.2
 
 Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.2/SaturnValley-Windows-x64.zip)
 and launch `SaturnValley.exe`. Windows includes the MaternalBound Redux preview.

@@ -1512,10 +1512,17 @@ StepResult mode_step_overworld(ModeState *mst) {
             if (ow.input_disable_frame_counter > 0) {
                 ow.input_disable_frame_counter--;
             } else if (!ow.pending_interactions) {
-                if ((core.pad1_pressed & PAD_A) || (qol_context_action && (core.pad1_pressed & PAD_Y))) {
+                bool goods = (platform_input_get_aux() & AUX_GOODS) != 0;
+                if (goods || (core.pad1_pressed & PAD_A) || (qol_context_action && (core.pad1_pressed & PAD_Y))) {
                     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
                     g_mode_push_init.pause_menu.phase =
                         qol_context_action && !(core.pad1_pressed & PAD_Y) ? PM_CONTEXT : PM_ENTER;
+                    if (goods) {
+                        /* Use the same inline result as selecting Goods. */
+                        g_mode_push_init.pause_menu.phase = PM_ENTER;
+                        g_mode_push_init.pause_menu.result_ready = 1;
+                        g_mode_push_init.pause_menu.result = 2;
+                    }
                     st->phase = OWP_POST_TELEPORT;
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_PAUSE_MENU, &g_mode_push_init);
                 } else if ((core.pad1_pressed & PAD_CANCEL) &&

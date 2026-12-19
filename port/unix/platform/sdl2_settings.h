@@ -34,6 +34,9 @@ typedef enum {
     SETTING_SELECTOR_CONTRAST,
     SETTING_SKIP_SELECTOR,
     SETTING_MENU_HINT_SHOWN, /* bool, not in the menu: the "Press F1" hint was seen */
+#ifdef __ANDROID__
+    SETTING_DUAL_SCREEN,
+#endif
     SETTING_COUNT
 } SettingId;
 

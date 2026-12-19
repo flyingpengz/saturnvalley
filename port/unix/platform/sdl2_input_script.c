@@ -1420,6 +1420,7 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else if (strcmp(arg, "F5") == 0) *aux |= AUX_DEBUG_TOGGLE;
         else if (strcmp(arg, "F6") == 0) *aux |= AUX_SAVESTATE;
         else if (strcmp(arg, "F7") == 0) *aux |= AUX_LOAD_STATE;
+        else if (strcmp(arg, "GOODS") == 0) *aux |= AUX_GOODS;
         else if (strcmp(arg, "TAB") == 0) *aux |= AUX_FAST_FORWARD;
         else script_error("unknown aux '%s'", arg);
     } else if (strcmp(cmd, "mouse") == 0) {

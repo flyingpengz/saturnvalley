@@ -36,6 +36,11 @@ void menu_set_open(bool open);
 /* Draw the menu (or the first-launch hint) on the current render target,
  * after the game picture and before SDL_RenderPresent. */
 void menu_render(void);
+#ifdef __ANDROID__
+void companion_tick(void);
+uint16_t companion_take_aux(void);
+void menu_companion_states(void);
+#endif
 void menu_allow_setup(bool allow);
 void menu_root_boundary(void);
 

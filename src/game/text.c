@@ -3383,6 +3383,10 @@ StepResult mode_step_pause_menu(ModeState *ms) {
 
         case PM_ENTER:
             pm_enter(st);
+            if (st->result_ready) {
+                set_window_focus(0);
+                st->phase = PM_MAIN_RESULT;
+            }
             continue;
 
         case PM_MAIN:

@@ -94,6 +94,10 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_SELECTOR_CONTRAST] = {"ui.selector_contrast", "High contrast", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SKIP_SELECTOR] = {"ui.skip_selector", "Skip game selector", "Video", SETTING_BOOL, 0, 0, 1, NULL,
                                "Start this game directly. Change Game opens the selector once."},
+#ifdef __ANDROID__
+    [SETTING_DUAL_SCREEN] = {"video.dual_screen", "Dual screen", "Video", SETTING_BOOL, 0, 0, 1, NULL,
+                             "Show party, town map and shortcuts on a second Android display."},
+#endif
     [SETTING_MENU_HINT_SHOWN] = {"ui.menu_hint_shown", "Menu hint shown", NULL, SETTING_BOOL, 0, 0, 1,
                                  NULL, NULL},
 };

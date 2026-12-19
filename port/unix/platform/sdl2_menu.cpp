@@ -1553,9 +1553,20 @@ static void draw_hint(void) {
 
 #include "sdl2_selector.inl"
 
+#ifdef __ANDROID__
+void menu_companion_states(void) {
+    if (capture_action >= 0 || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return;
+    current_tab = IM_ARRAYSIZE(tabs) - 1;
+    menu_set_open(true);
+}
+#endif
+
 void menu_render(void) {
     if (!ready)
         return;
+#ifdef __ANDROID__
+    companion_tick();
+#endif
     bool hint = hint_until != 0;
     if (hint && SDL_TICKS_PASSED(SDL_GetTicks(), hint_until)) {
         hint_until = 0;

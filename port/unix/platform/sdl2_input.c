@@ -490,6 +490,10 @@ void platform_input_poll(void) {
     if (held.stick_y < 0) pad |= PAD_UP;
     if (held.stick_y > 0) pad |= PAD_DOWN;
     uint16_t aux = 0;
+#ifdef __ANDROID__
+    uint16_t companion = companion_take_aux();
+    if (!was_in_menu) aux |= companion;
+#endif
     if (action_held(ACT_FAST_FORWARD, kb, alt, &held)) aux |= AUX_FAST_FORWARD;
     if (action_held(ACT_QUICK_SAVE, kb, alt, &held)) aux |= AUX_SAVESTATE;
     if (action_held(ACT_QUICK_LOAD, kb, alt, &held)) aux |= AUX_LOAD_STATE;
@@ -538,7 +542,7 @@ void platform_input_poll(void) {
     int mode = settings_get(SETTING_RUN_BUTTON);
     if (mode != 2)
         running = false;
-    else if (run && !run_down && !was_in_menu)
+    else if (((run && !run_down) || (aux & AUX_TOGGLE_RUN)) && !was_in_menu)
         running = !running;
     run_down = run;
     qol_run_held = mode == 2 ? running : mode == 1 && run;
