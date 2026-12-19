@@ -51,7 +51,7 @@ static ImGuiStyle base_style;
 
 static const char *const tabs[] = {
     "Video", "Audio", "Controls", "Enhancements",
-#ifdef EB_RUNTIME_ASSETS
+#if defined(EB_RUNTIME_ASSETS) && !defined(__ANDROID__)
     "Mods",
 #endif
 };
@@ -1236,6 +1236,10 @@ static void draw_menu(void) {
         int shown = 0;
         for (int i = 0; i < SETTING_COUNT; i++) {
             const SettingInfo *info = settings_info((SettingId)i);
+#ifdef __ANDROID__
+            if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE || i == SETTING_SKIP_SELECTOR)
+                continue;
+#endif
             if (info->tab && SDL_strcmp(info->tab, tab) == 0) {
                 setting_widget((SettingId)i);
                 shown++;
@@ -1295,10 +1299,12 @@ static void draw_menu(void) {
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
+#ifndef __ANDROID__
         if (SDL_strcmp(tab, "Video") == 0) {
             restart_button(true);
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
+#endif
         if (ImGui::Button("Close"))
             menu_set_open(false);
         item_cursor();

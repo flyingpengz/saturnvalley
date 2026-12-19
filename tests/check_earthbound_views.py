@@ -174,6 +174,10 @@ def check_view(folder, viewport, original):
     assert "Tomorrow I, Pokey" in trace and "meteorite." in trace, viewport
     assert re.search(r"STATE pokey .*modes=\[OVERWORLD\] idle=yes", trace), viewport
     assert "scoot off to bed" in trace, viewport
+    # Offscreen spawns can leave the picture black but wrap the count
+    # when the game clears the map before Ness wakes up.
+    for label in ("night_early", "night_late", "woke"):
+        assert re.search(rf"^STATE {label} .*ow_enemies=0\b", trace, re.M), (viewport, label, "unexpected enemy count")
     for name in ("night_early", "night_late"):
         with Image.open(folder / f"{name}.png") as night:
             assert night.convert("RGB").getbbox() is None, (viewport, name, "sprite during blackout")

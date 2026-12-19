@@ -161,6 +161,11 @@ static int list_controllers(int watch_seconds) {
 }
 
 int main(int argc, char *argv[]) {
+#ifdef __ANDROID__
+    const char *storage = SDL_AndroidGetInternalStoragePath();
+    if (!storage || chdir(storage) != 0)
+        return startup_failed("Cannot access app storage", SDL_GetError());
+#endif
     GameVariant variant = GAME_EARTHBOUND;
     bool explicit_game = false;
     bool profile_info = false;

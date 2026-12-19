@@ -1,27 +1,42 @@
 # SaturnValley
 
-**EarthBound, running natively on your PC.**
+**EarthBound, running natively on Windows and Android.**
 
-SaturnValley runs EarthBound natively on desktop PCs. The engine is written in C.
-First launch builds game data from your own US EarthBound ROM. The private
-v0.2.9 build includes a partial Redux preview. No ROM or save is included.
+SaturnValley uses a native C engine. First launch builds game data offline
+from your own unmodified US EarthBound ROM. No ROM or save is included.
 
-The goal is the definitive way to play EarthBound on PC, with the original game
-as the default and modern extras you can switch on.
+## [v0.3.0 release notes and downloads](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.0)
 
-## [v0.2.9 release notes and Windows download](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.2.9)
+### Android preview
 
-Controllers now work throughout, including the Switch 2 Pro Controller over
-USB or Bluetooth. Start pauses the game, WASD moves, the game is louder, and
-F1 and the game selector have Quit Game.
+Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.0/SaturnValley-Android.apk)
+on Android 9 or newer (ARM64 or x86_64) with an up-to-date Android System WebView.
+Tap **Select ROM**, choose your US EarthBound `.sfc` or `.smc`, and keep the app
+open for a few minutes. Setup runs directly on the device. Android currently
+supports EarthBound only. Saves live inside the app. Install updates over the
+existing app since uninstalling or clearing app data removes your saves.
 
-**Upgrading from v0.2.8?** Save in game, close SaturnValley and back up
+Play in landscape. On near-square foldable displays the controls sit below
+the game. Tap **F1** for settings. Connect an Android-compatible controller
+over USB or Bluetooth and press a button to hide touch controls. Click the
+right stick for settings. Tap the screen or disconnect to restore touch controls.
+
+Tested on an Android 15 virtual device at both Galaxy Z Fold7 display sizes
+with a virtual Xbox-style gamepad. Physical device testing is still pending.
+[Android build instructions](port/android/README.md)
+
+### Windows
+
+Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.0/SaturnValley-Windows-x64.zip)
+and launch `SaturnValley.exe`. Windows includes the MaternalBound Redux preview.
+
+**Upgrading from v0.2.9?** Save in game, close SaturnValley and back up
 `earthbound.srm` from your launch folder. Extract the ZIP into a new folder
 and copy your save there. On Windows, the first in-game save of each session
 keeps the previous save as `earthbound.srm.bak`. Quick states can be
 incompatible across versions.
 
-### Included features
+### Windows features
 
 - **Native Windows build** with first-launch setup that extracts game data from your own ROM.
 - **In-game F1 menu** with video, audio, controls, enhancements and mod settings.
@@ -34,9 +49,9 @@ incompatible across versions.
 Widescreen support is available and still in progress. The full MaternalBound
 Redux experience is planned.
 
-## Choose your game at startup
+## Choose your game at startup on Windows
 
-In v0.2.9, choose **EarthBound** or **MaternalBound Redux
+On Windows, choose **EarthBound** or **MaternalBound Redux
 (Preview)**. MaternalBound Redux is a built-in game: setup prepares both games
 automatically from your original EarthBound ROM, with no Redux download or
 patch import. Use Up/Down and

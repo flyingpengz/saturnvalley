@@ -47,7 +47,12 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../src
                  ${CMAKE_CURRENT_BINARY_DIR}/game_lib)
 
 # Find SDL2
-find_package(SDL2 QUIET)
+if(ANDROID)
+    add_subdirectory("${SV_SDL_SOURCE}" sdl EXCLUDE_FROM_ALL)
+    set(SDL2_FOUND TRUE)
+else()
+    find_package(SDL2 QUIET)
+endif()
 if(NOT SDL2_FOUND)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(SDL2 REQUIRED sdl2)
@@ -60,7 +65,12 @@ endif()
 # link. GLOB_RECURSE + CONFIGURE_DEPENDS works there and matches src/CMakeLists.txt.
 # platform/ has no subdirectories, so this is equivalent to a flat glob.
 file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platform/*.c")
-add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
+if(ANDROID)
+    add_library(earthbound SHARED main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
+    set_target_properties(earthbound PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
+endif()
 
 # SDL supplies UTF-8 filenames. Use the same encoding for UCRT and Win32 file APIs.
 if(MINGW)
@@ -92,7 +102,7 @@ target_link_libraries(earthbound imgui)
 if(TARGET SDL2::SDL2)
     # On Windows SDL.h renames main() to SDL_main(); SDL2main supplies the
     # real WinMain/main entry point that calls it. It must precede SDL2.
-    if(TARGET SDL2::SDL2main)
+    if(TARGET SDL2::SDL2main AND NOT ANDROID)
         target_link_libraries(earthbound SDL2::SDL2main)
     endif()
     target_link_libraries(earthbound SDL2::SDL2)

@@ -115,8 +115,10 @@ until in:SELECTION_MENU 1000 advance
 wait 20
 press A
 wait 600
+state night_early
 shot night_early.png
 wait 80
+state night_late
 shot night_late.png
 until idle 3000 advance
 state woke
