@@ -57,6 +57,15 @@ bool profile_redux_ready(void) {
 #endif
 }
 
+bool profile_redux_native(void) {
+#ifdef EB_RUNTIME_ASSETS
+    GameProfile redux;
+    return profile_locate(&redux, GAME_REDUX) && asset_pack_is_native_redux(redux.pack);
+#else
+    return false;
+#endif
+}
+
 /* Only the launch destination is shared. Never open the other game's INI. */
 static SDL_RWops *choice_file(const char *mode) {
     char *dir = SDL_GetPrefPath(PROFILE_ORG, "Launcher");

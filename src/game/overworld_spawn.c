@@ -15,6 +15,8 @@
  *   INITIATE_ENEMY_ENCOUNTER      — asm/overworld/initiate_enemy_encounter.asm
  */
 
+#include "game/variant.h"
+#include "core/mode_stack.h"
 #include "game/overworld_internal.h"
 #include "game/game_state.h"
 #include "game/battle.h"
@@ -589,6 +591,18 @@ static bool outside_native_spawn(int16_t col, int16_t row) {
     return col < col0 || col > col0 + 4 || row < row0 || row > row0 + 4;
 }
 
+/* Redux psi_teleport_disable_enemies.ccs covers both runways. Check the
+ * whole stack so nested scripts cannot open a spawn window. Leave the
+ * map's spawn switch untouched on success, collision and state restore. */
+static bool scroll_spawns_enabled(void) {
+    if (!ow.enemy_spawns_enabled) return false;
+    if (game_variant == GAME_REDUX) {
+        for (int i = 0; i < g_mode_stack.depth; i++)
+            if (g_mode_stack.mode[i] == GAME_MODE_TELEPORT) return false;
+    }
+    return true;
+}
+
 /* SPAWN_HORIZONTAL (asm/overworld/spawn_horizontal.asm).
  * Spawns enemies along new map columns when the camera scrolls horizontally.
  * new_x: the new x position (in 8px tile coordinates).
@@ -597,7 +611,7 @@ void spawn_horizontal(uint16_t new_x, uint16_t y_coord) {
     /* Assembly lines 17-26: Check event flags and spawn enable */
     if (event_flag_get(EVENT_FLAG_MONSTER_OFF)) return;
     if (event_flag_get(EVENT_FLAG_WIN_GIEGU)) return;
-    if (!ow.enemy_spawns_enabled) return;
+    if (!scroll_spawns_enabled()) return;
 
     /* Assembly lines 27-37: Validate y coordinate (must be 8-aligned, in bounds) */
     if ((y_coord & 0x0007) != 0) return;
@@ -664,7 +678,7 @@ void spawn_vertical(uint16_t x_coord, uint16_t new_y) {
     /* Assembly lines 17-26: Check event flags and spawn enable */
     if (event_flag_get(EVENT_FLAG_MONSTER_OFF)) return;
     if (event_flag_get(EVENT_FLAG_WIN_GIEGU)) return;
-    if (!ow.enemy_spawns_enabled) return;
+    if (!scroll_spawns_enabled()) return;
 
     /* Assembly lines 28-38: Validate x coordinate (must be 8-aligned, in bounds) */
     if ((x_coord & 0x0007) != 0) return;

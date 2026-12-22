@@ -14,7 +14,10 @@
  *   12     4    entry count (== ASSET_COUNT)
  *   16     8    ASSET_SET_HASH of the asset path list the pack was built for
  *   24     20   SHA-1 of the ROM (headerless) it was built from
- *   44     4    zero (EarthBound) or RDX1 (Redux preview)
+ *   44     4    zero (EarthBound), RDX1 (Redux preview) or RDX2 (versioned
+ *               Redux, SHA-1 above is the pinned reference image and the
+ *               file ends with a 16-byte footer: "SVRDX2\0\0", u32 data
+ *               revision, u32 CRC32 of all earlier bytes)
  *   48     ...  index: per AssetId, in enum order:
  *                 u32 offset (from file start), u32 size, u16 path length, path
  *                 (a family gap has offset 0, size 0 and an empty path)
@@ -46,6 +49,10 @@ typedef enum {
 
 /* Check a pack's header without loading it. */
 AssetPackStatus asset_pack_probe(const char *path, GameVariant variant);
+
+/* True for a native Redux pack (RDX2), even a stale or damaged one. False for
+ * the preview. */
+bool asset_pack_is_native_redux(const char *path);
 
 /* Load a pack and point embedded_assets[] at its data. On failure, writes a
  * one-line reason to err (if given) and leaves the table untouched. The data

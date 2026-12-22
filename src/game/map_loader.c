@@ -17,6 +17,7 @@
  */
 
 #include "game/map_loader.h"
+#include "game/variant.h"
 #include "core/viewport.h"
 #include "core/memory.h"
 #include "game/door.h"
@@ -661,6 +662,17 @@ static uint8_t collision_flags_at(int16_t world_tx, int16_t world_ty) {
     uint32_t arr_off = (uint32_t)ml.tile_collision_buffer[block_id] + ((uint16_t)world_ty & 3) * 4 +
                        ((uint16_t)world_tx & 3);
     return arr_off < collision_arrangement_table_size ? collision_arrangement_table[arr_off] : 0;
+}
+
+/* Collision byte of any 8px tile, for QA tools that plan routes beyond the
+ * loaded collision ring. 0xFF: the tile lies in another tileset's area, so
+ * its collision is unknown until the player gets there. */
+uint8_t map_collision_flags_at(int16_t tile_x, int16_t tile_y) {
+    uint32_t tp_index = (uint32_t)((uint16_t)tile_y >> 4) * 32 + ((uint16_t)tile_x >> 5);
+    if (!tilesetpalette_data || tp_index >= tilesetpalette_size ||
+        (tilesetpalette_data[tp_index] >> 3) != (uint8_t)ml.loaded_tileset_combo)
+        return 0xFF;
+    return collision_flags_at(tile_x, tile_y);
 }
 
 static bool collision_tables_ready(void) {
@@ -1786,6 +1798,13 @@ static void get_colour_average(const uint16_t *colors, int num_colors,
  * The caller will overwrite ert.palettes[32..127] with the actual map palette
  * afterwards, so this write is temporary. */
 static void prepare_average_for_sprite_palettes(void) {
+    if (game_variant == GAME_REDUX) {
+        /* palette_tint_fix.ccs: always compare with EarthBound's own palette. */
+        ml.saved_colour_average_red = 0x8A;
+        ml.saved_colour_average_green = 0x96;
+        ml.saved_colour_average_blue = 0x74;
+        return;
+    }
     const uint8_t *pal_data = ASSET_DATA(ASSET_MAPS_PALETTES(1));
     size_t pal_size = ASSET_SIZE(ASSET_MAPS_PALETTES(1));
     if (!pal_data || pal_size < BPP4PALETTE_SIZE * 6) {
@@ -2105,8 +2124,11 @@ void load_your_sanctuary_location(uint16_t sanctuary_idx) {
     if (ml.loaded_your_sanctuary_locations[sanctuary_idx]) return;
     if (!tilesetpalette_data || !tileset_table_data) return;
 
-    uint16_t v0 = your_sanctuary_tile_data[sanctuary_idx][0];
-    uint16_t v1 = your_sanctuary_tile_data[sanctuary_idx][1];
+    /* redux_changes.ccs: EarthBound has Milky Well and Rainy Circle swapped */
+    unsigned place = sanctuary_idx;
+    if (game_variant == GAME_REDUX && (place == 2 || place == 3)) place ^= 1;
+    uint16_t v0 = your_sanctuary_tile_data[place][0];
+    uint16_t v1 = your_sanctuary_tile_data[place][1];
 
     /*
      * --- Step 1: Look up tileset_combo and palette from GLOBAL_MAP_TILESETPALETTE_DATA ---
@@ -2869,6 +2891,9 @@ void scroll_map_to_position(uint16_t bg_x, uint16_t bg_y) {
  *
  * cam_x_pixels, cam_y_pixels: camera center in world pixels. */
 void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
+    /* enemy_in_walls_fix.ccs: spawn where the collision tiles are loaded. */
+    const int spawn_right = game_variant == GAME_REDUX ? 1 : 8;
+    const int spawn_below = game_variant == GAME_REDUX ? 5 : 8;
     /* Step 1: Compute BG scroll positions and update PPU registers.
      * Assembly lines 14-20: BG1/2_X/Y_POS = scroll params. */
     int16_t scroll_x = (int16_t)(cam_x_pixels - EB_VIEWPORT_CENTER_X);
@@ -2899,7 +2924,7 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
                                   (int16_t)(band_target_y - 16));
             spawn_npcs_in_column(ml.screen_left_x + EB_VIEWPORT_WIDTH / 8 + npc_side_tiles(), target_y_tile - 1);
             /* Assembly lines 89-96: SPAWN_VERTICAL */
-            spawn_vertical((uint16_t)(ml.screen_left_x + (EB_VIEWPORT_WIDTH / 8 + 8)),
+            spawn_vertical((uint16_t)(ml.screen_left_x + EB_VIEWPORT_WIDTH / 8 + spawn_right),
                            (uint16_t)(target_y_tile - 8));
         } else {
             /* Scrolling LEFT: SCREEN_LEFT_X > target.
@@ -2925,7 +2950,7 @@ void map_refresh_tilemaps(uint16_t cam_x_pixels, uint16_t cam_y_pixels) {
             spawn_npcs_in_row(target_x_tile, ml.screen_top_y + EB_VIEWPORT_HEIGHT / 8 + npc_bottom_tiles());
             /* Assembly lines 181-188: SPAWN_HORIZONTAL */
             spawn_horizontal((uint16_t)(target_x_tile - 8),
-                             (uint16_t)(ml.screen_top_y + (EB_VIEWPORT_HEIGHT / 8 + 8)));
+                             (uint16_t)(ml.screen_top_y + EB_VIEWPORT_HEIGHT / 8 + spawn_below));
         } else {
             /* Scrolling UP: SCREEN_TOP_Y > target.
              * Assembly lines 191-228. */

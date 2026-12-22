@@ -1,0 +1,90 @@
+# Change clothes and check the present in Tracy's room.
+65 LEFT
+press A
+wait 36
+until idle 2500 advance
+until in:DOOR_TRANSITION 200 LEFT
+until idle 450 advance
+61 LEFT
+until in:DOOR_TRANSITION 80 UP
+until idle 400 advance
+20 UP
+125 LEFT
+3 DOWN
+press A
+# A checks the present in Redux.
+wait 132
+until idle 1700 advance
+press X
+wait 35
+# Select Equip, then the bat.
+press RIGHT
+wait 76
+press A
+wait 45
+press A
+wait 40
+press A
+wait 60
+text
+press B
+wait 45
+press B
+wait 40
+state equipped
+until in:DOOR_TRANSITION 220 RIGHT
+until idle 450 advance
+state hallway
+until in:DOOR_TRANSITION 240 LEFT
+until idle 600 advance
+state downstairs
+# Recruit King and Porky.
+32 DOWN
+144 RIGHT
+20 UP
+state dog
+press A
+wait 216
+text
+press A
+wait 40
+until idle 1500 advance
+state joined
+34 RIGHT
+10 UP
+state pork
+press A
+wait 106
+until idle 2200 advance
+# Approach the door, then answer the phone.
+16 DOWN
+47 RIGHT
+40 UP
+30 RIGHT
+wait 120
+20 DOWN
+84 LEFT
+38 UP
+12 LEFT
+5 UP
+press A
+wait 161
+text
+until idle 3500 advance
+22 DOWN
+81 RIGHT
+25 UP
+# Pins the walk to the meteorite: battles on the way cut a walk short.
+rng 39696 64900
+fc 61
+until in:DOOR_TRANSITION 80 RIGHT
+until idle 500 advance
+state departure
+# Walk into the encounter and confirm Bash until control returns.
+13 DOWN+LEFT
+49 DOWN
+48 LEFT
+until in:BATTLE_MENU 1500 DOWN+LEFT
+state fight
+until idle 6500 A|-
+state victory

@@ -1,0 +1,99 @@
+# Save 29 starts inside. Read progression before suppressing roaming enemies.
+flag 24
+flag 151
+flag 218
+flag 274
+flag 606
+flag 756
+flag 11 1
+# Stage the approach to Brickroad.
+teleport 1664 8240 0
+wait 12
+state face
+press L
+until idle 2400 advance
+state offer
+flag 24
+flag 445
+flag 507
+# Take the Return Hole, then skip to the ground floor exit.
+teleport 1616 8544 4
+wait 10
+until in:DOOR_TRANSITION 50 DOWN
+until idle 1500 advance
+state hole
+teleport 4560 904 4
+wait 10
+until in:DOOR_TRANSITION 60 DOWN
+until idle 2000 advance
+state outside
+flag 756
+flag 662
+# Walk into the palms and check Dungeon Man before talking to the warrior.
+teleport 1488 5728 4
+wait 10
+45 DOWN
+until idle 3000 advance
+state trees
+flag 274
+flag 756
+flag 662
+teleport 1488 5700 0
+wait 12
+press L
+until idle 1500 advance
+state stuck
+flag 151
+# Decline, then accept the river crossing.
+teleport 1736 5796 0
+wait 12
+state warrior
+press L
+until in:SELECTION_MENU 2200 advance
+wait 25
+press RIGHT
+wait 25
+press A
+until idle 800 advance
+state no
+flag 151
+flag 762
+press L
+until in:SELECTION_MENU 2200 advance
+wait 25
+press A
+until idle 800 advance
+# Check the unlock and enter through the stranded Dungeon Man.
+state yes
+flag 151
+flag 762
+teleport 1488 5700 0
+wait 12
+press L
+until idle 1800 advance
+state return
+# Stage the approach to Brickroad.
+teleport 1664 8240 0
+wait 12
+press L
+until idle 1500 advance
+state instructions
+# Take the Goodbye Exit. Skip connecting floors to the submarine.
+teleport 1744 8512 4
+wait 10
+until in:DOOR_TRANSITION 50 DOWN
+until idle 1500 advance
+state goodbye
+teleport 4168 100 0
+wait 12
+state sub
+press L
+until idle 6500 advance
+state landed
+flag 218
+flag 542
+flag 762
+flag 11
+16 DOWN
+until idle 800 advance
+state moved

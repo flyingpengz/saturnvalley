@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from check_smooth_camera import BOOT, EXE, ROOT
@@ -639,7 +640,8 @@ def main():
         original = {}
         battles = {}
         teleports = {}
-        for viewport in SIZES:
+
+        def check_size(viewport):
             check_intro(root / f"intro-{viewport}", viewport, original)
             check_view(root / viewport, viewport, original)
             check_battles(root / viewport, viewport, battles)
@@ -648,6 +650,12 @@ def main():
             check_services(root / viewport, viewport)
             check_teleport(root / viewport, viewport, teleports)
             check_routes(root / viewport, viewport)
+
+        # The sizes share only the pictures they are compared with. The last
+        # one also reads the 432x240 files, so it waits for the others.
+        with ThreadPoolExecutor(len(SIZES) - 1) as pool:
+            list(pool.map(check_size, SIZES[:-1]))
+        check_size(SIZES[-1])
         check_switches(root / "496x224")
 
 

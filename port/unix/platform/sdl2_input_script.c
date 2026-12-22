@@ -33,6 +33,9 @@
  *                      text          any window text was printed
  *                      said:WORD     printed text contained WORD
  *                      battle        an enemy was touched / a battle started
+ *                      x<N x>N y<N y>N  the leader's world pixel position
+ *                                    has passed N, or a battle started
+ *                                    (for walking routes)
  *   end | quit       stop playback and quit the game
  *
  * Instant commands (take no frame; they act on the state after all earlier
@@ -48,12 +51,17 @@
  *   state [LABEL]    print STATE/PARTY/FOLLOW(/NEAR/ENEMIES) lines
  *   text             print the text in every open window (WIN) and the
  *                    active menu (MENU)
+ *   say ADDR         run the text script at SNES address ADDR (hex), as
+ *                    talking to an NPC would
  *   sync ID          print "SYNC ID" (the session driver waits for it)
  *   note TEXT        print "> TEXT" verbatim (pt.py logs each command batch)
  *   mark TEXT        print "MARK n=FRAMES frame=F TEXT": FRAMES is the number
  *                    of frames recorded so far (pt.py video chapters)
  *   record on|off    resume / pause --record-video/--record-audio
  *   frac             print FRAC: the leader's and entity slot 24's sub-pixel x,y
+ *   ents             print ENT lines: every entity with a script (slot, event
+ *                    script id, sprite, NPC id, position, vars 0-7), to see
+ *                    what a stuck cutscene's actors are waiting on
  *   padlog FILE|off  write the pad of every later frame to FILE (one hex
  *                    word per line), for turning an 'until' run into a
  *                    fixed-length autodiff body (playtest/padlog_body.py)
@@ -66,9 +74,12 @@
  *   status CHAR GROUP VALUE
  *                    set afflictions[GROUP-1] = VALUE (GROUP 1-7, numbered as
  *                    the text CCs; 0 clears), or party_status if GROUP is 8.
- *                    In a battle, also sets the member's battler
+ *                    In a battle, also sets the member's battler (a
+ *                    shield gets one hit left)
  *   debug on|off     set ow.debug_flag (no debug menu, unlike aux F5)
  *   money N          set money on hand
+ *   sfx N            play sound effect N (1-127)
+ *   music [N]        print the current song / play song N (0-191; 0 stops)
  *   rng [A B]        print / set the game RNG state (rng_state.a/.b, the
  *                    asm's RAND_A/RAND_B), for seeding port vs emu runs
  *   ehp ENEMY N      in a battle, set enemy [ENEMY]'s HP and HP target
@@ -83,6 +94,7 @@
  *                    put the pointer on game-picture pixel (X,Y) for this frame;
  *                    'click' also presses the left button (the menu or battle
  *                    target under it is picked), 'move' only hovers
+ *   stamina          print Redux's running state
  *   run on|off       hold or release the Run action (the QOL run button)
  *
  * Root-boundary commands (applied between frames, at the main loop root):
@@ -112,6 +124,12 @@
  *                    change a setting for this run, as the F1 menu does (KEY
  *                    as in settings.ini, e.g. gameplay.context_action 1);
  *                    headless runs never write settings.ini
+ *   colmap X0 Y0 X1 Y1 PATH
+ *                    write the collision byte of every 8px tile between world
+ *                    pixels (X0,Y0) and (X1,Y1) to PATH: u16 tile x, tile y,
+ *                    width, height, then one byte per tile (0xC0 = solid).
+ *                    For route planning; tiles in another tileset's area
+ *                    read 0xFF (unknown)
  *   snap NAME | restore NAME
  *                    save / load an in-process savestate at snaps/NAME.*
  *
@@ -142,6 +160,7 @@
 #include "game/inventory.h"
 #include "game/map_loader.h"
 #include "game/overworld.h"
+#include "game/position_buffer.h"
 #include "game/text.h"
 #include "game/window.h"
 #include "game_main.h"
@@ -180,7 +199,7 @@ static int press_left;
 static int press_phase;
 
 /* Active 'until' command */
-enum { UC_IN, UC_OUT, UC_IDLE, UC_INPUT, UC_TEXT, UC_SAID, UC_BATTLE };
+enum { UC_IN, UC_OUT, UC_IDLE, UC_INPUT, UC_TEXT, UC_SAID, UC_BATTLE, UC_POS };
 static bool until_active;
 static int until_kind;
 static int until_mode;
@@ -188,6 +207,8 @@ static int until_left;
 static int until_elapsed;
 static char until_pattern[128];
 static char until_word[64];
+static char until_axis, until_cmp;  /* UC_POS: 'x'/'y', '<'/'>' */
+static int until_pos;
 
 /* Deferred work */
 static bool capture_waiting;     /* snap/restore issued, waiting for the root boundary */
@@ -360,7 +381,8 @@ static void text_trace(int event, uint16_t window_id, uint8_t eb_char) {
         return;
     }
 
-    char c = (eb_char >= 0x50 && eb_char <= 0xAF) ? eb_char_to_ascii(eb_char) : 0;
+    char c = (eb_char >= 0x50 && eb_char <= 0xCF) ? eb_char_to_ascii(eb_char) : 0;
+    if ((unsigned char)c >= 0x80) c = '?'; /* accented letters */
     if (!c)
         return;
     int y = w->text_y;
@@ -464,6 +486,16 @@ static void line_text(const WindowInfo *w, int y, const TextLine *ln, char *out,
     out[n] = '\0';
 }
 
+/* A window title as ASCII, with accented letters as '?'. */
+static const char *title_text(const WindowInfo *w) {
+    static char out[sizeof(w->title) + 1];
+    size_t n = 0;
+    for (; n < sizeof(w->title) && w->title[n]; n++)
+        out[n] = (unsigned char)w->title[n] < 0x80 ? w->title[n] : '?';
+    out[n] = '\0';
+    return out;
+}
+
 static void print_windows(void) {
     said_flush();
     /* Walk the draw-order list bottom to top */
@@ -478,18 +510,23 @@ static void print_windows(void) {
             if (!buf[0])
                 continue;
             printf("WIN w%u%s%s%s%s| %s\n", w->id, w->id == win.current_focus_window ? "*" : "",
-                   w->title[0] ? " [" : "", w->title, w->title[0] ? "]" : "", buf);
+                   w->title[0] ? " [" : "", title_text(w), w->title[0] ? "]" : "", buf);
             any = true;
         }
         if (!any && w->title[0])
-            printf("WIN w%u| [%s]\n", w->id, w->title);
+            printf("WIN w%u| [%s]\n", w->id, title_text(w));
     }
     /* The focused menu (if a menu is being driven) */
     WindowInfo *f = win.current_focus_window != WINDOW_ID_NONE ? get_window(win.current_focus_window) : NULL;
     if (f && f->menu_count > 0) {
+        printf("MENU_FONT w%u=%u\n", f->id, f->font);
         printf("MENU w%u|", f->id);
-        for (int i = 0; i < f->menu_count && i < 24; i++)
-            printf(" %s%s%s", i == f->current_option ? ">[" : "[", window_menu_item(f, i)->label, "]");
+        for (int i = 0; i < f->menu_count && i < 24; i++) {
+            printf(" %s", i == f->current_option ? ">[" : "[");
+            for (const char *c = window_menu_item(f, i)->label; *c; c++)
+                putchar((unsigned char)*c < 0x80 ? *c : '?'); /* accented letters */
+            putchar(']');
+        }
         printf("\n");
     }
     fflush(stdout);
@@ -559,7 +596,7 @@ static bool waiting_for_input(void) {
 
 static void print_eb(const uint8_t *s, int max) {
     for (int i = 0; i < max && s[i]; i++)
-        putchar(eb_char_to_ascii(s[i]));
+        putchar(s[i] < 0xB0 ? eb_char_to_ascii(s[i]) : '?');
 }
 
 /* Affliction names by group (0-based) and value; NULL = print the number */
@@ -643,7 +680,9 @@ static void print_state(const char *label) {
             continue;
         const CharStruct *c = &party_characters[id - 1];
         printf("%s %u:", i ? " |" : "", id);
-        print_eb(c->name, 5);
+        uint8_t name[CHARACTER_NAME_SIZE + 1];
+        character_name(id - 1, name);
+        print_eb(name, CHARACTER_NAME_SIZE);
         printf(" L%u HP %u/%u PP %u/%u", c->level, c->current_hp, c->max_hp, c->current_pp, c->max_pp);
         print_afflictions(c);
     }
@@ -973,6 +1012,14 @@ static bool until_met(void) {
     case UC_BATTLE:
         return ow.battle_mode || ow.battle_swirl_countdown || ow.enemy_has_been_touched ||
                mode_on_stack(GAME_MODE_BATTLE);
+    case UC_POS: {
+        /* A battle also ends the walk, so a route can fight and replan. */
+        if (ow.battle_mode || ow.battle_swirl_countdown || ow.enemy_has_been_touched ||
+            mode_on_stack(GAME_MODE_BATTLE))
+            return true;
+        int v = until_axis == 'x' ? game_state.leader_x_coord : game_state.leader_y_coord;
+        return until_cmp == '<' ? v < until_pos : v > until_pos;
+    }
     default: return true;
     }
 }
@@ -1054,6 +1101,12 @@ static bool start_until(const char *line) {
         until_kind = UC_TEXT;
     } else if (strcmp(cond, "battle") == 0) {
         until_kind = UC_BATTLE;
+    } else if ((cond[0] == 'x' || cond[0] == 'y') && (cond[1] == '<' || cond[1] == '>') &&
+               isdigit((unsigned char)cond[2])) {
+        until_kind = UC_POS;
+        until_axis = cond[0];
+        until_cmp = cond[1];
+        until_pos = atoi(cond + 2);
     } else {
         script_error("unknown until condition '%s'", cond);
         return false;
@@ -1066,16 +1119,6 @@ static bool start_until(const char *line) {
     snprintf(until_pattern, sizeof(until_pattern), "%s", pattern);
     until_active = true;
     return true;
-}
-
-/* PSI Teleport destination table entry i (from 1; entry 0 is a sentinel),
- * or NULL past the end */
-static const uint8_t *psi_teleport_entry(int i) {
-    size_t off = (size_t)i * PSI_TELEPORT_DEST_ENTRY_SIZE;
-    if (i < 1 || off + PSI_TELEPORT_DEST_ENTRY_SIZE > psi_teleport_dest_size)
-        return NULL;
-    const uint8_t *e = psi_teleport_dest_data + off;
-    return e[0] ? e : NULL;
 }
 
 static CharStruct *party_char(int id) {
@@ -1172,6 +1215,17 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         print_state(arg);
     } else if (strcmp(cmd, "text") == 0) {
         print_windows();
+    } else if (strcmp(cmd, "say") == 0) {
+        /* Run a text script by SNES address, as an NPC or object would. */
+        unsigned long addr = strtoul(arg, NULL, 16);
+        if (!arg[0] || addr < 0x100000 || addr > 0xFFFFFF) {
+            script_error("usage: say ADDR (hex text address)%s", "");
+        } else {
+            /* NPC scripts print into the text window talk_to opens. */
+            create_window(WINDOW_TEXT_STANDARD);
+            freeze_and_queue_text_interaction((uint32_t)addr);
+            printf("SAY %06lX\n", addr);
+        }
     } else if (strcmp(cmd, "sync") == 0) {
         said_flush();
         printf("SYNC %s frame=%u\n", arg, (unsigned)core.frame_counter);
@@ -1238,7 +1292,9 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             print_eb(item->name, ITEM_NAME_LEN);
             if (got) {
                 printf(") -> char %u ", got);
-                print_eb(party_characters[got - 1].name, 5);
+                uint8_t name[CHARACTER_NAME_SIZE + 1];
+                character_name(got - 1, name);
+                print_eb(name, CHARACTER_NAME_SIZE);
                 printf("\n");
             } else if (nv >= 2) {
                 printf(") FAILED: char %d's inventory is full\n", v2);
@@ -1263,6 +1319,39 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
                 else
                     printf(" ----");
             }
+            printf("\n");
+        }
+    } else if (strcmp(cmd, "colmap") == 0) {
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        char path[1024] = "";
+        if (sscanf(line, "%*s %i %i %i %i %1023s", &x0, &y0, &x1, &y1, path) != 5 || x1 < x0 || y1 < y0 ||
+            x0 < 0 || y0 < 0 || x1 >= 0x10000 || y1 >= 0x10000) {
+            script_error("usage: colmap X0 Y0 X1 Y1 PATH%s", "");
+            return true;
+        }
+        uint16_t tx = (uint16_t)(x0 / 8), ty = (uint16_t)(y0 / 8);
+        uint16_t w = (uint16_t)(x1 / 8 - tx + 1), h = (uint16_t)(y1 / 8 - ty + 1);
+        FILE *f = fopen(path, "wb");
+        if (!f) {
+            script_error("cannot write %s", path);
+            return true;
+        }
+        uint8_t head[8] = {(uint8_t)tx, (uint8_t)(tx >> 8), (uint8_t)ty, (uint8_t)(ty >> 8),
+                           (uint8_t)w, (uint8_t)(w >> 8), (uint8_t)h, (uint8_t)(h >> 8)};
+        fwrite(head, 1, sizeof(head), f);
+        for (uint16_t y = 0; y < h; y++)
+            for (uint16_t x = 0; x < w; x++)
+                fputc(map_collision_flags_at((int16_t)(tx + x), (int16_t)(ty + y)), f);
+        fclose(f);
+        printf("COLMAP %s %ux%u tiles from (%u,%u)\n", path, w, h, tx, ty);
+    } else if (strcmp(cmd, "ents") == 0) {
+        for (int i = 0; i < MAX_ENTITIES; i++) {
+            if (entities.script_table[i] < 0)
+                continue;
+            printf("ENT %d script=%d sprite=%d npc=%u pos=(%d,%d) vars=", i, entities.script_table[i],
+                   entities.sprite_ids[i], entities.npc_ids[i], entities.abs_x[i], entities.abs_y[i]);
+            for (int v = 0; v < 8; v++)
+                printf("%s%d", v ? "," : "", entities.var[v][i]);
             printf("\n");
         }
     } else if (strcmp(cmd, "frac") == 0) {
@@ -1339,6 +1428,17 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         if (nv >= 1)   /* bare `money` only reports, like emu.py's */
             game_state.money_carried = (uint32_t)v1;
         printf("MONEY %u\n", (unsigned)game_state.money_carried);
+    } else if (strcmp(cmd, "sfx") == 0) {
+        if (nv < 1 || v1 < 1 || v1 > 127)
+            script_error("usage: sfx N (1-127)%s", "");
+        else
+            play_sfx((uint16_t)v1);
+    } else if (strcmp(cmd, "music") == 0) {
+        if (nv >= 1 && (v1 < 0 || v1 > 191))
+            script_error("usage: music [N] (0-191)%s", "");
+        else if (nv >= 1)
+            change_music((uint16_t)v1);
+        printf("MUSIC %u\n", (unsigned)get_current_music());
     } else if (strcmp(cmd, "hp") == 0 || strcmp(cmd, "pp") == 0) {
         CharStruct *c = nv >= 2 ? party_char(v1) : NULL;
         if (c && cmd[0] == 'h')
@@ -1391,6 +1491,8 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             Battler *b = party_battler(v1 - 1);
             if (b)
                 b->afflictions[v2 - 1] = (uint8_t)v3;
+            if (b && v2 - 1 == STATUS_GROUP_SHIELD)
+                b->shield_hp = v3 ? 1 : 0;
             printf("STATUS char %d group %d = %d", v1, v2, v3);
             if (v3 < 8 && status_names[v2 - 1][v3])
                 printf(" (%s)", status_names[v2 - 1][v3]);
@@ -1445,6 +1547,8 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else
             script_error("usage: run on|off%s", "");
         printf("RUN %s\n", arg);
+    } else if (strcmp(cmd, "stamina") == 0) {
+        redux_stamina_print();
     } else if (strcmp(cmd, "vpad") == 0) {
         char what[32] = "", val[32] = "";
         sscanf(line, "%*s %31s %31s", what, val);
@@ -1493,13 +1597,9 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             settings_set((SettingId)id, value);
         printf("SETTING %s %d\n", key, value);
     } else if (strcmp(cmd, "warps") == 0) {
-        for (int i = 1; psi_teleport_entry(i); i++) {
-            const uint8_t *e = psi_teleport_entry(i);
-            printf("WARP %d ", i);
-            print_eb(e, PSI_TELEPORT_DEST_NAME_LEN);
-            printf(" (%u,%u)\n", read_u16_le(e + PSI_TELEPORT_DEST_NAME_LEN + 2) * 8,
-                   read_u16_le(e + PSI_TELEPORT_DEST_NAME_LEN + 4) * 8);
-        }
+        PsiDestination route;
+        for (int i = 1; psi_menu_destination(i, &route); i++)
+            printf("WARP %d %s (%u,%u)\n", i, route.name, route.x * 8u, route.y * 8u);
     } else if (strcmp(cmd, "viewport") == 0) {
         /* As the settings menu's aspect ratio: takes effect at the next map load */
         int w = 0, h = 0;
@@ -1513,22 +1613,21 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
     } else if (strcmp(cmd, "teleport") == 0 || strcmp(cmd, "warp") == 0) {
         if (cmd[0] == 'w') {
             /* PSI Teleport destination by index or (case-insensitive) name prefix */
-            const uint8_t *e = NULL;
-            for (int i = 1; arg[0] && psi_teleport_entry(i); i++) {
-                char name[PSI_TELEPORT_DEST_NAME_LEN + 1];
-                eb_to_ascii_buf(psi_teleport_entry(i), PSI_TELEPORT_DEST_NAME_LEN, name);
+            PsiDestination route;
+            bool found = false;
+            for (int i = 1; arg[0] && psi_menu_destination(i, &route); i++) {
                 if ((isdigit((unsigned char)arg[0]) && atoi(arg) == i) ||
-                    strncasecmp(name, arg, strlen(arg)) == 0) {
-                    e = psi_teleport_entry(i);
+                    strncasecmp(route.name, arg, strlen(arg)) == 0) {
+                    found = true;
                     break;
                 }
             }
-            if (!e) {
+            if (!found) {
                 script_error("unknown warp '%s' (see 'warps')", arg);
                 return true;
             }
-            teleport_x = read_u16_le(e + PSI_TELEPORT_DEST_NAME_LEN + 2) * 8;
-            teleport_y = read_u16_le(e + PSI_TELEPORT_DEST_NAME_LEN + 4) * 8;
+            teleport_x = route.x * 8;
+            teleport_y = route.y * 8;
             teleport_dir = 4;
         } else {
             if (nv < 2) {

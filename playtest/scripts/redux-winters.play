@@ -1,0 +1,73 @@
+# Save 11. Approach Dr. Andonuts, decline a donut and answer Yes to Stonehenge.
+flag 127
+flag 14
+flag 781
+teleport 7986 2880 4
+wait 2
+17 DOWN
+state lab
+press A
+wait 36
+until in:SELECTION_MENU 2500 advance
+wait 25
+text
+press RIGHT
+wait 25
+press A
+wait 45
+until in:SELECTION_MENU 2500 advance
+wait 25
+text
+press A
+until idle 3000 advance
+state ready
+flag 127
+# Board the Sky Walker and let the full flight play.
+11 UP
+98 LEFT
+6 UP
+state launch
+48 LEFT
+until in:SELECTION_MENU 15000 advance
+wait 25
+text
+state jail
+press A
+wait 45
+until idle 4000 advance
+state joined
+flag 14
+flag 47
+# Use Goods with Jeff as the owner. This save has no Key Items menu.
+teleport 6859 10034 0
+wait 20
+state door
+flag 541
+press X
+wait 61
+press A
+wait 40
+text
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+wait 30
+press DOWN
+wait 25
+press DOWN
+wait 25
+text
+press A
+wait 35
+text
+press A
+wait 45
+until idle 2600 advance
+state open
+flag 541
+until in:DOOR_TRANSITION 60 UP
+until idle 900 advance
+state beyond

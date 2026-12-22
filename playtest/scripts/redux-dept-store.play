@@ -1,0 +1,68 @@
+# Save 18. Enter the store and ride both escalators to arm the blackout.
+flag 146
+flag 776
+flag 57
+flag 139
+teleport 3616 4320 0
+wait 20
+state outside
+until in:DOOR_TRANSITION 65 UP
+until idle 1900 advance
+state lobby
+32 DOWN
+270 LEFT
+29 UP
+state line
+70 LEFT
+wait 300
+state up
+17 UP
+state align
+60 RIGHT
+wait 300
+state down
+170 RIGHT
+until idle 3500 advance
+state dark
+flag 57
+flag 776
+flag 555
+# Skip to the office. Use Auto Fight without modifying either side.
+teleport 5984 5096 0
+wait 20
+17 UP
+state office
+press A
+wait 136
+text
+until in:BATTLE_MENU 2800 advance
+state fight
+wait 30
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 14000 advance
+state won
+flag 139
+flag 57
+flag 556
+flag 776
+flag 497
+# Leave the office and then the store through their respective doors.
+teleport 6080 5096 2
+wait 20
+until in:DOOR_TRANSITION 70 RIGHT
+until idle 1400 advance
+state lit
+flag 555
+teleport 5264 6840 2
+wait 20
+until in:DOOR_TRANSITION 80 RIGHT
+until idle 2000 advance
+state street
+flag 556
+flag 60
+flag 145

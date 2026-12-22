@@ -7,6 +7,7 @@
 #include "entity/sprite.h"
 #include "data/event_script_data.h"
 #include "game/game_state.h"
+#include "game/variant.h"
 #include "game/fade.h"
 #include "game/audio.h"
 #include "game/map_loader.h"
@@ -306,6 +307,10 @@ int16_t cr_cycle_entity_palette(int16_t ent, int16_t scr,
     int16_t total_frames = entities.var[2][offset];
 
     uint16_t src_off = (uint16_t)(frame * BPP4PALETTE_SIZE);
+    /* m2_title_screen_movements.ccs ASM_var3_buffer_hijack: the colors of the
+     * "2" sit at BUFFER+$1000. */
+    if (game_variant == GAME_REDUX && entities.var[3][offset] == 3)
+        src_off += 0x1000;
     uint16_t dst_idx = (uint16_t)(target_pal * 16);
 
     if (src_off + BPP4PALETTE_SIZE <= BUFFER_SIZE && dst_idx + 16 <= 256) {

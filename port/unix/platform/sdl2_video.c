@@ -438,7 +438,8 @@ bool platform_video_init(void) {
     }
 
     window = SDL_CreateWindow(
-        game_variant == GAME_REDUX ? "MaternalBound Redux Preview - EarthBound story" : "EarthBound",
+        game_variant != GAME_REDUX ? "EarthBound" :
+        profile_redux_native() ? "MaternalBound Redux" : "MaternalBound Redux Preview - EarthBound story",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         EB_VIEWPORT_WIDTH * settings_get(SETTING_WINDOW_SCALE),
         EB_VIEWPORT_HEIGHT * settings_get(SETTING_WINDOW_SCALE),

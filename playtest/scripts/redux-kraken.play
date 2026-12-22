@@ -1,0 +1,51 @@
+# Save 27. Skip the walk to the sailor in Toto. Decline his first offer.
+flag 16
+flag 187
+flag 217
+flag 557
+teleport 7264 2920 4
+wait 10
+state dock
+press L
+until in:SELECTION_MENU 2400 advance
+wait 20
+text
+state offer
+press RIGHT
+wait 25
+text
+press A
+until idle 1600 advance
+state declined
+flag 557
+flag 217
+state retry
+# Accept the repeat offer and let the voyage run through the interruption.
+press L
+until in:SELECTION_MENU 2400 advance
+wait 20
+text
+press A
+until in:BATTLE_MENU 12000 advance
+state kraken
+flag 217
+flag 542
+flag 543
+flag 11
+state boarding_complete
+# Select Auto Fight without changing boss or party stats.
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 18000 advance
+state landed
+flag 217
+flag 542
+flag 543
+flag 11
+12 LEFT
+state shore

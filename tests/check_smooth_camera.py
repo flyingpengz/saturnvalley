@@ -156,7 +156,7 @@ PHONE = [
     "20 UP",
     "wait 10",
 ]
-CALL = ["press A", "wait 30", "press A", "until in:SELECTION_MENU 900 advance", "wait 15"]
+CALL = ["press L", "wait 36", "until in:SELECTION_MENU 900 advance", "wait 15"]
 DELIVERY = (
     CALL
     + presses("DOWN", "DOWN")

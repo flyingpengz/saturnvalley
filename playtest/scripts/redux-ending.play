@@ -1,0 +1,87 @@
+# Save 36: the way home, the credits and the last scene.
+flag 11 1
+teleport 192 6056 0
+wait 10
+until idle 300
+until in:DOOR_TRANSITION 60 UP
+until idle 3000
+teleport 4224 1000 0
+wait 20
+until idle 300
+until in:PROCESS_INTERACTION 90 UP
+until in:BATTLE 6000 advance
+wait 150
+until input 1500 advance
+wait 20
+# The debug win skips the fight, which redux-giygas.play covers.
+debug on
+wait 10
+2 SELECT+START
+until in:SELECTION_MENU 25000 advance
+debug off
+wait 30
+text
+state escort
+press A
+until idle 3000 advance
+wait 30
+state free
+teleport 2060 7160 0
+wait 20
+until idle 300
+until y<7130 60 UP
+until x>2135 90 RIGHT
+until in:PROCESS_INTERACTION 60 UP
+state gate
+until idle 6000 advance
+state alone
+flag 638
+# Mom, the album, the cast and the credits.
+teleport 7588 358 0
+wait 12
+6 UP
+state home
+press L
+until idle 4000 advance
+state mom
+flag 643
+flag 753
+press L
+until in:SELECTION_MENU 2000 advance
+wait 30
+text
+press A
+until idle 60000 advance
+state post
+flag 295
+flag 763
+flag 781
+digest
+# Down to the living room for the last scene.
+20 DOWN
+300 LEFT
+10 RIGHT
+10 UP
+100 LEFT
+20 RIGHT
+30 UP
+100 UP+LEFT
+440 LEFT
+50 DOWN
+state hall
+140 RIGHT
+60 UP
+8 DOWN
+300 RIGHT
+wait 3
+16 DOWN
+72 RIGHT
+8 UP+RIGHT
+8 UP
+8 UP+RIGHT
+287 RIGHT
+state down
+# "THE END... ?" stays up for good, so wait for its map and stop there.
+until x<3300 6000 advance
+wait 300
+state final

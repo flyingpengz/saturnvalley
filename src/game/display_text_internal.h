@@ -17,6 +17,14 @@
 
 /* ---- Script reader helpers (display_text.c) ---- */
 uint8_t script_read_byte(ScriptReader *r);
+uint32_t redux_key_items_script(void);
+uint32_t redux_tools_script(void);
+uint8_t redux_item_determiner(uint32_t item);
+/* Address of one of Redux's naming keyboard layouts, or 0 without it */
+uint32_t redux_naming_layout(int index);
+/* Whether attack PSI is called PK */
+bool redux_pk_names(void);
+uint8_t redux_script_destination(uint8_t destination);
 bool redux_operands_available(ScriptReader *r, size_t count);
 void redux_window_title(ScriptReader *r, uint8_t sub);
 uint16_t script_read_word(ScriptReader *r);

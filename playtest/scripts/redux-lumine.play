@@ -1,0 +1,83 @@
+# Save 32: the hole to Lumine Hall is open and Paula has the Tendakraut.
+flag 11 1
+flag 153
+flag 196
+flag 188
+flag 220
+flag 616
+flag 651
+digest
+teleport 136 416 0
+wait 12
+4 UP
+wait 3
+press L
+until idle 1200 advance
+# Skip the cave walk. Use Auto Fight without modifying either side.
+teleport 3520 200 6
+wait 12
+state boss
+press L
+until in:BATTLE_MENU 3000 advance
+state battle
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 22000 advance
+state victory
+flag 196
+flag 188
+teleport 3222 141 6
+wait 12
+until in:DOOR_TRANSITION 120 LEFT
+until idle 800 advance
+state hall
+200 LEFT
+30 UP
+# Movement stops at the sanctuary trigger. The wall text scrolls by.
+until in:PROCESS_INTERACTION 900 LEFT
+state glow
+until idle 9000 advance
+state melody
+flag 188
+hpt
+# Show the rolling counters before checking final HP and PP.
+press X
+until in:SELECTION_MENU 120
+wait 30
+press B
+until idle 500 advance
+state healed
+# Walk on into the hole.
+until in:DOOR_TRANSITION 600 LEFT
+until in:TEXT_DELAY 600
+until idle 6000 advance
+state fallen
+flag 220
+# Skip the walk to the dinosaur cage. Step up to the gate.
+teleport 2336 2720 0
+wait 12
+state cage
+until in:DISPLAY_TEXT 80 UP
+until idle 5000 advance
+state freed
+flag 616
+flag 651
+digest
+until y<2640 120 UP
+state inside
+teleport 2368 2620 0
+wait 12
+4 UP
+wait 3
+state stone
+press L
+wait 90
+text
+until idle 5000 advance
+state told
+flag 423

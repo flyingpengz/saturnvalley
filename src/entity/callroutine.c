@@ -19,6 +19,7 @@
 #include "entity/script.h"
 #include "entity/buffer_layout.h"
 #include "game/text.h"
+#include "game/variant.h"
 #include "entity/sprite.h"
 #include "data/event_script_data.h"
 #include "game/game_state.h"
@@ -35,6 +36,7 @@
 #include "core/log.h"
 #include "core/mode_stack.h"
 #include "game/battle.h"
+#include "game/battle_internal.h"
 #include "game/fade.h"
 #include "game/flyover.h"
 #include "game/ending.h"
@@ -243,6 +245,9 @@ _Static_assert(BUF_PORTRAIT_COLUMNS_SIZE ==
  * which has no terminator for a 5-letter name and runs on into the level/exp
  * bytes). Bounded by the struct. */
 static uint16_t portrait_name_strlen(void) {
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    if (character_name_max() == CHARACTER_NAME_SIZE) /* terminated in Redux */
+        return (uint16_t)character_name(0, name);
     const uint8_t *p = (const uint8_t *)&party_characters[0];
     uint16_t n = 0;
     while (n < sizeof(party_characters[0]) && p[n] != 0)
@@ -305,13 +310,13 @@ static uint16_t render_character_name_display(void) {
     vwf_x = 0;
     memset(vwf_buffer, 0xFF, 1024);
 
-    uint16_t name_len = portrait_name_strlen();
-    if (name_len > 5) name_len = 5;
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    uint16_t name_len = (uint16_t)character_name(0, name);
 
     for (int i = 0; i < PORTRAIT_PREFIX_LEN; i++)
         portrait_render_font_glyph(text[i]);
     for (uint16_t i = 0; i < name_len; i++)
-        portrait_render_font_glyph(party_characters[0].name[i]);
+        portrait_render_font_glyph(name[i]);
     for (int i = 0; i < PORTRAIT_SUFFIX_LEN; i++)
         portrait_render_font_glyph(text[PORTRAIT_PREFIX_LEN + i]);
 
@@ -1946,7 +1951,9 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
             /* Determine pathfinding target entity.
              * ENTITY_COLLIDED_OBJECTS+46 = byte offset 46 = word index 23 */
             if (slot == entities.collided_objects[23]) {
-                ert.enemy_pathfinding_target_entity = 24;
+                /* swirls_without_ness_fix.ccs: the leader, not always Ness. */
+                ert.enemy_pathfinding_target_entity =
+                    game_variant == GAME_REDUX ? (int16_t)game_state.current_party_members : 24;
             } else {
                 ert.enemy_pathfinding_target_entity = entities.collided_objects[slot];
             }
@@ -2754,8 +2761,8 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
         for (int i = 0; i < PORTRAIT_PREFIX_LEN; i++)
             decode_planar_tilemap(lcps_code++, &lcps_dest);
         uint16_t lcps_name_len = portrait_name_strlen();
-        if (lcps_name_len == 6)
-            lcps_name_len = 5;
+        if (lcps_name_len == character_name_max() + 1)
+            lcps_name_len = (uint16_t)character_name_max();
         /* A 5-letter name has no terminator, so STRLEN runs on into the
          * level/exp bytes and can exceed 6 (decoding extra undisplayed tail
          * tiles). Cap it to what BUF_PORTRAIT_COLUMNS is sized for. */
@@ -2809,7 +2816,28 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
         return 0;
     }
 
+    case ROM_ADDR_BUILD_LETTERBOX_HDMA_TABLE:
+        /* Redux's PostWarp_Letterbox (script 896) rebuilds the table. */
+        build_letterbox_hdma_table();
+        *out_pc = pc;
+        return 0;
+
+    case REDUX_ROUTINE_TITLE_TWO_COLORS:
+        return cr_redux_title_two_colors(pc, out_pc);
+
+    case REDUX_ROUTINE_REFRESH_GRAPHICS:
+        /* Redux m_refresh_graphics: USE_SECOND_SPRITE_FRAME = the entity's
+         * animation frame word, then RENDER_ENTITY_SPRITE's setup and render
+         * ($C0A4C4), as cr_render_entity_sprite_me1/me2 do. */
+        *out_pc = pc;
+        return (int16_t)render_entity_sprite_frame(entity_offset,
+                                                   entities.animation_frame[entity_offset] != 0);
+
     default:
+        if (rom_addr < 0x10000u && redux_script_routine(rom_addr)) {
+            *out_pc = pc;
+            return 0;
+        }
         LOG_WARN("WARN: unknown callroutine ROM address $%06X (entity=%d script=%d "
               "script_id=%d pc=0x%04X bank=%d)\n",
               rom_addr, ert.current_entity_slot, script_offset,

@@ -1,5 +1,6 @@
 #include "game/game_state.h"
 #include "game/battle.h"
+#include "game/variant.h"
 #include "core/memory.h"
 #include "data/assets.h"
 #include "entity/entity.h"
@@ -20,6 +21,64 @@ void game_state_init(void) {
     /* Defaults */
     game_state.text_speed = 2; /* medium */
     game_state.sound_setting = 1; /* stereo (1-based, like the asm's menu result) */
+}
+
+int character_name_max(void) {
+    return game_variant == GAME_REDUX ? CHARACTER_NAME_SIZE : (int)sizeof(party_characters[0].name);
+}
+
+int character_name(int index, uint8_t out[CHARACTER_NAME_SIZE + 1]) {
+    const CharStruct *c = &party_characters[index];
+    int len = 0;
+    while (len < (int)sizeof(c->name) && c->name[len]) len++;
+    memset(out, 0, CHARACTER_NAME_SIZE + 1);
+    memcpy(out, c->name, (size_t)len);
+    /* EarthBound sets the byte to 0xFF once the character has joined */
+    if (len == (int)sizeof(c->name) && len < character_name_max() && c->unused_92 != 0xFF && c->unused_92)
+        out[len++] = c->unused_92;
+    return len;
+}
+
+void set_character_name(int index, const uint8_t *name) {
+    CharStruct *c = &party_characters[index];
+    int len = 0;
+    memset(c->name, 0, sizeof(c->name));
+    while (len < (int)sizeof(c->name) && name[len]) {
+        c->name[len] = name[len];
+        len++;
+    }
+    if (character_name_max() == CHARACTER_NAME_SIZE)
+        c->unused_92 = len == (int)sizeof(c->name) ? name[len] : 0;
+}
+
+int favorite_food_max(void) {
+    return game_variant == GAME_REDUX ? FAVORITE_FOOD_SIZE : (int)sizeof(game_state.favourite_food);
+}
+
+int favorite_food(uint8_t out[FAVORITE_FOOD_SIZE + 1]) {
+    const int stored = (int)sizeof(game_state.favourite_food);
+    int len = 0;
+    memset(out, 0, FAVORITE_FOOD_SIZE + 1);
+    while (len < stored && game_state.favourite_food[len]) {
+        out[len] = game_state.favourite_food[len];
+        len++;
+    }
+    if (len < stored) return len;
+    for (; len < favorite_food_max(); len++) {
+        uint8_t letter = party_characters[len - stored].unused_93;
+        if (letter == 0 || letter == 0xFF) break;
+        out[len] = letter;
+    }
+    return len;
+}
+
+void set_favorite_food(const uint8_t *name) {
+    const int stored = (int)sizeof(game_state.favourite_food);
+    uint8_t letters[FAVORITE_FOOD_SIZE] = {0};
+    for (int i = 0; i < favorite_food_max() && name[i]; i++) letters[i] = name[i];
+    memcpy(game_state.favourite_food, letters, (size_t)stored);
+    for (int i = stored; i < favorite_food_max(); i++)
+        party_characters[i - stored].unused_93 = letters[i];
 }
 
 bool event_flag_get(uint16_t flag) {
@@ -551,6 +610,10 @@ bool save_game(int slot) {
         memcpy(&block->game_state, &game_state, sizeof(GameState));
         memcpy(block->party_characters, party_characters, sizeof(party_characters));
         memcpy(block->event_flags, event_flags, sizeof(block->event_flags));
+        if (game_variant == GAME_REDUX) {
+            for (int i = 0; i < PLAYER_CHAR_COUNT; i++)
+                character_name(i, &block->padding[REDUX_SAVE_NAMES + i * REDUX_SAVE_NAME_SIZE]);
+        }
 
         /* Checksums — assembly uses ADD + XOR, NOT ADD + ~ADD.
          * See validate_save_block_checksums.asm: checksum = ADD, checksum_complement = XOR. */
@@ -578,6 +641,12 @@ bool load_game(int slot) {
     memcpy(&game_state, &block->game_state, sizeof(GameState));
     memcpy(party_characters, block->party_characters, sizeof(party_characters));
     memcpy(event_flags, block->event_flags, sizeof(event_flags));
+    /* Without Redux's names (an EarthBound save), the five-letter ones stay, as
+     * in its fill_new_names. */
+    if (game_variant == GAME_REDUX && block->padding[REDUX_SAVE_NAMES]) {
+        for (int i = 0; i < PLAYER_CHAR_COUNT; i++)
+            set_character_name(i, &block->padding[REDUX_SAVE_NAMES + i * REDUX_SAVE_NAME_SIZE]);
+    }
 
     /* Port of load_game_slot.asm lines 92-93: game_state.timer → TIMER */
     core.play_timer = game_state.timer;

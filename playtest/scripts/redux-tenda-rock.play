@@ -1,0 +1,25 @@
+# The strong Tenda now lifts the rock off the hole. Climb down.
+teleport 136 416 0
+wait 12
+4 UP
+wait 3
+state strong
+flag 153
+press L
+until idle 2500 advance
+state lifted
+flag 153
+teleport 160 412 0
+wait 12
+until in:DOOR_TRANSITION 60 UP
+until idle 800 advance
+state below
+teleport 1176 2736 0
+wait 12
+6 UP
+wait 3
+state talker
+press L
+until idle 2500 advance
+state directed
+flag 649

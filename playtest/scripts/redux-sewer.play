@@ -1,0 +1,135 @@
+# Save 25 has already completed Mr. Spoon's autograph exchange.
+flag 58
+flag 140
+flag 194
+flag 186
+flag 768
+teleport 3216 4312 0
+wait 12
+until in:DOOR_TRANSITION 70 UP
+until idle 1200 advance
+state lobby
+teleport 5984 6880 0
+wait 10
+press L
+until in:SELECTION_MENU 1400 advance
+wait 20
+text
+press A
+until idle 1800 advance
+state admitted
+flag 768
+until in:DOOR_TRANSITION 120 LEFT
+until idle 900 advance
+state dinosaur
+# Skip the long gallery and speak to Mr. Spoon.
+teleport 4464 5296 0
+wait 8
+press L
+until idle 1600 advance
+state spoon
+teleport 4424 5320 6
+wait 8
+until in:DOOR_TRANSITION 80 LEFT
+until idle 1000 advance
+state manhole
+# Suppress roaming encounters before the manhole loads the sewer.
+flag 11 1
+teleport 5480 6904 0
+wait 8
+until in:DOOR_TRANSITION 65 UP
+until idle 1500 advance
+state sewer
+160 DOWN
+state bottom
+# Skip the tunnels between the entry ladder and the boss.
+teleport 3552 3232 0
+wait 25
+22 UP
+state boss
+press L
+until in:BATTLE_MENU 2600 advance
+state fight
+# Shorten combat after the normal challenge and battle menu.
+rng 123 456
+ehp 0 1 1
+until idle 10000 A|-
+state victory
+flag 194
+flag 186
+until in:DOOR_TRANSITION 240 UP
+until idle 1500 advance
+state hill
+flag 904
+65 LEFT
+25 DOWN
+until idle 5000 advance
+state melody
+flag 186
+flag 11 0
+# Imported save uses ordinary Goods. Open the same chest twice.
+flag 781
+teleport 3816 4160 0
+wait 8
+digest
+press L
+until idle 2000 advance
+state carrot
+flag 904
+digest
+press L
+until idle 1400 advance
+state reopened
+flag 904
+digest
+
+# Continue with the actual reward. Skip travel to the southern cave.
+flag 652
+teleport 4336 4192 0
+wait 12
+state rabbits
+press L
+until idle 1100 advance
+# Try the Hieroglyph copy first.
+press X
+wait 61
+press A
+wait 40
+press A
+wait 30
+press UP
+wait 25
+text
+press A
+wait 35
+text
+press A
+until idle 2500 advance
+state wrong
+flag 652
+digest
+# Select the carrot in the final Goods slot.
+press X
+wait 61
+press A
+wait 40
+press A
+wait 30
+press RIGHT
+wait 20
+press UP
+wait 25
+text
+press A
+wait 35
+text
+press A
+until idle 2500 advance
+state used
+flag 652
+wait 60
+state clear
+digest
+until in:DOOR_TRANSITION 100 UP
+until idle 1000 advance
+state cave

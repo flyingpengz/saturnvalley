@@ -124,8 +124,9 @@ typedef struct {
 #define APU_UNPULLED_FRAMES 30
 /* Busy-waits have no timeout in the asm; this one only guards against a hang.
  * The engine reads port 0 on its tempo tick, so the $FF answer can take a few
- * frames (~73000 cycles seen). */
-#define APU_WAIT_MAX_CYCLES (30 * SPC_CYCLES_PER_FRAME)
+ * frames. Song 182, the static before the last Giygas phase, sets tempo 2 and
+ * takes 31. Giving up early there left the music silent afterwards. */
+#define APU_WAIT_MAX_CYCLES (240 * SPC_CYCLES_PER_FRAME)
 /* SPC cycles run between two checks of a pending wait */
 #define APU_WAIT_SLICE 256
 static ApuOp apu_ops[APU_OP_QUEUE_SIZE];

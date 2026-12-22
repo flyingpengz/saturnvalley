@@ -128,3 +128,12 @@ class ReduxTextTests(unittest.TestCase):
             build_dialogue(bytes(rom[:0x300000]), base, labels)
         with self.assertRaises(ValueError):
             build_dialogue(bytes(rom), base, {"MSG_TEST": (original, 0x200000)})
+
+        # A native pack (explicit region) also writes the jump into the US
+        # copy, so text that runs on into MSG_TEST is redirected; the preview
+        # layout above leaves the US bytes alone.
+        region = (REDUX_TEXT_BASE, REDUX_TEXT_END)
+        native = build_dialogue(bytes(rom), base, labels, region)
+        self.assertEqual(native[16:21], struct.pack("<BI", 0x0A, target))
+        self.assertEqual(native[:16] + native[21 : len(base)], base[:16] + base[21:])
+        self.assertEqual(native[-28:-24], TRAILER_MAGIC)

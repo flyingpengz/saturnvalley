@@ -19,6 +19,18 @@
 #define ITEM_PARAM_EP        2
 #define ITEM_PARAM_SPECIAL   3
 
+/* Rows of Redux's equipment windows (new_stats_equipment.ccs). */
+typedef enum {
+    EQUIP_ROW_OFFENSE, EQUIP_ROW_DEFENSE, EQUIP_ROW_SPEED, EQUIP_ROW_GUTS, EQUIP_ROW_LUCK,
+    EQUIP_ROW_FIRE, EQUIP_ROW_FREEZE, EQUIP_ROW_FLASH, EQUIP_ROW_PARALYSIS,
+    EQUIP_ROW_HYPNOSIS, EQUIP_ROW_BRAINSHOCK, EQUIP_ROW_COUNT
+} EquipRow;
+
+/* What a row shows for char_id (1-based) with the given gear: the 1-based
+ * inventory slots of the weapon, body, arms and other item (0 = nothing).
+ * Stats are not clamped. Resistances are percentages. */
+int16_t redux_equip_row(uint16_t char_id, const uint8_t gear[4], EquipRow row);
+
 /* Item configuration entry (39 bytes, packed to match ROM binary layout) */
 PACKED_STRUCT
 typedef struct {
@@ -76,6 +88,9 @@ bool ensure_item_config(void);
  * item_id is used directly as a table index (1-based in inventory, 0 = unused entry).
  * Returns NULL if out of bounds or table not loaded. */
 const ItemConfig *get_item_entry(uint16_t item_id);
+/* The item's battle action. Redux's skip sandwiches use action 319, which packs
+ * before revision 19 lack; they fall back to EarthBound's action for them. */
+uint16_t get_item_action(const ItemConfig *item);
 
 /* --- Stat recalculation functions ---
  * All take char_id 1-indexed (1=Ness, 2=Paula, 3=Jeff, 4=Poo).

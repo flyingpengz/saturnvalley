@@ -1,0 +1,80 @@
+# Set up the station after Giant Step and verify the blocked street.
+flag 182 1
+flag 190 1
+flag 449 1
+flag 450 1
+flag 39 1
+flag 105 0
+teleport 1664 1960 4
+wait 30
+state barriers
+65 DOWN
+state stop
+# Decline, then talk to Strong again and accept.
+teleport 7072 416 0
+wait 30
+14 UP
+state captain
+press A
+wait 41
+until in:SELECTION_MENU 1500 advance
+wait 25
+text
+press RIGHT
+wait 25
+press A
+wait 40
+until idle 1500 advance
+state declined
+flag 105
+flag 449
+press A
+wait 41
+until in:SELECTION_MENU 1500 advance
+wait 25
+press A
+# Stage HP and RNG after each real battle menu opens.
+until in:BATTLE_MENU 5000 advance
+state cop1
+hp 1 999
+ehp 0 1
+rng 123 456
+until out:BATTLE 6000 A|-
+until in:BATTLE_MENU 5000 advance
+state cop2
+hp 1 999
+ehp 0 1
+rng 123 456
+until out:BATTLE 6000 A|-
+until in:BATTLE_MENU 5000 advance
+state cop3
+hp 1 999
+ehp 0 1
+rng 123 456
+until out:BATTLE 6000 A|-
+until in:BATTLE_MENU 5000 advance
+state cop4
+hp 1 999
+ehp 0 1
+rng 123 456
+until out:BATTLE 6000 A|-
+until in:BATTLE_MENU 5000 advance
+# The fifth officer retreats without a fight.
+state strong
+hp 1 999
+ehp 0 1
+rng 123 456
+until out:BATTLE 6000 A|-
+until idle 6000 advance
+state released
+flag 38
+flag 39
+flag 105
+flag 449
+flag 450
+# Repeat the same movement after the radio call without changing flags.
+teleport 1664 1960 4
+wait 30
+state cleared
+65 DOWN
+state beyond

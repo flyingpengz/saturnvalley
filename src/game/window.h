@@ -66,6 +66,7 @@
 #define WINDOW_BATTLE_ACTION_NAME     0x26
 #define WINDOW_TARGETING_PROMPT       0x28
 #define WINDOW_EQUIPMENT_STATS        0x2D
+#define WINDOW_REDUX_RESISTANCES      0x34  /* EarthBound's debug menu window */
 #define WINDOW_STATUS_PSI_CATEGORY    0x2E
 #define WINDOW_PSI_DESCRIPTION        0x2F
 #define WINDOW_OVERWORLD_CHAR_SELECT  0x2C

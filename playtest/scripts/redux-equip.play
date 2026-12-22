@@ -1,0 +1,72 @@
+# Redux's equipment windows with the whole party (save 32).
+# The Status screen works its numbers out separately, so read it first.
+press X
+wait 56
+press DOWN
+wait 20
+press RIGHT
+wait 20
+press A
+wait 60
+note status 1
+text
+press RIGHT
+wait 60
+note status 2
+text
+press RIGHT
+wait 60
+note status 3
+text
+press RIGHT
+wait 60
+note status 4
+text
+press B
+wait 60
+press UP
+wait 20
+press A
+wait 60
+note equip 1
+text
+press RIGHT
+wait 60
+note equip 2
+text
+press RIGHT
+wait 60
+note equip 3
+text
+press RIGHT
+wait 60
+note equip 4
+text
+press RIGHT
+wait 60
+# Ness's body item: preview None, then back out without changing it.
+press A
+wait 50
+press DOWN
+wait 20
+press A
+wait 60
+note worn
+text
+press DOWN
+wait 40
+note bare
+text
+press B
+wait 80
+note kept
+text
+press B
+wait 60
+press B
+wait 80
+note menu
+text
+press B
+wait 60
+state left

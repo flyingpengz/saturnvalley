@@ -1,0 +1,147 @@
+# Save 16. Ask Miss Fake about the band before returning to the mine.
+flag 137
+flag 174
+flag 214
+flag 607
+flag 72
+flag 11 1
+teleport 4448 4968 0
+wait 20
+18 UP
+state office
+press A
+wait 136
+text
+until idle 2400 advance
+state debt
+flag 607
+flag 174
+# Skip tunnels. Approach each guardian and lower its HP only after the battle starts.
+teleport 7312 5496 0
+wait 20
+state mole1
+20 UP
+until in:BATTLE_MENU 2500 advance
+state fight1
+ehp 0 1 1
+until idle 8500 A|-
+state won1
+flag 277
+flag 72
+teleport 6752 6240 0
+wait 20
+state mole2
+20 UP
+until in:BATTLE_MENU 2500 advance
+state fight2
+ehp 0 1 1
+until idle 8500 A|-
+state won2
+flag 278
+flag 72
+teleport 6528 6624 0
+wait 20
+state mole3
+20 UP
+until in:BATTLE_MENU 2500 advance
+state fight3
+ehp 0 1 1
+until idle 8500 A|-
+state won3
+flag 279
+flag 72
+teleport 6280 5216 0
+wait 20
+state mole4
+20 UP
+until in:BATTLE_MENU 2500 advance
+state fight4
+ehp 0 1 1
+until idle 8500 A|-
+state won4
+flag 280
+flag 72
+teleport 8096 5272 0
+wait 20
+state mole5
+20 UP
+until in:BATTLE_MENU 2500 advance
+state fight5
+ehp 0 1 1
+until idle 8500 A|-
+state won5
+flag 281
+flag 72
+flag 282
+flag 492
+flag 54
+flag 55
+# Report back to Gerardo and walk into the bridge encounter.
+teleport 3568 9696 0
+wait 20
+17 UP
+state gerardo
+press A
+wait 41
+until idle 2000 advance
+state cleared
+flag 272
+flag 90
+teleport 5056 10016 2
+wait 25
+state bridge
+120 RIGHT
+until idle 3600 advance
+state diamond
+digest
+flag 90
+flag 272
+# Try the Diamond across the desk, then offer it from the side.
+teleport 4448 4968 0
+wait 20
+18 UP
+state pay
+press X
+wait 61
+press A
+wait 35
+press A
+wait 40
+text
+press UP
+wait 25
+press RIGHT
+wait 25
+text
+press A
+wait 35
+press A
+until idle 8500 advance
+state rejected
+flag 146
+digest
+teleport 4416 4936 2
+wait 20
+18 RIGHT
+state side
+press X
+wait 61
+press A
+wait 35
+press A
+wait 40
+text
+press UP
+wait 25
+press RIGHT
+wait 25
+text
+press A
+wait 35
+press A
+until idle 8500 advance
+state free
+digest
+flag 146
+flag 594
+flag 536

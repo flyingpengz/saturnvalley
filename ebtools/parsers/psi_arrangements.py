@@ -13,7 +13,6 @@ Bundled format:
 All multi-byte values are little-endian.
 """
 
-import math
 import struct
 from pathlib import Path
 
@@ -22,6 +21,21 @@ from ebtools.hallz import compress, decompress
 FRAME_SIZE = 0x400  # 1024 bytes per arrangement frame
 FRAMES_PER_BUNDLE = 8
 NUM_ARRANGEMENTS = 34  # 0-33
+
+
+def bundle_arrangement(raw: bytes) -> bytes:
+    """Return a decompressed arrangement in the .arr.bundled format."""
+    total_frames = len(raw) // FRAME_SIZE
+    if len(raw) % FRAME_SIZE != 0:
+        raise ValueError(f"decompressed size {len(raw)} is not a multiple of {FRAME_SIZE}")
+    bundle_size = FRAMES_PER_BUNDLE * FRAME_SIZE
+    bundles = [compress(raw[pos : pos + bundle_size]) for pos in range(0, len(raw), bundle_size)]
+    # Offsets from the start of the data section, then the total data size.
+    offsets = [0]
+    for data in bundles:
+        offsets.append(offsets[-1] + len(data))
+    header = struct.pack("<BBH", FRAMES_PER_BUNDLE, total_frames, len(bundles))
+    return header + struct.pack(f"<{len(offsets)}H", *offsets) + b"".join(bundles)
 
 
 def pack_bundled_arrangements(input_dir: Path, output_dir: Path) -> int:
@@ -47,38 +61,8 @@ def pack_bundled_arrangements(input_dir: Path, output_dir: Path) -> int:
         if not lzhal_path.exists():
             continue
 
-        compressed_data = lzhal_path.read_bytes()
-        raw = decompress(compressed_data)
-
-        total_frames = len(raw) // FRAME_SIZE
-        if len(raw) % FRAME_SIZE != 0:
-            raise ValueError(f"Arrangement {i}: decompressed size {len(raw)} is not a multiple of {FRAME_SIZE}")
-
-        bundle_count = math.ceil(total_frames / FRAMES_PER_BUNDLE)
-
-        # Compress each bundle
-        compressed_bundles: list[bytes] = []
-        for b in range(bundle_count):
-            start_frame = b * FRAMES_PER_BUNDLE
-            end_frame = min(start_frame + FRAMES_PER_BUNDLE, total_frames)
-            bundle_raw = raw[start_frame * FRAME_SIZE : end_frame * FRAME_SIZE]
-            compressed_bundles.append(compress(bundle_raw))
-
-        # Build offset table (offsets from start of data section)
-        offsets: list[int] = []
-        pos = 0
-        for cb in compressed_bundles:
-            offsets.append(pos)
-            pos += len(cb)
-        offsets.append(pos)  # sentinel: total data size
-
-        # Write header + data
-        header = struct.pack("<BBH", FRAMES_PER_BUNDLE, total_frames, bundle_count)
-        offset_data = struct.pack(f"<{len(offsets)}H", *offsets)
-        blob = b"".join(compressed_bundles)
-
-        out_path = output_dir / f"{i}.arr.bundled"
-        out_path.write_bytes(header + offset_data + blob)
+        raw = decompress(lzhal_path.read_bytes())
+        (output_dir / f"{i}.arr.bundled").write_bytes(bundle_arrangement(raw))
         count += 1
 
     return count

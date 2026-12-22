@@ -129,6 +129,29 @@ def read_pack(pack_path: Path) -> tuple[dict, list[tuple[str, bytes | None]]]:
     return {"version": version, "count": count, "set_hash": set_hash, "rom_sha1": rom_sha1.hex()}, entries
 
 
+def _is_native_redux(path: Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            return f.read(48)[44:48] == b"RDX2"
+    except OSError:
+        return False
+
+
+def _keep_preview(pack: Path) -> None:
+    """Copy the old preview pack and its save aside before the native pack replaces it."""
+    try:
+        with pack.open("rb") as f:
+            if f.read(48)[44:48] != b"RDX1":
+                return
+    except OSError:
+        return
+    for source, name in ((pack, "assets-preview.svpack"), (pack.with_name("redux.srm"), "redux-preview.srm")):
+        backup = pack.with_name(name)
+        if source.is_file() and not backup.exists():
+            shutil.copy2(source, backup)
+            print(f"Kept a copy of the Redux preview: {backup}")
+
+
 def _run_quietly(log: io.TextIOBase, func, *args, **kwargs) -> None:
     """Run an ebtools step with its (very chatty) output sent to the log."""
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
@@ -145,6 +168,12 @@ def build_pack(
     *,
     redux_out: Annotated[Path | None, Parameter(help="Also write the built-in MaternalBound Redux pack here")] = None,
     redux_only: Annotated[bool, Parameter(help="Rebuild only Redux without replacing EarthBound")] = False,
+    native_redux: Annotated[
+        bool, Parameter(help="Write the native Redux pack (RDX2) instead of the preview; needs the bundled patch")
+    ] = False,
+    redux_patch: Annotated[
+        Path | None, Parameter(help="Pinned upstream MaternalBound-Redux.bps (defaults to the bundled copy)")
+    ] = None,
     resources: Path | None = None,
     keep_workspace: Annotated[bool, Parameter(help="Keep the temporary workspace (for debugging)")] = False,
     no_verify: Annotated[bool, Parameter(help="Skip the clean-ROM SHA-1 check")] = False,
@@ -166,7 +195,17 @@ def build_pack(
         Redux data. Defaults to the repo root (or the frozen bundle).
     """
     try:
-        _build_pack(rom, out, resources or resources_root(), keep_workspace, not no_verify, redux_out, redux_only)
+        _build_pack(
+            rom,
+            out,
+            resources or resources_root(),
+            keep_workspace,
+            not no_verify,
+            redux_out,
+            redux_only,
+            redux_patch if native_redux or redux_patch else None,
+            native_redux,
+        )
     except BuildPackError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
@@ -180,6 +219,8 @@ def _build_pack(
     verify: bool,
     redux_out: Path | None = None,
     redux_only: bool = False,
+    redux_patch: Path | None = None,
+    native_redux: bool = False,
 ) -> None:
     from ebtools.cli.extract import extract
     from ebtools.cli.pack_all import pack_all
@@ -189,6 +230,23 @@ def _build_pack(
     out = out.resolve()
     if redux_only and redux_out is None:
         raise BuildPackError("Redux repair requires a destination")
+    if native_redux:
+        from ebtools.redux_pack import bundled_patch
+
+        redux_patch = redux_patch or bundled_patch(res)
+        if redux_out is None:
+            raise BuildPackError("the native Redux pack needs a destination")
+        if redux_patch is None:
+            # A source checkout without the patch can still set up the preview.
+            if _is_native_redux(redux_out):
+                raise BuildPackError("this setup tool has no Redux patch, so the native Redux pack was left untouched")
+            print("No Redux patch is bundled; building the Redux preview instead.", file=sys.stderr)
+            native_redux = False
+        else:
+            try:
+                patch_bytes = redux_patch.read_bytes()
+            except OSError as e:
+                raise BuildPackError(f"cannot read Redux patch {redux_patch}: {e.strerror}") from e
     if redux_out is not None:
         redux_out = redux_out.resolve()
         if redux_out in (out, rom_path):
@@ -254,10 +312,17 @@ def _build_pack(
         print(f"Wrote {out} ({size} bytes, {len(plan.enum_entries)} entries) in {time.monotonic() - t0:.1f}s")
         if redux_out is not None:
             print("Building MaternalBound Redux data...", flush=True)
-            from ebtools.redux_preview import preview_builtin
+            if native_redux:
+                from ebtools.redux_pack import build_from_patch
 
-            redux_data = preview_builtin(rom, out.read_bytes(), res)
+                redux_data = build_from_patch(rom, patch_bytes, out.read_bytes(), res)
+            else:
+                from ebtools.redux_preview import preview_builtin
+
+                redux_data = preview_builtin(rom, out.read_bytes(), res)
             redux_out.parent.mkdir(parents=True, exist_ok=True)
+            if native_redux:
+                _keep_preview(redux_out)
             redux_tmp = redux_out.with_name(redux_out.name + ".tmp")
             with redux_tmp.open("wb") as f:
                 f.write(redux_data)

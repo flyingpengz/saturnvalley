@@ -179,7 +179,7 @@ static int run_tool(char *const args[], bool search_path) {
 static bool build_pack(const char *base_dir, const char *rom, const char *pack, const char *redux_out, bool repair) {
     fprintf(stderr, "Building game data from %s (first launch; this takes a minute)...\n", rom);
     int rc = -1;
-    char *args[8];
+    char *args[10];
     int n = 0;
     if (base_dir) {
         char setup[1024];
@@ -191,6 +191,7 @@ static bool build_pack(const char *base_dir, const char *rom, const char *pack, 
             if (redux_out && *redux_out)
                 args[n++] = (char *)redux_out;
             if (repair) args[n++] = (char *)"--redux-only";
+            if (redux_out && *redux_out) args[n++] = (char *)"--native-redux";
             args[n] = NULL;
             rc = run_tool(args, false);
         }
@@ -201,6 +202,7 @@ static bool build_pack(const char *base_dir, const char *rom, const char *pack, 
         args[n++] = (char *)"build-pack";
         if (repair) args[n++] = (char *)"--redux-only";
         if (redux_out && *redux_out) {
+            args[n++] = (char *)"--native-redux";
             args[n++] = (char *)"--redux-out";
             args[n++] = (char *)redux_out;
         }

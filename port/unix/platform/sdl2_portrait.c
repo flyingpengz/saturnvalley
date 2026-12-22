@@ -18,12 +18,13 @@ bool read_overworld_portrait(uint16_t id, OverworldPortrait *out) {
         return false;
     const uint8_t *group = sprite_grouping_data_buf + offset;
     int cols = group[1] >> 4, rows = group[0];
-    int bank = (group[8] & 0x3F) - SPRITE_BANK_FIRST;
-    if (!cols || cols > 3 || !rows || rows > 3 || bank < 0 || bank >= SPRITE_BANK_COUNT)
+    uint32_t bank_size = 0;
+    const uint8_t *bank = sprite_bank_data(group[8], &bank_size);
+    if (!cols || cols > 3 || !rows || rows > 3 || !bank)
         return false;
     uint16_t ptr = read_u16_le(group + pose);
     size_t start = ptr & 0xFFF0;
-    if (!sprite_banks[bank] || start + rows * cols * 32 > sprite_bank_sizes[bank])
+    if (start + rows * cols * 32 > bank_size)
         return false;
     int pal = (group[3] >> 1) & 7;
     const uint8_t *colors = ASSET_DATA(ASSET_OVERWORLD_SPRITES_PALETTES(pal));
@@ -33,7 +34,7 @@ bool read_overworld_portrait(uint16_t id, OverworldPortrait *out) {
     // SNES 4bpp tiles store planes 2 and 3 sixteen bytes after planes 0 and 1.
     for (int y = 0; y < rows * 8; ++y) {
         for (int u = 0; u < cols * 8; ++u) {
-            const uint8_t *line = sprite_banks[bank] + start +
+            const uint8_t *line = bank + start +
                 ((y / 8) * cols + u / 8) * 32 + (y % 8) * 2;
             int bit = 7 - u % 8;
             int index = ((line[0] >> bit) & 1) | (((line[1] >> bit) & 1) << 1) |

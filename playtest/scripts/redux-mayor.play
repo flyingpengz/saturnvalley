@@ -1,0 +1,57 @@
+# Frank defeated. Earn the key in the mayor's office.
+flag 64 1
+flag 515 1
+teleport 7869 234 0
+wait 25
+20 UP
+state cityhall
+press A
+wait 41
+until said:avoid 2000 advance
+until in:SELECTION_MENU 600 advance
+wait 15
+text
+press A
+until idle 2000 advance
+state key
+flag 80
+# Keep the earned key across the move to the shack.
+teleport 1452 580 0
+wait 30
+state shack
+# Level-one Ness has no PSI row. Key Items is one step down.
+wait 56
+press X
+wait 40
+press DOWN
+wait 30
+press A
+wait 90
+press DOWN
+wait 30
+press RIGHT
+wait 30
+text
+press A
+wait 50
+text
+press A
+wait 60
+until idle 1500 advance
+state used
+flag 108
+# Through the shack to the Giant Step path.
+until in:DOOR_TRANSITION 120 UP
+until idle 600
+until x<7037 900 LEFT
+until y<1485 900 UP
+until x<6973 900 LEFT
+until in:DOOR_TRANSITION 300 LEFT|UP
+until idle 600
+until y<533 900 UP
+until x<1453 900 LEFT
+until y<517 900 UP
+until x<1421 900 LEFT
+until in:DOOR_TRANSITION 300 UP|LEFT
+until idle 600
+state cave

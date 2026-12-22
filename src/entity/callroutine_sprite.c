@@ -7,6 +7,7 @@
 #include "entity/sprite.h"
 #include "data/event_script_data.h"
 #include "game/game_state.h"
+#include "game/variant.h"
 #include "game/overworld.h"
 #include "game/audio.h"
 #include "game/battle.h"
@@ -325,9 +326,12 @@ int16_t cr_initialize_party_member_entity(int16_t entity_offset, int16_t script_
         c->unknown59 = (uint16_t)ert.current_entity_slot;
         c->unknown53 = (uint16_t)entities.var[0][offset];
         c->unknown57 = 0;
-        /* Assembly stores 16-bit -1 across unused_92+unused_93 (dead storage) */
-        c->unused_92 = 0xFF;
-        c->unused_93 = 0xFF;
+        /* Assembly stores 16-bit -1 across bytes 92 and 93 (dead storage).
+         * Redux has letters of the name and the favorite food there. */
+        if (game_variant != GAME_REDUX) {
+            c->unused_92 = 0xFF;
+            c->unused_93 = 0xFF;
+        }
 
         /* If party member is unconscious, slow animation (var3=16 vs 8) */
         if (c->afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL] == STATUS_0_UNCONSCIOUS)

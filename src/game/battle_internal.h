@@ -8,6 +8,7 @@
 #define GAME_BATTLE_INTERNAL_H
 
 #include "game/battle.h"
+#include "game/game_state.h"  /* CharStruct */
 #include "core/math.h"
 #include "core/mode_stack.h"
 
@@ -56,6 +57,13 @@ void set_colour_addsub_mode(uint8_t cgwsel_val, uint8_t cgadsub_val);
 void restore_bg_palette_and_enable_display(void);
 void set_palette_upload_mode(uint16_t mode);
 void build_letterbox_hdma_table(void);
+
+/* Redux m3_defend_roller.ccs: a battler that starts its turn guarding rolls
+ * its HP meter at half speed until the round ends (battle.c). */
+void redux_clear_roller_flags(void);
+void redux_roller_turn_start(const Battler *b);
+int32_t redux_hp_meter_speed(const CharStruct *ch);
+void apply_letterbox_to_ppu(void);
 
 /* Battler helpers */
 void set_battler_target(uint16_t attacker_offset, uint16_t target_index);

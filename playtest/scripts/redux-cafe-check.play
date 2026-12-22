@@ -1,0 +1,23 @@
+# Check the same bottles before and after Everdred gives the clue.
+flag 139
+flag 776
+flag 145
+flag 75
+teleport 2592 3896 0
+wait 20
+until in:DOOR_TRANSITION 65 UP
+until idle 1500 advance
+state cafe
+9 DOWN
+90 RIGHT
+state right
+9 UP
+20 LEFT
+4 UP
+20 LEFT
+2 UP+LEFT
+state bottles
+press A
+wait 103
+until idle 2200 advance
+state checked

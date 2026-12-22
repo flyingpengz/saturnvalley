@@ -212,7 +212,7 @@ static void flyover_render_text_char(uint16_t eb_char) {
 /* ======================================================================
  * RENDER_PARTY_MEMBER_NAME (C49CC3)
  *
- * Renders up to 5 characters of a party member's name using LARGE font.
+ * Renders up to 5 characters (6 in Redux) of a party member's name using LARGE font.
  * Stops early if a character code is <= 0x50 (space = end of name).
  *
  * Assembly: char_id is 1-based party member index.
@@ -220,10 +220,11 @@ static void flyover_render_text_char(uint16_t eb_char) {
  * ====================================================================== */
 static void flyover_render_party_name(uint16_t char_id) {
     if (char_id < 1 || char_id > 4) return;
-    CharStruct *ch = &party_characters[char_id - 1];
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    character_name(char_id - 1, name);
 
-    for (int i = 0; i < 5; i++) {
-        uint8_t c = ch->name[i];
+    for (int i = 0; i < CHARACTER_NAME_SIZE; i++) {
+        uint8_t c = name[i];
         /* Assembly: CLC; SBC #79; BRANCHGTS → branches when c >= 0x50 */
         if (c < 0x50) break;  /* characters below 0x50 are not valid EB text */
         flyover_render_large_char((uint16_t)c);

@@ -1,0 +1,50 @@
+# Save 34: Ness has just woken in Magicant, alone.
+flag 11 1
+flag 74
+flag 25
+flag 382
+hpt
+digest
+# Skip the walk to the Flying Men.
+teleport 8080 8172 0
+wait 12
+4 UP
+state flyer
+press L
+until idle 3000 advance
+state joined
+flag 25
+60 DOWN
+# Skip the walk to the twisted tree. Its face warps to the Sea of Eden.
+teleport 5552 3928 0
+wait 12
+6 UP
+state tree
+press L
+until idle 3000 advance
+state eden
+teleport 496 9140 0
+wait 12
+state demon
+press L
+until in:BATTLE_MENU 3000 advance
+state fight
+# The Casey Bat misses three times in four, and the demon heals itself, so an
+# unstaged Auto Fight does not end. One hit wins from here.
+ehp 0 100
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+press A
+until idle 15000 advance
+state valley
+flag 74
+flag 11
+flag 349
+flag 382
+hpt
+digest
+60 DOWN
+state free

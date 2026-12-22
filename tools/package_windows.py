@@ -98,6 +98,8 @@ def main():
         parser.error(
             f"Setup helper lacks dual-profile setup or repair support. Rebuild {helper} with tools/setup_tool/build.py"
         )
+    if b"Redux patch: bundled" not in probe.stderr:
+        parser.error(f"Setup helper has no Redux patch. Rebuild {helper} with tools/setup_tool/build.py --redux-bps")
     args.zip.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(args.zip, "x", ZIP_DEFLATED) as archive:
         for name, source in files.items():

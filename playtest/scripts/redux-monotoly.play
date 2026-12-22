@@ -1,0 +1,139 @@
+# Save 21. Deliver Jeff's Tofu machine to Electra.
+flag 59
+flag 142
+flag 362
+flag 776
+digest
+teleport 3456 4200 0
+wait 15
+20 UP
+state maid
+press A
+wait 131
+text
+until idle 3000 advance
+state access
+flag 59
+flag 142
+digest
+# Skip the first elevator and approach the attendant on 47F.
+teleport 5152 5568 2
+wait 15
+18 RIGHT
+state elevator
+press A
+wait 41
+until idle 3000 advance
+state floor
+flag 350
+# Skip the Sentry Robot corridors and walk into the scripted battle. Select Auto Fight.
+teleport 6056 5992 6
+wait 20
+state robot
+48 LEFT
+until in:BATTLE_MENU 3200 advance
+# The seed pins who wins.
+rng 401 5609
+state battle
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 18000 advance
+state won
+flag 362
+flag 318
+# Stage past the band. Enter the office, speak to Paula and decline the story repeat.
+teleport 5904 6000 0
+wait 15
+state approach
+until in:DOOR_TRANSITION 70 UP
+until idle 3200 advance
+state office
+30 DOWN
+52 LEFT
+until idle 2800 advance
+state stopped
+wait 120
+60 LEFT
+state paula
+press A
+wait 141
+text
+until idle 1800 advance
+state spoke
+flag 15
+10 DOWN
+23 LEFT
+9 UP
+state confession
+press A
+wait 41
+until in:SELECTION_MENU 4600 advance
+wait 25
+text
+press RIGHT
+wait 25
+press A
+until idle 5000 advance
+state rescued
+flag 15
+flag 776
+flag 664
+flag 741
+flag 672
+# Walk up to the roof and back.
+7 DOWN
+65 LEFT
+state stairs
+until in:DOOR_TRANSITION 65 UP
+until idle 1400 advance
+state landing
+until in:DOOR_TRANSITION 190 LEFT
+until idle 1400 advance
+state roof
+55 DOWN
+until idle 4200 advance
+state stolen
+flag 672
+until in:DOOR_TRANSITION 80 UP
+until idle 1500 advance
+until in:DOOR_TRANSITION 200 RIGHT
+until idle 1500 advance
+state back
+# Line up at the office exit for the prayer and bus offer.
+teleport 5651 5995 0
+wait 15
+until in:DOOR_TRANSITION 70 UP
+until idle 6200 advance
+state prayer
+flag 318
+flag 317
+flag 143
+flag 672
+# Skip the elevators. The lobby exit arms the Runaway Five bus hotspot.
+teleport 5712 5408 4
+wait 20
+until in:DOOR_TRANSITION 70 DOWN
+until idle 600 advance
+state curb
+80 DOWN
+until idle 12000 advance
+state threek
+flag 317
+flag 48
+flag 11
+# Skip the walk from the bus stop to the damaged ship in Threek.
+teleport 6760 10072 0
+wait 20
+32 UP
+state ship
+press L
+until idle 14000 advance
+state lab
+flag 48
+flag 630
+flag 748

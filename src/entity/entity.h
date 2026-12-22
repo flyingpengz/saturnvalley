@@ -593,6 +593,11 @@ void rebuild_entity_free_list(void);
 /* Allocate and initialize an entity with script (INIT_ENTITY_WIPE) */
 /* Returns entity offset on success, or -1 on failure */
 int16_t entity_init_wipe(uint16_t script_id);
+/* The same, using only slots below max_slot. */
+int16_t entity_init_wipe_below(uint16_t script_id, uint16_t max_slot);
+/* A new entity goes last in the list. Put a re-created party member (slot 24 and
+ * up) back ahead of the later ones, so the leader moves and is drawn first. */
+void entity_restore_party_order(int16_t slot);
 /* INIT_ENTITY_WIPE with the X/Y the caller left in the registers */
 int16_t entity_init_wipe_at(uint16_t script_id, int16_t x, int16_t y);
 

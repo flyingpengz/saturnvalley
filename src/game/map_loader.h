@@ -104,6 +104,7 @@ uint16_t check_directional_collision(int16_t x, int16_t y, int16_t direction);
  * Port of GET_COLLISION_AT_PIXEL (asm/overworld/collision/get_collision_at_pixel.asm).
  * Used in movement_locked mode where directional collision is skipped. */
 uint16_t get_collision_at_pixel(int16_t x, int16_t y);
+uint8_t map_collision_flags_at(int16_t tile_x, int16_t tile_y);
 
 /* Check tile collision for an entity moving in a given direction.
  * Port of CHECK_ENTITY_COLLISION (asm/overworld/collision/check_entity_collision.asm).

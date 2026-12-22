@@ -1,0 +1,147 @@
+# Save 28. Read story flags before suppressing roaming enemies.
+flag 148
+flag 217
+flag 152
+flag 342
+flag 347
+flag 348
+flag 435
+flag 283
+flag 11 1
+teleport 1784 4896 0
+wait 12
+until idle 2600 advance
+press L
+until idle 1200 advance
+state door
+# Walk the first plate, a wrong turn, then the complete star.
+teleport 1800 5024 0
+wait 12
+20 UP
+until idle 1600 advance
+state first
+flag 152
+flag 2
+flag 7
+25 RIGHT+DOWN
+20 RIGHT
+wait 20
+until idle 600 advance
+state wrong
+flag 2
+flag 342
+until idle 500 advance
+40 LEFT+UP
+wait 20
+until idle 600 advance
+state restart
+flag 2
+62 LEFT+DOWN
+23 DOWN
+wait 20
+until idle 600 advance
+state second
+flag 3
+56 RIGHT+UP
+36 RIGHT
+wait 20
+until idle 600 advance
+state third
+flag 4
+80 LEFT
+wait 20
+until idle 600 advance
+state fourth
+flag 5
+62 RIGHT+DOWN
+26 RIGHT
+wait 20
+until idle 600 advance
+state fifth
+flag 6
+28 LEFT+UP
+50 UP
+until idle 2800 advance
+state open
+flag 342
+wait 40
+# Walk through the unlocked door.
+teleport 1792 4912 0
+wait 15
+state face
+until in:DOOR_TRANSITION 100 UP
+until idle 1500 advance
+state inside
+# Skip connecting rooms. Fight with Auto Fight and walk to the switch.
+teleport 4296 8952 0
+wait 10
+state guardian
+press L
+until in:BATTLE_MENU 1800 advance
+state battle
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 18000 advance
+state won
+flag 435
+flag 283
+wait 100
+11 UP
+until in:DOOR_TRANSITION 70 RIGHT
+until idle 1200 advance
+state corridor
+24 DOWN
+13 LEFT
+until idle 2000 advance
+state switch
+flag 347
+# Enter the passage exposed by the moving casket.
+teleport 896 3720 0
+wait 12
+state casket
+until in:DOOR_TRANSITION 70 UP
+until idle 1200 advance
+state below
+# Decline the Hawk eye, then accept.
+teleport 4216 5592 0
+wait 10
+state platform
+digest
+press L
+until in:SELECTION_MENU 1300 advance
+wait 20
+text
+press RIGHT
+wait 25
+text
+press A
+until idle 1200 advance
+state declined
+flag 348
+digest
+press L
+until in:SELECTION_MENU 1300 advance
+wait 20
+press A
+until idle 1700 advance
+state eye
+flag 348
+digest
+# Stage the last step inside. Walk out and trigger the Star Master.
+teleport 6640 3392 4
+wait 10
+until in:DOOR_TRANSITION 70 DOWN
+until idle 1300 advance
+state desert
+48 DOWN
+until idle 6500 advance
+state master
+flag 17
+flag 691
+flag 11
+digest

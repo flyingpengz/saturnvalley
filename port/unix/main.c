@@ -6,6 +6,7 @@
 #include "platform/platform.h"
 #include "platform/sdl2_video.h"
 #include "platform/sdl2_menu.h"
+#include "data/asset_pack.h"
 #include "platform/sdl2_profile.h"
 #include "platform/sdl2_redux.h"
 #include "platform/sdl2_audio.h"
@@ -323,11 +324,21 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "Redux preview unavailable without runtime assets.\n");
         return 1;
 #endif
-        if (custom_paths) {
+        bool blocked = custom_paths;
+#ifdef SV_ISOLATED_TEST
+        /* QA builds may swap in a candidate Redux pack. Saves and states stay
+         * in the isolated Redux profile. */
+        blocked = custom_paths && (!pack_path || save_override || mods_path || rom_path ||
+                                   coldload_prefix || verify_rom_path);
+#endif
+        if (blocked) {
             fprintf(stderr, "Redux preview requires its own profile. Path overrides are unavailable.\n");
             return 1;
         }
-        fprintf(stderr, "MaternalBound Redux preview: partial data, EarthBound story and maps.\n");
+#ifdef EB_RUNTIME_ASSETS
+        if (!asset_pack_is_native_redux(pack_path ? pack_path : profile.pack))
+            fprintf(stderr, "MaternalBound Redux preview: partial data, EarthBound story and maps.\n");
+#endif
     }
     game_variant = variant;
     platform_save_set_path(save_override ? save_override : profile.save);

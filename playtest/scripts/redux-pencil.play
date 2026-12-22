@@ -1,0 +1,79 @@
+# Start after the mouse gives Ness the Receiver phone.
+flag 105 1
+flag 210 1
+flag 551 1
+flag 112 1
+flag 82 1
+flag 743
+flag 284
+flag 111
+flag 42
+# Approach the blocked path.
+teleport 4643 1409 0
+wait 20
+10 UP
+state blocked
+flag 111
+# Return through the cave exit and answer the call.
+teleport 6921 10072 0
+wait 20
+until in:DOOR_TRANSITION 45 UP
+until idle 2400 advance
+state called
+flag 42
+flag 339
+flag 341
+# Talk to Apple Kid in Burglin Park.
+teleport 1312 7104 0
+wait 15
+state park
+18 UP
+state talk
+press A
+wait 116
+text
+until idle 2000 advance
+state eraser
+flag 83
+# Select the Pencil eraser in Key Items and walk past the statue.
+teleport 4643 1409 0
+wait 20
+press X
+wait 30
+text
+press DOWN
+wait 20
+text
+press A
+wait 50
+text
+press DOWN
+wait 18
+press DOWN
+wait 18
+text
+press A
+wait 40
+text
+press A
+wait 50
+until idle 2000 advance
+state erased
+flag 284
+flag 482
+flag 83
+30 UP
+state through
+# Skip the switchback and walk through both cave doors.
+teleport 5960 1576 0
+wait 20
+until in:DOOR_TRANSITION 55 UP
+until idle 1200 advance
+state cave
+teleport 5367 2520 6
+wait 20
+5 LEFT
+until in:DOOR_TRANSITION 50 UP
+until idle 1500 advance
+state village
+flag 743

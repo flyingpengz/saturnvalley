@@ -34,10 +34,10 @@ Tested on an Android 15 virtual device at both Galaxy Z Fold7 display sizes
 with a virtual Xbox-style gamepad. Physical device testing is still pending.
 [Android build instructions](port/android/README.md)
 
-### Windows v0.3.2
+### Windows v0.4.0
 
-Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.2/SaturnValley-Windows-x64.zip)
-and launch `SaturnValley.exe`. Windows includes the MaternalBound Redux preview.
+Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.4.0/SaturnValley-Windows-x64.zip)
+and launch `SaturnValley.exe`. Windows includes MaternalBound Redux.
 
 **Upgrading on Windows?** Save in game, close SaturnValley and back up
 `earthbound.srm` from your launch folder. Extract the ZIP into a new folder
@@ -67,13 +67,12 @@ Setup leaves your ROM and saves unchanged.
   action and Skip reminder calls are off by default, so EarthBound plays like
   the original. Start pauses is on, since the game has no other use for Start.
 
-Widescreen support is available and still in progress. The full MaternalBound
-Redux experience is planned.
+Widescreen support is available and still in progress. The MaternalBound Redux
+port runs on Windows and awaits a full playthrough.
 
 ## Choose your game at startup on Windows
 
-On Windows, choose **EarthBound** or **MaternalBound Redux
-(Preview)**. MaternalBound Redux is a built-in game: setup prepares both games
+On Windows, choose **EarthBound** or **MaternalBound Redux**. MaternalBound Redux is a built-in game: setup prepares both games
 automatically from your original EarthBound ROM, with no Redux download or
 patch import. Use Up/Down and
 Enter, the controller D-pad and Start, or click an entry.
@@ -88,16 +87,19 @@ before using **F1 > Video > Change Game**. Confirm Restart to return to the
 selector once, even with a remembered choice. Cancel keeps the game running.
 To see the selector on every launch, turn off Skip game selector in F1 > Video.
 
-### Built-in Redux setup (Preview)
+### Built-in Redux setup
 
-This partial port uses [MaternalBound Redux](https://github.com/ShadowOne333/MaternalBound-Redux)
-fonts, item records, growth changes, selected enemy fields, relocated dialogue
-and native battle fixes. **The story, maps, sprites, intro and other dialogue
-are still EarthBound's.** Some descriptions can disagree with changed items.
-Use a test save. The Preview label stays until Redux compatibility is fully verified.
+This native port of [MaternalBound Redux](https://github.com/ShadowOne333/MaternalBound-Redux)
+has its story, maps, graphics, music and gameplay changes. It was checked scene
+by scene. A full playthrough is still to come.
+
+Versions before 0.4.0 had a preview with EarthBound's story and maps. An
+installed preview keeps working and says (Preview) on the selector. **F1 >
+States > Setup & Repair** in EarthBound replaces it with the new version and keeps
+the old data and save as `assets-preview.svpack` and `redux-preview.srm`.
 
 Player setup prepares both EarthBound and Redux from the original EarthBound
-ROM and a built-in update generated against the verified base pack. Windows
+ROM and the bundled upstream Redux patch. Windows
 players upgrading an existing installation can select the same ROM to repair
 missing or outdated Redux data. Cancel to continue with EarthBound.
 No separate download or patch selection is needed. The internal builder
@@ -114,7 +116,7 @@ EarthBound.
 > **Goal: polished, authentic EarthBound.** The finish line is a complete Windows
 > playthrough from a new game through the credits, with stable widescreen scenes
 > and saves that survive a restart. The optional [F1 enhancements](#settings) stay
-> off by default (Start pauses is the one exception). MaternalBound Redux stays a separate Preview until then.
+> off by default (Start pauses is the one exception). MaternalBound Redux has its own compatibility checks.
 
 ### Done so far
 
@@ -141,9 +143,26 @@ EarthBound.
 | 6 | **Release checks** | Long sessions, performance, mods, clean setup, repair and upgrades checked for v0.2.8. | ✅ Done |
 | 7 | **Controllers** | Switch 2 Pro tested wired and over Bluetooth: game selector, F1 menu (D-pad and stick, Nintendo A/B), gameplay, Start pause. Software pads cover Xbox, PlayStation and Switch prompts, remapping and reconnecting. Left, optional: profiles and vibration. | ✅ Done |
 
-### After EarthBound is polished
+### Phase 2 — Native MaternalBound Redux
 
-- **MaternalBound Redux** - resume native dialogue, speaker labels, story events, movement, battle and teleport work. The Preview label stays until it is fully compatible.
+Stages A to E are done on Windows, apart from optional soundtrack packs. A full
+playthrough is the main check left. The port shares the startup selector and
+native engine and has separate saves. EarthBound keeps its own settings
+and gameplay. Android support for Redux will follow Windows validation.
+
+| Stage | Planned work |
+| --- | --- |
+| A. Foundation | Pin a reference build, compare the preview and expand the asset importer. |
+| B. World and story | Connect dialogue, NPCs, maps, shops and story progression. |
+| C. Graphics | Restore title screens, sprites, menus and battle effects. |
+| D. Gameplay | Match movement, stamina, inventory, PSI, combat and teleportation. |
+| E. Audio | Verify music and sound effects, then support optional soundtrack packs. |
+| F. Validation | Test a full playthrough, save compatibility, setup, repair and upgrades. |
+
+See the [Redux development plan](redux.md) for milestones and test coverage.
+
+### Other plans
+
 - **Randomizer** - planned
 - **Multiplayer** - probably not, but we'll try
 
@@ -173,7 +192,7 @@ straight away. To rebuild the data, delete those files.
 | X | A | Confirm, talk, open the command menu |
 | Z | B | Cancel, show HP/PP |
 | C | X | Town map |
-| V | Y | Open commands when Context action is enabled |
+| V | Y | Open commands when Context action is enabled. Run in Redux |
 | Q | L | Check / talk |
 | E | R | Bicycle bell |
 | Enter | Start | Start (title screen); pauses and resumes while playing |
@@ -203,7 +222,7 @@ persist under `[gameplay]` in `settings.ini`.
 - **Faster text** shows dialogue at once.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.
-  Y (keyboard V) opens commands directly. L still does a quick check.
+  Y (keyboard V) opens commands directly, or X (keyboard C) in Redux. L still does a quick check.
 - **Skip reminder calls** skips Dad's periodic two-hour break reminder.
   Story calls and calls you make are unaffected. A call already in progress
   finishes normally.
@@ -272,6 +291,10 @@ need verified reference packs for both profiles. The build reads the default
 profile locations or accepts explicit `--base-pack PATH --redux-pack PATH`.
 It computes copy ranges and edits, verifies reconstruction against pinned
 SHA-256 hashes and embeds only the update. Keep reference inputs private.
+
+Pass `--redux-bps Patches/MaternalBound-Redux.bps` from the upstream checkout at
+ee106660 as well. Without it the tool can only build the old preview, and
+`tools/package_windows.py` refuses to package it.
 
 For the pinned preview, use the IPS inside `MaternalBound.Redux.Backup.zip`
 from the [upstream v1.1 release](https://github.com/ShadowOne333/MaternalBound-Redux/releases/tag/v1.1).
@@ -357,7 +380,7 @@ with or endorsed by Nintendo. Please buy the game.
 
 SaturnValley is licensed under the GNU General Public License v3. See
 [LICENSE](LICENSE). Bundled third-party components keep their own licenses,
-including MaternalBound Redux under the GPLv3 (source and license are in
+including MaternalBound Redux under the GPLv3 (credits and license are in
 `third_party/MaternalBound-Redux`), ImGui (MIT), LakeSnes (MIT) and tamp
 (Apache-2.0). Full credits for MaternalBound Redux and its contributors will
 be listed in this README for the 1.0 release.

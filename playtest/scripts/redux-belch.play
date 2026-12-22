@@ -1,0 +1,48 @@
+# Debug save 14: Saturn Valley, ready for Belch's base.
+state loaded
+flag 131
+flag 369
+flag 71
+# The waterfall door; standing still answers the password.
+teleport 6368 272 0
+wait 20
+state waterfall
+until in:DOOR_TRANSITION 120 UP
+until idle 600 advance
+state password
+# Three minutes of silence later the door answers.
+wait 11500
+until idle 3000 advance
+state inside
+flag 369
+# Skip the base's corridors to Master Belch.
+teleport 4464 4753 0
+wait 20
+state belch
+press A
+wait 36
+until in:BATTLE_MENU 3000 advance
+state battle
+# Ness: Goods, Jar of Fly Honey (ninth item).
+wait 30
+press RIGHT
+wait 25
+press A
+wait 40
+press DOWN
+wait 25
+press DOWN
+wait 25
+press DOWN
+wait 25
+press DOWN
+wait 25
+press A
+wait 40
+press A
+wait 40
+# Everyone else Shoots or Bashes.
+until idle 20000 A|-
+state won
+flag 71
+flag 125

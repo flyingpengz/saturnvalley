@@ -1,0 +1,102 @@
+# Continue after Paula's reunion: Paula in the party, Everdred beaten and home.
+join 2
+# Out of pajamas: the band's exit walk looks for Ness's normal sprite.
+flag 749 0
+flag 12 1
+flag 611 1
+flag 66 1
+flag 612 1
+flag 624 1
+flag 85
+# Everdred's house: talk to him with Paula.
+teleport 7748 8138 6
+wait 20
+4 RIGHT
+wait 10
+state house
+press A
+wait 136
+text
+until idle 3000 advance
+state suitcase
+flag 85
+# Lucky outside the theater gives the Backstage pass to Paula's party.
+flag 553
+teleport 2328 6514 6
+wait 20
+4 RIGHT
+state lucky
+press A
+wait 136
+until idle 3000 advance
+state pass
+flag 553
+flag 484
+# Show the pass to the ticket taker from Key Items.
+teleport 7576 7408 0
+wait 20
+20 UP
+state ticket
+press X
+wait 30
+text
+press DOWN
+wait 20
+text
+press A
+wait 50
+text
+press DOWN
+wait 18
+press DOWN
+wait 18
+text
+press A
+wait 40
+text
+press A
+wait 50
+until idle 3000 advance
+state lobby
+flag 549
+# Skip the walk to the hall and take a seat for the show.
+flag 319
+teleport 8144 7528 2
+wait 20
+state hall
+until in:DOOR_TRANSITION 60 RIGHT
+until idle 9000 advance
+state show
+flag 319
+flag 751
+# Pay Poochyfud from beside his desk (from below he only stares at the money).
+flag 119
+teleport 7624 7656 0
+wait 20
+20 UP
+10 LEFT
+10 UP
+24 LEFT
+4 DOWN
+state manager
+press X
+wait 30
+press DOWN
+wait 20
+press A
+wait 50
+press DOWN
+wait 18
+press RIGHT
+wait 18
+text
+press A
+wait 40
+text
+press A
+wait 50
+until idle 3000 advance
+state paid
+flag 119
+flag 309
+flag 624

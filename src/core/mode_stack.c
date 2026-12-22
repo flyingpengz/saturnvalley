@@ -91,6 +91,11 @@ static StepResult mode_step_fade_wait(ModeState *st) {
         update_screen();
         fade_update();
         break;
+    case FADE_TICK_IDLE:
+        /* A loop that only polls the fade; the NMI advanced it and kept
+         * showing the last frame. */
+        fade_update();
+        break;
     }
     return STEP_RESULT_CONTINUE();
 }

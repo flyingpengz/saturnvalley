@@ -1298,6 +1298,7 @@ static void overworld_boot_flush(void) {
      * consume one fade delay tick without advancing entity scripts,
      * causing the screen to become visible one script frame too early
      * (e.g., Ness flashing on screen before the intro script hides him). */
+    redux_stamina_reset();
     fade_in(1, 1);
     ert.palette_upload_mode = PALETTE_UPLOAD_FULL;
     sync_palettes_to_cgram();
@@ -1425,6 +1426,7 @@ StepResult mode_step_overworld(ModeState *mst) {
             return STEP_RESULT_CONTINUE();
 
         case OWP_POST_TOP:
+            redux_stamina_update();
             /* Assembly lines 30-42: process queued interactions (read != write
              * index) when no battle/swirl is in progress -> loop_end. */
             if (ow.current_queued_interaction != ow.next_queued_interaction &&
@@ -1512,26 +1514,42 @@ StepResult mode_step_overworld(ModeState *mst) {
             if (ow.input_disable_frame_counter > 0) {
                 ow.input_disable_frame_counter--;
             } else if (!ow.pending_interactions) {
+                /* Redux's librarian advertises Select. Route it before
+                 * PAD_CANCEL consumes it for the HP display. */
+                bool map_select = (core.pad1_pressed & PAD_SELECT) && town_map_in_key_items();
                 bool goods = (platform_input_get_aux() & AUX_GOODS) != 0;
-                if (goods || (core.pad1_pressed & PAD_A) || (qol_context_action && (core.pad1_pressed & PAD_Y))) {
+                /* Redux new_controls.ccs: A and L talk, X opens the menu, B and
+                 * Start show HP/PP, Select opens the map. With Context action
+                 * on, A still opens the menu when nothing is nearby. */
+                const bool redux = redux_menus();
+                uint16_t menu_buttons = PAD_A, hppp_buttons = PAD_CANCEL;
+                uint16_t map_buttons = PAD_X, talk_buttons = PAD_L;
+                if (redux) {
+                    menu_buttons = qol_context_action ? PAD_X | PAD_A : PAD_X;
+                    hppp_buttons = PAD_B | PAD_START;
+                    map_buttons = PAD_SELECT;
+                    talk_buttons = PAD_A | PAD_L;
+                }
+                if (goods || (core.pad1_pressed & menu_buttons) || (qol_context_action && !redux && (core.pad1_pressed & PAD_Y))) {
                     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
                     g_mode_push_init.pause_menu.phase =
-                        qol_context_action && !(core.pad1_pressed & PAD_Y) ? PM_CONTEXT : PM_ENTER;
+                        qol_context_action && !(core.pad1_pressed & (redux ? PAD_X : PAD_Y))
+                            ? PM_CONTEXT : PM_ENTER;
                     if (goods) {
                         /* Use the same inline result as selecting Goods. */
                         g_mode_push_init.pause_menu.phase = PM_ENTER;
                         g_mode_push_init.pause_menu.result_ready = 1;
-                        g_mode_push_init.pause_menu.result = 2;
+                        g_mode_push_init.pause_menu.result = redux ? 1 : 2;
                     }
                     st->phase = OWP_POST_TELEPORT;
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_PAUSE_MENU, &g_mode_push_init);
-                } else if ((core.pad1_pressed & PAD_CANCEL) &&
+                } else if (!map_select && (core.pad1_pressed & hppp_buttons) &&
                            game_state.walking_style != WALKING_STYLE_BICYCLE) {
                     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
                     g_mode_push_init.hppp_display.phase = HD_ENTER;
                     st->phase = OWP_POST_TELEPORT;
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_HPPP_DISPLAY, &g_mode_push_init);
-                } else if (core.pad1_pressed & PAD_X) {
+                } else if (map_select || (core.pad1_pressed & map_buttons)) {
                     /* show_town_map(): push the display variant if there is a map;
                      * OWP_RESUME_TOWNMAP re-enables entities afterward. No map ->
                      * fall through to the teleport check (no push). */
@@ -1539,7 +1557,7 @@ StepResult mode_step_overworld(ModeState *mst) {
                         st->phase = OWP_RESUME_TOWNMAP;
                         return STEP_RESULT_PUSH_INIT(GAME_MODE_TOWN_MAP, &g_mode_push_init);
                     }
-                } else if (core.pad1_pressed & PAD_L) {
+                } else if (core.pad1_pressed & talk_buttons) {
                     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
                     g_mode_push_init.quick_checktalk.phase = QCT_TEXT;
                     st->phase = OWP_POST_TELEPORT;

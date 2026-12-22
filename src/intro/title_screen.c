@@ -30,6 +30,7 @@
 #include "core/decomp.h"
 #include "core/memory.h"
 #include "game/fade.h"
+#include "game/variant.h"
 #include "game/audio.h"
 #include "data/assets.h"
 #include "platform/platform.h"
@@ -169,9 +170,14 @@ static void title_oam_clear(void) {
  * SHOW_TITLE_SCREEN's own fade-out afterwards finds the screen force-blanked
  * and only waits its @WAIT_VBLANK frame (fade_tail). */
 static void title_run_sequence_setup(TitleScreenState *s) {
-    ppu.inidisp = 0x80;                 /* FORCE_BLANK_AND_WAIT_VBLANK */
+    /* m2_title_screen_movements.ccs keeps the picture on screen: it drops the
+     * force-blank and the graphics reload. */
+    bool keep_picture = game_variant == GAME_REDUX;
+    if (!keep_picture)
+        ppu.inidisp = 0x80;             /* FORCE_BLANK_AND_WAIT_VBLANK */
     entity_system_init();               /* INIT_ENTITY_SYSTEM */
-    load_title_screen_graphics();
+    if (!keep_picture)
+        load_title_screen_graphics();
     ppu.tm = 0x11;
     title_oam_clear();
     ert.title_screen_quick_mode = 1;
@@ -259,7 +265,12 @@ StepResult mode_step_title_screen(ModeState *st) {
         if ((platform_input_get_pad_new() & (PAD_A | PAD_B | PAD_START)) || platform_input_mouse_clicked()) {
             if (!s->quick_mode && ert.actionscript_state == 0) {
                 /* RUN_TITLE_SEQUENCE opens with FORCE_BLANK_AND_WAIT_VBLANK (a bare
-                 * NEW_FRAME_STARTED spin, no joypad read); its setup runs after it */
+                 * NEW_FRAME_STARTED spin, no joypad read); its setup runs after it.
+                 * Redux drops that call, so its setup runs at once. */
+                if (game_variant == GAME_REDUX) {
+                    title_run_sequence_setup(s);
+                    return mode_step_title_screen(st);
+                }
                 ppu.inidisp = 0x80;
                 ppu.window_hdma_active = false;
                 fade_state.fading = false;

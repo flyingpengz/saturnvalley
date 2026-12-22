@@ -99,6 +99,7 @@
 
 /* WRAM sentinels for WRITE_WRAM_TEMPVAR — interpreter maps to C variables */
 #define WRAM_FADE_STEP               0x0028  /* $7E0028 — FADE_PARAMETERS::step, non-zero while fading */
+#define WRAM_ACTIONSCRIPT_STATE      0x9641  /* $7E9641 */
 #define WRAM_TITLE_SCREEN_QUICK_MODE 0x9F75  /* $7E9F75 */
 #define WRAM_WAIT_FOR_NAMING_SCREEN  0xB4B4  /* $7EB4B4 */
 #define WRAM_DMA_BYTES_COPIED        0x0099  /* $7E0099, zeroed by NMI */
@@ -144,6 +145,7 @@
 #define ROM_ADDR_SET_ENTITY_MOVEMENT_SPEED_ENTRY2   0xC0A68B  /* 0 extra bytes */
 #define ROM_ADDR_GET_ENTITY_MOVEMENT_SPEED          0xC0A691  /* 0 extra bytes */
 #define ROM_ADDR_SET_DIRECTION8                     0xC0A651  /* 1 extra byte  */
+#define ROM_ADDR_BUILD_LETTERBOX_HDMA_TABLE         0xC2D0AC  /* 0 extra bytes */
 #define ROM_ADDR_SET_DIRECTION                      0xC0A65F  /* 0 extra bytes */
 #define ROM_ADDR_SET_SURFACE_FLAGS_CR               0xC0A679  /* 1 extra byte  */
 #define ROM_ADDR_SET_ENTITY_VELOCITY_FROM_DIR       0xC47044  /* 0 extra bytes */
@@ -393,7 +395,7 @@
 /* ---- Script Bank System ---- */
 
 /* Maximum number of loaded script bank regions */
-#define MAX_SCRIPT_BANKS 5
+#define MAX_SCRIPT_BANKS 8  /* US banks plus the Redux pack's own */
 
 /*
  * A loaded script bank region — a contiguous chunk of bytecode from ROM.

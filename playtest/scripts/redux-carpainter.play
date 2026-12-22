@@ -1,0 +1,93 @@
+# Enter the boss room without the badge and refuse.
+flag 743 1
+flag 86
+flag 68
+teleport 7552 1940 0
+wait 20
+36 UP
+state unprotected
+press A
+wait 41
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press RIGHT
+wait 25
+press A
+until idle 3200 advance
+state rejected
+flag 744
+flag 68
+# Enter the cabin and talk to Paula through the bars.
+teleport 5824 1232 0
+wait 20
+until in:DOOR_TRANSITION 65 UP
+until idle 1200 advance
+60 LEFT
+8 UP
+state paula
+press A
+wait 141
+text
+until idle 3200 advance
+state badge
+flag 86
+flag 45
+# Return with the badge and refuse again.
+teleport 7552 1940 0
+wait 20
+36 UP
+state boss
+press A
+wait 41
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press RIGHT
+wait 25
+press A
+until in:BATTLE_MENU 3200 advance
+state fight
+# Stage HP and RNG only after the battle menu opens.
+hp 1 999
+ehp 0 1
+rng 123 456
+until out:BATTLE 6000 A|-
+until idle 3200 advance
+state won
+flag 68
+flag 44
+flag 45
+flag 744
+# Return to the cabin and select the key from Key Items.
+teleport 5824 1232 0
+wait 20
+until in:DOOR_TRANSITION 65 UP
+until idle 1200 advance
+60 LEFT
+8 UP
+state lock
+press X
+wait 30
+press DOWN
+wait 20
+press DOWN
+wait 20
+press A
+wait 45
+text
+press DOWN
+wait 20
+press RIGHT
+wait 20
+text
+press A
+wait 35
+press A
+until idle 4200 advance
+state rescued
+flag 13
+flag 198
+flag 321
+flag 689
+flag 483

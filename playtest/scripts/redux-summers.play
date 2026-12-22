@@ -1,0 +1,142 @@
+# Save 23. Try the Stoic Club before making a reservation.
+flag 203
+flag 337
+teleport 5656 2752 0
+wait 20
+24 UP
+until idle 1000 advance
+state refused
+# Ask the Toto contact twice to exercise both branches.
+teleport 7752 9560 0
+wait 5
+9 UP
+state contact
+press L
+until idle 1600 advance
+flag 203
+press L
+until idle 1200 advance
+state number
+# Use the house phone to avoid fees and select the new last contact.
+teleport 664 384 0
+20 UP
+press L
+until in:SELECTION_MENU 2000 advance
+wait 15
+text
+press UP
+wait 20
+text
+press A
+until idle 3000 advance
+state reserved
+flag 337
+# Retry the same entrance.
+teleport 5656 2752 0
+wait 20
+until in:DOOR_TRANSITION 80 UP
+until idle 1200 advance
+state inside
+# Ask the patron about Magic cake before accepting Jill's invitation.
+flag 61
+flag 617
+teleport 7768 9184 0
+wait 5
+press L
+until idle 2400 advance
+flag 61
+teleport 7872 9208 0
+wait 5
+press L
+until in:SELECTION_MENU 2400 advance
+wait 20
+text
+press A
+until idle 2400 advance
+state invited
+flag 617
+
+# Skip the walk to Jill's cart. Let the dream and Dalaam flyover play.
+flag 149
+flag 16
+teleport 5184 2872 0
+wait 8
+state cart
+press L
+until idle 12000 advance
+state palace
+flag 149
+flag 16
+flag 150
+flag 216
+flag 273
+# Use the palace door to clear the temporary instruction flag.
+teleport 6960 8328 2
+wait 8
+until in:DOOR_TRANSITION 65 RIGHT
+until idle 900 advance
+state hall
+flag 10
+# Approach Mu, ignore the messenger and decline the first question.
+teleport 4992 3840 0
+wait 6
+24 UP
+wait 700
+state mu
+until in:SELECTION_MENU 3500 advance
+wait 15
+text
+press RIGHT
+wait 25
+text
+press A
+until idle 3500 advance
+state declined
+flag 16
+flag 273
+# Speak to the master to reactivate the trial.
+teleport 6824 8304 0
+wait 5
+press L
+until idle 1800 advance
+state retry
+# Return to Mu and accept all four choices. The final phase is automatic.
+teleport 4992 3840 0
+wait 6
+24 UP
+wait 700
+until in:SELECTION_MENU 3500 advance
+wait 15
+text
+press A
+wait 45
+until in:SELECTION_MENU 2600 advance
+wait 15
+text
+press A
+wait 45
+until in:SELECTION_MENU 2600 advance
+wait 15
+text
+press A
+wait 45
+until in:SELECTION_MENU 2600 advance
+wait 15
+text
+press A
+until idle 12000 advance
+state trained
+flag 273
+flag 16
+flag 150
+flag 498
+# Return to the master to finish training and rejoin Ness.
+teleport 6824 8304 0
+wait 5
+state master
+press L
+until idle 12000 advance
+state reunion
+flag 16
+flag 498
+flag 11

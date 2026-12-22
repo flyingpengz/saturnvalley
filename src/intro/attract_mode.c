@@ -14,6 +14,7 @@
 #include "entity/sprite.h"
 #include "game/battle_bg.h"
 #include "game/display_text.h"
+#include "game/position_buffer.h"
 #include "game/display_text_internal.h"
 #include "game/fade.h"
 #include "game/game_state.h"
@@ -211,6 +212,8 @@ void run_attract_mode_prepare(uint16_t scene_index) {
   map_loader_init();
   if (!sprite_grouping_ptr_table)
     load_sprite_data();
+
+  redux_stamina_reset();
 
   /* Step 1: Initialize entity system and clear sprites */
   entity_system_init();

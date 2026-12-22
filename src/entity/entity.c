@@ -193,6 +193,26 @@ static void link_entity_to_list(int16_t entity_offset) {
     }
 }
 
+void entity_restore_party_order(int16_t slot) {
+    int16_t prev = -1;
+    for (int16_t cur = entities.first_entity; cur >= 0; prev = cur, cur = entities.next_entity[cur]) {
+        if (cur == slot) return;   /* already ahead of the later members */
+        if (cur > slot) {
+            int16_t before = cur;
+            while (entities.next_entity[before] >= 0 && entities.next_entity[before] != slot)
+                before = entities.next_entity[before];
+            if (entities.next_entity[before] != slot) return;
+            entities.next_entity[before] = entities.next_entity[slot];
+            entities.next_entity[slot] = cur;
+            if (prev < 0)
+                entities.first_entity = slot;
+            else
+                entities.next_entity[prev] = slot;
+            return;
+        }
+    }
+}
+
 /*
  * INIT_ENTITY_SYSTEM (C0927C)
  */
@@ -287,14 +307,22 @@ void rebuild_entity_free_list(void) {
  * INIT_ENTITY: allocates slot + script, sets up entity tables, links to active list,
  *              then initializes the script PC from EVENT_SCRIPT_POINTERS.
  */
-int16_t entity_init_wipe_at(uint16_t script_id, int16_t x, int16_t y) {
+static int16_t init_wipe(uint16_t script_id, int16_t x, int16_t y, uint16_t max_slot) {
     ert.new_entity_pos_z = 0;
     memset(ert.new_entity_var, 0, sizeof(ert.new_entity_var));
     ert.new_entity_priority = 0;
     entities.alloc_min_slot = 0;
-    entities.alloc_max_slot = MAX_ENTITIES;
+    entities.alloc_max_slot = max_slot;
 
     return entity_init(script_id, x, y);
+}
+
+int16_t entity_init_wipe_at(uint16_t script_id, int16_t x, int16_t y) {
+    return init_wipe(script_id, x, y, MAX_ENTITIES);
+}
+
+int16_t entity_init_wipe_below(uint16_t script_id, uint16_t max_slot) {
+    return init_wipe(script_id, 0, 0, max_slot);
 }
 
 int16_t entity_init_wipe(uint16_t script_id) {

@@ -1355,7 +1355,7 @@ static void draw_menu(void) {
         if (enhancements)
             ImGui::TextWrapped("Optional conveniences. With them off, it plays like the original.");
         if (enhancements && game_variant == GAME_REDUX)
-            ImGui::TextWrapped("Preview: Guts, crying and Brain Stone fixes are always active.");
+            ImGui::TextWrapped("Redux's Guts, crying and Brain Stone fixes are always active.");
         if (enhancements) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
                                     3 * ImGui::GetFrameHeightWithSpacing();

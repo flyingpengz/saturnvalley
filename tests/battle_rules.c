@@ -37,8 +37,24 @@ int main(void) {
     *status = STATUS_0_POISONED;
     assert(cure_poison_message(&target) == MSG_BTL5_CURED_POISONED && !*status);
 
+    /* Stats stop at 255, and a chosen item that moved up a slot is found again. */
+    const uint8_t items[] = {5, 9, 7, 0};
+    assert(add_stat(250, 10) == 255 && add_stat(250, 5) == 255 && add_stat(1, 2) == 3);
+    assert(battle_equip_slot(items, 2, 9) == 2);
+    assert(battle_equip_slot(items, 3, 9) == 2);
+    assert(battle_equip_slot(items, 1, 9) == 1);
+    assert(battle_equip_slot(items, 3, 8) == 3);
+
+    /* offense_defense_psi_buff.ccs */
+    assert(stat_step(84) == 10 && stat_step(7) == 1);
+    assert(offense_ceiling(40) == 85 && defense_ceiling(40) == 70 && defense_floor(40) == 25);
+
     /* EarthBound always keeps the original rules. */
     game_variant = GAME_EARTHBOUND;
+    assert(add_stat(250, 10) == 4);
+    assert(stat_step(84) == 5 && stat_step(7) == 1);
+    assert(offense_ceiling(40) == 50 && defense_ceiling(40) == 50 && defense_floor(40) == 30);
+    assert(battle_equip_slot(items, 3, 9) == 3);
     assert(survival_guts(&attacker, &target) == 12);
     assert(enemy_miss_threshold(&attacker, 3) == 3);
     assert(!brain_stone_blocks_distraction(&target));

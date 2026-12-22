@@ -78,6 +78,7 @@ static const int16_t door_dir_y_offsets[8] = {
 static const uint16_t door_dest_direction_table[4] = { 4, 0, 2, 6 };
 
 #include "game_main.h"
+#include "game/variant.h"
 
 /* ---- Globals ---- */
 DoorState dr;
@@ -102,6 +103,10 @@ uint8_t find_door_at_position(uint16_t x_tile, uint16_t y_tile) {
      * sector_x = x_tile >> 5
      * sector_row = y_tile & 0xFFE0 = (y_tile / 32) * 32
      * index = (sector_row + sector_x) * 4 */
+    /* tent_check_fix.ccs: outside the map there are no doors to look up. */
+    if (game_variant == GAME_REDUX && (x_tile >= 1024 || y_tile >= 1280))
+        return 0xFF;
+
     uint16_t sector_x = x_tile >> 5;
     uint16_t sector_row = y_tile & 0xFFE0;
     uint32_t ptr_index = (uint32_t)(sector_row + sector_x) * 4;
@@ -540,9 +545,13 @@ static void handle_stairs_movement(uint16_t door_val,
  * If yes, sets walking_style to STAIRS and snaps coords.
  * If no, reschedules for 1 more frame. */
 static void handle_stairs_enter_callback(void) {
+    /* stairs_message_fix.ccs: an HP alert during the automatic steps leaves
+     * the leader outside the stairs, so Redux moves there at once. */
     bool reached = false;
 
-    if (ow.stairs_direction == 0 || ow.stairs_direction == 256) {
+    if (game_variant == GAME_REDUX) {
+        reached = true;
+    } else if (ow.stairs_direction == 0 || ow.stairs_direction == 256) {
         /* Vertical stairs (variant 0/1, UP_LEFT/UP_RIGHT):
          * Assembly: STAIRS_NEW_Y - 1 compared to leader_y (BLTEQ = BCC+BEQ,
          * unsigned <=). Reached when (stairs_new_y - 1) > leader_y_coord. */
@@ -575,7 +584,9 @@ static void handle_stairs_enter_callback(void) {
 static void handle_stairs_leave_callback(void) {
     bool reached = false;
 
-    if (ow.stairs_direction == 0 || ow.stairs_direction == 256) {
+    if (game_variant == GAME_REDUX) {
+        reached = true;
+    } else if (ow.stairs_direction == 0 || ow.stairs_direction == 256) {
         /* Ascending (variant 0/1):
          * Assembly: leader_y_coord compared to STAIRS_NEW_Y (BCS = unsigned >=).
          * Reached when leader_y_coord < stairs_new_y (unsigned). */

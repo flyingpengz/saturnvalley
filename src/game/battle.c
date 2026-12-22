@@ -41,6 +41,7 @@
 #include "data/text_refs.h"
 #include "game/display_text_internal.h"  /* dt_make_child_init (battle text pushes) */
 #include "core/log.h"
+#include "game/variant.h"
 #include <string.h>
 
 /* EarthBound character encoding constants (from include/macros.asm EBTEXT) */
@@ -651,9 +652,7 @@ uint16_t char_select_overworld_prepare(void (*on_change)(uint16_t)) {
         uint8_t member_id = game_state.party_members[i];
         char name_buf[8];
         if (member_id >= 1 && member_id <= 4) {
-            for (int j = 0; j < 5; j++)
-                name_buf[j] = eb_char_to_ascii(party_characters[member_id - 1].name[j]);
-            name_buf[5] = '\0';
+            character_name_ascii(member_id - 1, name_buf);
         } else {
             name_buf[0] = '\0';
         }
@@ -746,9 +745,9 @@ void inventory_get_item_name_head(uint16_t char_id, uint16_t window_type) {
 
     /* Assembly lines 32-43: SET_WINDOW_TITLE with character name (X=5 max chars). */
     {
-        char name_buf[6];
-        eb_to_ascii_buf(party_characters[char_idx].name, 5, name_buf);
-        set_window_title(window_type, name_buf, 5);
+        char name_buf[CHARACTER_NAME_SIZE + 1];
+        character_name_ascii(char_idx, name_buf);
+        set_window_title(window_type, name_buf, CHARACTER_NAME_SIZE);
     }
 
     /* Assembly lines 44-148: loop over ITEM_INVENTORY_SIZE (14) slots.
@@ -830,6 +829,40 @@ int32_t get_effective_hppp_meter_speed(void) {
 }
 
 /*
+ * Redux m3_defend_roller.ccs (MOTHER 3's slow roller while guarding).
+ * ROLLER_ACTIVE_FLAGS ($00DC) is indexed by battler::id's low byte, as
+ * upstream's STA $00DC,X is: enemy ids write past the six bytes it clears,
+ * and an enemy whose id matches a party battler's can slow that roller.
+ * Not in savestates; a battle restored mid-round rolls at normal speed until
+ * the next turn starts.
+ */
+static uint8_t redux_roller_active[256];
+
+/* Battle start ($C24A45) and each round's end ($C26088): clear ids 0-5. */
+void redux_clear_roller_flags(void) {
+    memset(redux_roller_active, 0, 6);
+}
+
+/* Turn start ($C2569A): snapshot battler::guarding for this battler's id. */
+void redux_roller_turn_start(const Battler *b) {
+    redux_roller_active[b->id & 0xFF] = b->guarding;
+}
+
+/* HP roller speed ($C21139/$C211C3 springboard): halve it once more while
+ * the character's battler started its turn guarding. */
+int32_t redux_hp_meter_speed(const CharStruct *ch) {
+    int32_t speed = get_effective_hppp_meter_speed();
+    if (game_variant != GAME_REDUX || !bt.battle_mode_flag)
+        return speed;
+    uint8_t slot = (uint8_t)ch->unknown53;
+    if (slot >= BATTLER_COUNT)
+        return speed;
+    if (redux_roller_active[bt.battlers_table[slot].id & 0xFF])
+        speed >>= 1;  /* ASR32 by TIMES_TO_HALVE_SPEED (1) */
+    return speed;
+}
+
+/*
  * RESET_HPPP_METER_SPEED_IF_STABLE (asm/battle/reset_hppp_meter_speed_if_stable.asm)
  *
  * If all HP/PP meters are stable, resets fastest_hppp_meter_speed to 0.
@@ -887,7 +920,7 @@ void hp_pp_roller(void) {
             if ((fastest_hppp_meter_speed & 0xFF) || bt.hppp_meter_flipout_mode)
                 speed = 0x00064000;
             else
-                speed = get_effective_hppp_meter_speed();
+                speed = redux_hp_meter_speed(ch);
 
             uint32_t hp_fixed = ((uint32_t)ch->current_hp << 16) | ch->current_hp_fraction;
             hp_fixed += (uint32_t)speed;
@@ -907,7 +940,7 @@ void hp_pp_roller(void) {
             if (bt.hppp_meter_flipout_mode)
                 speed = 0x00064000;
             else
-                speed = get_effective_hppp_meter_speed();
+                speed = redux_hp_meter_speed(ch);
 
             uint32_t hp_fixed = ((uint32_t)ch->current_hp << 16) | ch->current_hp_fraction;
             hp_fixed -= (uint32_t)speed;
@@ -1026,11 +1059,11 @@ uint16_t copy_enemy_name(const uint8_t *src, uint8_t *dest, uint16_t length, uin
         uint8_t ch = src[i];
         if (ch == 0) break;
         if (ch == 0xAC) { /* CHAR::NESS_PLACEHOLDER (US) */
-            for (uint16_t j = 0; j < sizeof(party_characters[0].name); j++) {
-                uint8_t nc = party_characters[0].name[j];
-                if (nc == 0) break;
+            uint8_t name[CHARACTER_NAME_SIZE + 1];
+            int name_len = character_name(0, name);
+            for (int j = 0; j < name_len; j++) {
                 if (pos >= dest_size - 1) break;
-                dest[pos++] = nc;
+                dest[pos++] = name[j];
             }
         } else {
             if (pos >= dest_size - 1) break;
@@ -1091,8 +1124,7 @@ void fix_attacker_name(uint16_t param) {
     } else {
         /* Party member path */
         if (atk->id <= 4) {
-            CharStruct *ch = &party_characters[atk->row];
-            set_battle_attacker_name((const char *)ch->name, sizeof(ch->name));
+            set_battle_attacker_character(atk->row);
         }
     }
 }
@@ -1142,8 +1174,7 @@ void fix_target_name(void) {
     } else {
         /* Party member path */
         if (tgt->id <= 4) {
-            CharStruct *ch = &party_characters[tgt->row];
-            set_battle_target_name((const char *)ch->name, sizeof(ch->name));
+            set_battle_target_character(tgt->row);
         }
     }
 }
@@ -2681,6 +2712,16 @@ static StepResult bm_close_menu(BattleMenuState *st) {
 /* The Goods success tail (battle_item_menu's targeting-window close + the
  * Goods case's writeback in the blocking original): record the used item and
  * take the action the item classification chose. */
+static void bm_show_item_name(uint16_t item_id) {
+    create_window(WINDOW_BATTLE_ACTION_NAME);
+    set_instant_printing();
+    set_window_palette_index(6);
+    const ItemConfig *item = get_item_entry(item_id);
+    if (item) print_eb_string(item->name, ITEM_NAME_LEN);
+    set_window_palette_index(0);
+    clear_instant_printing();
+}
+
 static StepResult bm_item_done(BattleMenuState *st) {
     close_window(WINDOW_BATTLE_ACTION_NAME);
     bt.battle_item_used = get_character_item(st->char_id, bt.battle_menu_param1);
@@ -2933,12 +2974,9 @@ static void bm_build_menu(BattleMenuState *st, const CharStruct *ch) {
 
     /* Set window title to character name (assembly: SET_WINDOW_TITLE with X=5) */
     {
-        char name_buf[8];
-        int j;
-        for (j = 0; j < 5 && ch->name[j]; j++)
-            name_buf[j] = eb_char_to_ascii(ch->name[j]);
-        name_buf[j] = '\0';
-        set_window_title(window_id, name_buf, 5);
+        char name_buf[CHARACTER_NAME_SIZE + 1];
+        character_name_ascii((int)(ch - party_characters), name_buf);
+        set_window_title(window_id, name_buf, CHARACTER_NAME_SIZE);
     }
 
     /* Add attack option (BATTLE_MENU_TEXT_BASH/SHOOT/DO_NOTHING) */
@@ -2987,8 +3025,96 @@ static void bm_build_menu(BattleMenuState *st, const CharStruct *ch) {
 
     /* Add Poo's Mirror */
     if (st->char_id == PARTY_MEMBER_POO) {
-        battle_menu_item(BATTLE_MENU_TEXT_MIRROR, 7, 13, 0);
+        battle_menu_item(BATTLE_MENU_TEXT_MIRROR, 7, game_variant == GAME_REDUX ? 11 : 13, 0);
     }
+}
+
+static StepResult bm_push_enemy_select(BattleMenuState *st, uint16_t action);
+
+/* Redux tools.ccs ToolsMenu: Jeff's Spy command lists his tools, kept as event
+ * flags. A tool is used without an inventory slot, so nothing is consumed. */
+typedef struct {
+    char label[17];
+    uint8_t item;
+    uint16_t flag;    /* 0 = always there */
+    uint16_t action;
+    uint8_t targets;  /* 0 = pick an enemy, else the targetting value */
+} BattleTool;
+#define TOOL_TOFU_ITEM   139
+
+static const BattleTool battle_tools[] = {
+    { "Spy kit",          231, 0,   BACT_SPY, 0 },
+    { "Slime generator",  138, 978, 169, 0 },
+    { "Shield killer",    132, 979, 160, 0 },
+    { "Counter PSI unit", 131, 977, 159, 0 },
+    { "Neutralizer",      195, 870, 247, 0x12 },
+    { "Defense shower",   157, 983, 184, 0x04 },
+    { "HP-sucker",        135, 855, 161, 0 },
+    { "Hungry HP-sucker", 136, 981, 176, 0x12 },
+    { "Bazooka",          133, 982, 310, 0 },
+    { "Heavy bazooka",    134, 984, 311, 0 },
+    { "Tofu machine",     139, 554, 170, 0x12 },
+};
+
+static EB_NOINLINE StepResult bm_tools(BattleMenuState *st) {
+    set_instant_printing();
+    create_window(WINDOW_INVENTORY);
+    set_window_title(WINDOW_INVENTORY, "Tools", 5);
+    for (size_t i = 0; i < sizeof(battle_tools) / sizeof(battle_tools[0]); i++) {
+        const BattleTool *tool = &battle_tools[i];
+        /* Paralyzed or immobilized, he can still spy. */
+        if (i && (st->weapon_type == 2 || !event_flag_get(tool->flag)))
+            continue;
+        /* The Tofu machine is handed over in Fourside (FLG_FOUR_MAID_THANKS). */
+        if (tool->item == TOOL_TOFU_ITEM && event_flag_get(142))
+            continue;
+        add_menu_item_no_position(tool->label, (uint16_t)(i + 1));
+    }
+    open_window_and_print_menu(2, 0);
+    memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
+    g_mode_push_init.selection_menu.phase        = SM_SETUP;
+    g_mode_push_init.selection_menu.allow_cancel = 1;
+    st->phase = BM_TOOLS_RESULT;
+    return STEP_RESULT_PUSH_INIT(GAME_MODE_SELECTION_MENU, &g_mode_push_init);
+}
+
+static EB_NOINLINE bool bm_tools_result(BattleMenuState *st, StepResult *out) {
+    uint16_t choice = (uint16_t)mode_child_result();
+    close_window(WINDOW_INVENTORY);
+    if (choice == 0 || choice > sizeof(battle_tools) / sizeof(battle_tools[0])) {
+        clear_instant_printing();
+        st->phase = BM_MAIN;
+        return false;
+    }
+    const BattleTool *tool = &battle_tools[choice - 1];
+    bt.battle_item_used = tool->item;
+    bt.battle_menu_param1 = 0;
+    if (tool->targets) {
+        clear_instant_printing();
+        st->selected_action = tool->action;
+        bt.battle_menu_selected_action = tool->action;
+        bt.battle_menu_targetting = tool->targets;
+        bt.battle_menu_selected_target = tool->targets;
+        *out = bm_close_menu(st);
+        return true;
+    }
+    bm_show_item_name(tool->item);
+    *out = bm_push_enemy_select(st, tool->action);
+    st->phase = BM_TOOLS_TARGET;
+    return true;
+}
+
+static EB_NOINLINE bool bm_tools_target(BattleMenuState *st, StepResult *out) {
+    uint16_t target = (uint16_t)mode_child_result();
+    close_window(WINDOW_BATTLE_ACTION_NAME);
+    if (target == 0) {
+        bt.battle_item_used = 0;
+        st->phase = BM_TOOLS;
+        return false;
+    }
+    bt.battle_menu_selected_target = (uint8_t)target;
+    *out = bm_close_menu(st);
+    return true;
 }
 
 /* BM_ENTER: the synchronous front half (attack palette, weapon type, the
@@ -3145,6 +3271,10 @@ static bool bm_process_selection(BattleMenuState *st, uint16_t selection,
 
     case 4:  /* PSI or Spy */
         if (st->char_id == PARTY_MEMBER_JEFF) {
+            if (redux_menus()) {
+                st->phase = BM_TOOLS;
+                return false;
+            }
             /* Spy */
             *out = bm_push_enemy_select(st, BACT_SPY);
             return true;
@@ -3352,6 +3482,8 @@ static EB_NOINLINE bool bm_item_after(BattleMenuState *st, StepResult *out) {
 
     uint8_t user_id = bt.battle_menu_user;
     uint16_t item_id = get_character_item(user_id, bt.battle_menu_param1);
+    if (game_variant == GAME_REDUX)
+        bm_show_item_name(item_id);  /* show_removed_battle_item_window.ccs */
 
     const ItemConfig *item_entry = get_item_entry(item_id);
     if (!item_entry) {
@@ -3372,7 +3504,7 @@ static EB_NOINLINE bool bm_item_after(BattleMenuState *st, StepResult *out) {
 
     if (type_category == 0x10 || type_category == 0x20) {
         /* Offensive (0x10) or Support (0x20) item — has effect field */
-        st->item_effect = item_entry->effect_id;
+        st->item_effect = get_item_action(item_entry);
     } else if (type_category == 0x30) {
         /* Equipment item — check if usable in battle */
         uint8_t equip_subtype = item_type & 0x0C;
@@ -3394,7 +3526,7 @@ static EB_NOINLINE bool bm_item_after(BattleMenuState *st, StepResult *out) {
         }
 
         /* Equipment is usable — determine targeting from its effect */
-        st->item_effect = item_entry->effect_id;
+        st->item_effect = get_item_action(item_entry);
     } else {
         /* Other item type — no targeting needed, use the defaults */
         *out = bm_item_done(st);
@@ -3506,6 +3638,17 @@ StepResult mode_step_battle_menu(ModeState *ms) {
 
         case BM_ITEM_TAIL:
             if (bm_item_tail(st, &r)) return r;
+            break;
+
+        case BM_TOOLS:
+            return bm_tools(st);
+
+        case BM_TOOLS_RESULT:
+            if (bm_tools_result(st, &r)) return r;
+            break;
+
+        case BM_TOOLS_TARGET:
+            if (bm_tools_target(st, &r)) return r;
             break;
 
         case BM_ITEM_SELECT:
@@ -4108,6 +4251,8 @@ static void btl_reinit_scene(BattleRoutineState *st) {
     load_character_window_palette();
     set_palette_upload_mode(24);
     bt.battle_mode_flag = 1;
+    if (game_variant == GAME_REDUX)
+        redux_clear_roller_flags();
 
     /* Play battle music based on first enemy */
     if (enemy_config_table) {
@@ -4380,7 +4525,8 @@ static void btl_start_turn(BattleRoutineState *st) {
 
         if (b->consciousness == 0) continue;
 
-        uint16_t init_val = battle_50pct_variance(b->speed);
+        uint16_t init_val = game_variant == GAME_REDUX ? battle_25pct_variance(b->speed)  /* redux_changes.ccs */
+                                                       : battle_50pct_variance(b->speed);
         if (init_val == 0) init_val = 1;
         b->initiative = (uint8_t)init_val;
     }
@@ -5200,6 +5346,8 @@ static EB_NOINLINE bool btl_step_exec_body(BattleRoutineState *st, StepResult *o
     bt.current_attacker = best_battler * sizeof(Battler);
     st->attacker = best_battler;
     Battler *attacker = &bt.battlers_table[best_battler];
+    if (game_variant == GAME_REDUX)  /* m3_defend_roller turn-start snapshot */
+        redux_roller_turn_start(attacker);
     attacker->has_taken_turn = 1;
 
     /* Check if attacker is incapacitated */
@@ -5880,7 +6028,8 @@ StepResult mode_step_battle(ModeState *ms) {
         case BTL_DEFEAT_DONE:
             dt.blinking_triangle_flag = 0;
             st->post_battle_exit = 1;
-            st->phase = BTL_END_CHECK2;
+            /* tie_zerodiv_fix.ccs: when both sides fall, only the loss counts. */
+            st->phase = game_variant == GAME_REDUX ? BTL_TURN_CONT : BTL_END_CHECK2;
             break;
 
         case BTL_END_CHECK2:
@@ -5917,6 +6066,8 @@ StepResult mode_step_battle(ModeState *ms) {
              * WINDOW_TICK is a frame of its own before the next turn's
              * initiative rolls (emu, 01-Start Spiteful Crow). */
             clear_unpresented_ticks();
+            if (game_variant == GAME_REDUX)
+                redux_clear_roller_flags();
             redirect_close_focus_window();
             st->phase = (st->post_battle_exit == 0) ? BTL_TURN  /* goto start_turn */
                                                     : BTL_ENDING;
@@ -6052,7 +6203,8 @@ static void update_mushroom_status(void) {
             ow.mushroomization_timer = 0x0708;
             ow.mushroomization_modifier = 0;
         }
-        if (game_state.walking_style == WALKING_STYLE_BICYCLE) {
+        /* Redux gets off in redux_bicycle_update, once the battle is over */
+        if (game_state.walking_style == WALKING_STYLE_BICYCLE && !redux_menus()) {
             dismount_bicycle();
         }
     } else {
@@ -6168,6 +6320,7 @@ void update_party(void) {
     update_mushroom_status();
 
     load_character_window_palette();
+    redux_bicycle_update();
 
     #undef READ_PARTY_SLOT
     #undef WRITE_PARTY_SLOT
@@ -6904,6 +7057,7 @@ StepResult mode_step_battle_entry(ModeState *state) {
             update_party();
             bt.party_members_alive_overworld = 1;
             ow.battle_mode = 0;
+            redux_bicycle_update();
 
             refresh_party_entities();
             ow.overworld_status_suppression = 0;
@@ -6979,6 +7133,15 @@ StepResult mode_step_battle_entry(ModeState *state) {
  *
  * Pops: 0 = normal victory/post-battle, 1 = party defeated.
  */
+/* Redux's letterboxed scenes suppress the overworld status pass, which also
+ * runs the all-KO check. Clear it on a loss or the game over never starts
+ * (upstream bugfixes/gameover_oss_fix.ccs). */
+static StepResult scripted_battle_lost(void) {
+    if (game_variant == GAME_REDUX)
+        ow.overworld_status_suppression = 0;
+    return STEP_RESULT_POP(1);
+}
+
 StepResult mode_step_battle_scripted(ModeState *state) {
     BattleScriptedState *st = &state->battle_scripted;
 
@@ -7058,6 +7221,7 @@ StepResult mode_step_battle_scripted(ModeState *state) {
             update_party();
             bt.party_members_alive_overworld = 1;
             ow.battle_mode = 0;
+            redux_bicycle_update();
 
             /* Post-battle handling */
             if (ow.psi_teleport_destination != 0) {
@@ -7072,7 +7236,7 @@ StepResult mode_step_battle_scripted(ModeState *state) {
                 fade_in(1, 1);
             } else {
                 /* Party defeated — return immediately */
-                return STEP_RESULT_POP(1);
+                return scripted_battle_lost();
             }
             st->phase = BS_CLEANUP;
             break;
@@ -7081,7 +7245,7 @@ StepResult mode_step_battle_scripted(ModeState *state) {
         case BS_TELEPORT_DEFEATED:
             /* After a post-battle PSI teleport with the party defeated: pop 1,
              * skipping cleanup (matches the blocking `return 1` after teleport). */
-            return STEP_RESULT_POP(1);
+            return scripted_battle_lost();
 
         case BS_CLEANUP:
             /* Post-battle cleanup — render_and_disable_entities() split at

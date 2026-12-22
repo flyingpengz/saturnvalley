@@ -3,6 +3,7 @@
 #include "game/display_text.h"
 #include "game/audio.h"
 #include "game/battle.h"
+#include "game/variant.h"
 #include "game/battle_bg.h"
 #include "game/game_state.h"
 #include "game/inventory.h"
@@ -224,11 +225,38 @@ WindowInfo *create_window(uint16_t window_id) {
         w->id = window_id;
         w->option_head = w->option_tail = -1;  /* create_window.asm:253-254 */
 
-        if (window_id < WINDOW_CONFIG_COUNT && window_configs[window_id][2] > 0) {
+        /* Windows 53-61 of expand_text_windows.ccs. Script text opens 53 and
+         * the Key Items menu's Use and Help box, 61; the rest are for debugging. */
+        static const uint16_t redux_configs[][4] = {
+            { 12, 1, 19, 8 }, { 1, 1, 8, 18 }, { 9, 1, 20, 24 }, { 1, 13, 14, 12 }, { 15, 13, 16, 14 },
+            { 1, 19, 30, 8 }, { 7, 1, 24, 18 }, { 2, 12, 28, 4 }, { 1, 1, 6, 6 },
+        };
+        const unsigned extra = (unsigned)window_id - WINDOW_CONFIG_COUNT;
+        if (game_variant == GAME_REDUX && extra < sizeof(redux_configs) / sizeof(redux_configs[0])) {
+            w->x = redux_configs[extra][0];
+            w->y = redux_configs[extra][1];
+            w->width = redux_configs[extra][2];
+            w->height = redux_configs[extra][3];
+        } else if (window_id < WINDOW_CONFIG_COUNT && window_configs[window_id][2] > 0) {
             w->x = window_configs[window_id][0];
             w->y = window_configs[window_id][1];
             w->width = window_configs[window_id][2];
             w->height = window_configs[window_id][3];
+            if (redux_menus()) {
+                /* Rows that differ in the window table of the pinned image
+                 * ($FBEF04, expand_text_windows.ccs). */
+                switch (window_id) {
+                case WINDOW_COMMAND_MENU:  w->width = 15; break;
+                case WINDOW_CARRIED_MONEY: w->y = 9; break;
+                case WINDOW_EQUIP_MENU_ITEMLIST: w->height = 12; break;
+                case WINDOW_EQUIPMENT_STATS:
+                    w->x = 1; w->y = 13; w->width = 14; w->height = 12;
+                    break;
+                case WINDOW_REDUX_RESISTANCES:
+                    w->x = 14; w->y = 13; w->width = 17; w->height = 14;
+                    break;
+                }
+            }
         } else {
             w->x = 2; w->y = 2; w->width = 28; w->height = 8;
         }
@@ -1307,6 +1335,22 @@ void set_file_select_text_highlight(uint16_t count, bool set, const char *label)
     uint16_t attr = w->curr_tile_attributes;
     uint16_t tx = w->text_x;
     uint16_t pos = w->text_y * content_width * 2 + tx;
+    if (game_variant == GAME_REDUX) {
+        /* text_highlights_fix.ccs: cover the tiles the letters fill, by their widths. */
+        uint16_t pixels = 0;
+        for (const char *c = label; *c != '\0'; c++)
+            pixels += font_get_width((uint8_t)w->font, (uint8_t)(*c - 0x20) & 0x7F) + 1;
+        uint16_t tiles = (pixels + 7) / 8;
+        if (tiles > count) tiles = count;
+        for (; tiles != 0 && tx < content_width; tiles--, tx++, pos++) {
+            uint16_t lower = pos + content_width;
+            if (lower >= w->content_tilemap_size) break;
+            uint16_t up = w->content_tilemap[pos], lo = w->content_tilemap[lower];
+            w->content_tilemap[pos] = ((up ? up : BLANK_TILE) & 0x03FF) | (set ? attr : 0);
+            w->content_tilemap[lower] = ((lo ? lo : BLANK_TILE) & 0x03FF) | (set ? attr : 0);
+        }
+        count = 0;
+    }
     for (const char *c = label; *c != '\0' && count != 0; c++, count--) {
         uint16_t lower = pos + content_width;
         if (lower >= w->content_tilemap_size
@@ -1974,6 +2018,13 @@ static StepResult sm_setup_current_option(WindowInfo *w, SelectionMenuState *st)
     return sm_move_tick(w, st);
 }
 
+/* Row of the acting member's HP box. Redux doesn't raise it in battle: the
+ * party sprite stands up instead (redux_battle_party.c, handle_windows). */
+static int active_hppp_row(void) {
+    return game_variant == GAME_REDUX && bt.battle_mode_flag ? NORMAL_HPPP_WINDOW_Y_OFFSET
+                                                             : ACTIVE_HPPP_WINDOW_Y_OFFSET;
+}
+
 int hppp_slot_at_pixel(int x, int y) {
     /* Match draw_hp_pp_window's tile centering, including odd party sizes. */
     int count = game_state.player_controlled_party_count & 0xFF;
@@ -1983,7 +2034,7 @@ int hppp_slot_at_pixel(int x, int y) {
     int slot = (x - left) / (HPPP_WINDOW_WIDTH * 8);
     if (slot >= count)
         return -1;
-    int row = win.battle_menu_current_character_id == slot ? ACTIVE_HPPP_WINDOW_Y_OFFSET
+    int row = win.battle_menu_current_character_id == slot ? active_hppp_row()
                                                            : NORMAL_HPPP_WINDOW_Y_OFFSET;
     int top = EB_VIEWPORT_PAD_TOP + row * 8;
     if (y < top || y >= top + HPPP_WINDOW_HEIGHT * 8)
@@ -2223,7 +2274,7 @@ static StepResult sm_handle_input(WindowInfo *w, SelectionMenuState *st, bool *h
             if (win.current_focus_window == WINDOW_FILE_SELECT_MAIN)
                 apply_window_text_attributes();
             else
-                set_file_select_text_highlight(4, true, sel->label);
+                set_file_select_text_highlight(game_variant == GAME_REDUX ? (uint16_t)-1 : 4, true, sel->label);
         } else
             set_file_select_text_highlight((uint16_t)-1, true, sel->label);
         set_window_palette_index(0);
@@ -2451,8 +2502,13 @@ StepResult mode_step_selection_menu(ModeState *ms) {
  * Offset formula: ((ACTIVE_HPPP_WINDOW_Y_OFFSET * 32) - 6) * 2
  *   = ((18 * 32) - 6) * 2 = (576 - 6) * 2 = 570 * 2 = 0x474
  */
+static uint16_t hppp_window_header_offset(void) {
+    /* Redux moves AUTO up, off the fourth member's sprite (m3sprites.ccs). */
+    return game_variant == GAME_REDUX ? 0x2B4 : ((ACTIVE_HPPP_WINDOW_Y_OFFSET * 32) - 6) * 2;
+}
+
 void clear_hppp_window_header(void) {
-    uint16_t offset = ((ACTIVE_HPPP_WINDOW_Y_OFFSET * 32) - 6) * 2;
+    uint16_t offset = hppp_window_header_offset();
     memset(&win.bg2_buffer[offset], 0, 4 * 2);
 }
 
@@ -2463,7 +2519,7 @@ void clear_hppp_window_header(void) {
  */
 void render_hppp_window_header(void) {
     static const uint16_t header_tiles[4] = { 0x3A69, 0x3A6A, 0x3A6B, 0x3A6C };
-    uint16_t offset = ((ACTIVE_HPPP_WINDOW_Y_OFFSET * 32) - 6) * 2;
+    uint16_t offset = hppp_window_header_offset();
     memcpy(&win.bg2_buffer[offset], header_tiles, sizeof(header_tiles));
 }
 
@@ -2594,8 +2650,9 @@ void select_battle_menu_character(uint16_t party_slot) {
     uint16_t x_offset = calc_character_indicator_x_offset(win.battle_menu_current_character_id);
     uint16_t offset = row_offset + x_offset;
 
-    /* Clear 7 tilemap entries (each 2 bytes) */
-    memset(&win.bg2_buffer[offset], 0, HPPP_WINDOW_WIDTH * 2);
+    /* Clear 7 tilemap entries (each 2 bytes), the row a raised box leaves */
+    if (active_hppp_row() == ACTIVE_HPPP_WINDOW_Y_OFFSET)
+        memset(&win.bg2_buffer[offset], 0, HPPP_WINDOW_WIDTH * 2);
     ow.redraw_all_windows = 1;
 }
 
@@ -2651,7 +2708,7 @@ void undraw_hp_pp_window(uint16_t char_id) {
     /* Determine Y row offset: active character is one row higher */
     uint16_t y_offset;
     if (char_id == (uint16_t)win.battle_menu_current_character_id) {
-        y_offset = ACTIVE_HPPP_WINDOW_Y_OFFSET;   /* 18 */
+        y_offset = (uint16_t)active_hppp_row();   /* 18 */
     } else {
         y_offset = NORMAL_HPPP_WINDOW_Y_OFFSET;   /* 19 */
     }
@@ -2974,7 +3031,7 @@ void draw_hp_pp_window(uint16_t char_id) {
     /* Determine Y row (assembly lines 91-99) */
     uint16_t y_row;
     if (win.battle_menu_current_character_id == (int16_t)char_id)
-        y_row = ACTIVE_HPPP_WINDOW_Y_OFFSET;
+        y_row = (uint16_t)active_hppp_row();
     else
         y_row = NORMAL_HPPP_WINDOW_Y_OFFSET;
 
@@ -3013,8 +3070,8 @@ void draw_hp_pp_window(uint16_t char_id) {
      * 0x2000 = priority bit, 0x02A0 = tile 672 base for character 0.
      * US: STRLEN computes name width = (strlen*6+9)/8 tiles. */
     uint16_t name_base1 = 0x22A0 + (uint16_t)(member_id - 1) * 4;
-    int name_len = 0;
-    for (int i = 0; i < 5 && ch->name[i] != 0; i++) name_len++;
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    int name_len = character_name(member_id - 1, name);
     int name_tile_count = (name_len * 6 + 9) / 8;  /* assembly: STRLEN*6+9 >> 3 */
     int ntc = name_tile_count;
 
@@ -3288,7 +3345,7 @@ void update_hppp_meter_tiles(void) {
     /* Determine Y row: active character uses row 18, others use row 19 */
     uint16_t base_y;
     if (win.battle_menu_current_character_id == (int16_t)member_index)
-        base_y = ACTIVE_HPPP_WINDOW_Y_OFFSET;
+        base_y = (uint16_t)active_hppp_row();
     else
         base_y = NORMAL_HPPP_WINDOW_Y_OFFSET;
 

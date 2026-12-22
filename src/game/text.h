@@ -15,7 +15,7 @@
 #define FONT_ID_TINY      3
 #define FONT_ID_LARGE     4
 
-/* Number of characters in a font table */
+/* Number of characters in an EarthBound font table */
 #define FONT_CHAR_COUNT   96
 
 /* Special EB text character codes (from CHAR enum in include/macros.asm) */
@@ -50,6 +50,9 @@ void text_load_flavour_palette(uint8_t flavour);
  * If the last party member is unconscious/diamondized (and transitions enabled),
  * loads a special "death" palette; otherwise loads the current text_flavour. */
 void load_character_window_palette(void);
+
+/* Redux HP_Red_Box: load the red (death) window palette unconditionally. */
+void load_red_window_palette(void);
 
 /* Animate the text window border palette (HP/PP windows).
  * Port of UPDATE_TEXT_WINDOW_PALETTE (C3E450).
@@ -100,6 +103,12 @@ void print_eb_string(const uint8_t *eb_str, int len);
    labels, so the label is converted first. */
 void add_menu_item_eb(const uint8_t *eb, size_t len, uint16_t userdata,
                       uint16_t text_x, uint16_t text_y);
+/* Redux's main menu (Goods, Equip, PSI, Status, Key Items, Tools) and its field
+ * controls (new_controls.ccs). False for EarthBound and packs before r18. */
+bool redux_menus(void);
+/* The eleven zero-terminated row names of Redux's equipment windows followed by
+ * the two window titles, EB-encoded. NULL without Redux's menus. */
+const uint8_t *redux_equip_labels(void);
 void add_menu_item_no_position_eb(const uint8_t *eb, size_t len, uint16_t userdata);
 
 /* Render one EB-encoded letter now: the RENDER_VWF_CHARACTER half of
@@ -256,6 +265,8 @@ uint8_t font_get_width(uint8_t font_id, uint8_t char_index);
 
 /* Get height (in pixel rows) of a font */
 uint8_t font_get_height(uint8_t font_id);
+/* Glyphs in a font: FONT_CHAR_COUNT, or 128 in Redux (accented letters) */
+uint8_t font_get_count(uint8_t font_id);
 
 /* Print newline in the current focus window.
  * Port of PRINT_NEWLINE (asm/text/print_newline.asm). */

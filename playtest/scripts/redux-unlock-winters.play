@@ -1,0 +1,14 @@
+# Save 10. Try the locked cell door under the Threek graveyard.
+flag 11 1
+teleport 6830 10024 2
+wait 12
+state start
+flag 212
+flag 128
+40 RIGHT
+press L
+until idle 12000 advance
+state arrived
+flag 212
+flag 128
+flag 11

@@ -1,0 +1,25 @@
+# Speak to the bartender, then Check the fallen Everdred and decline a repeat.
+teleport 5536 6616 2
+wait 20
+state bar
+press A
+wait 36
+until idle 2000 advance
+state noise
+flag 60
+teleport 2672 3904 0
+wait 20
+8 UP
+state thief
+press A
+wait 103
+until in:SELECTION_MENU 4400 advance
+wait 25
+text
+press RIGHT
+wait 25
+press A
+until idle 4000 advance
+state clue
+flag 145
+flag 60

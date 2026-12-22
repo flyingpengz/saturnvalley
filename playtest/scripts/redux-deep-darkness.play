@@ -1,0 +1,166 @@
+# Save 30 begins inside Dungeon Man before the submarine.
+flag 218
+flag 151
+flag 762
+flag 17
+flag 276
+flag 288
+flag 508
+digest
+teleport 4168 100 0
+wait 12
+press L
+until idle 6500 advance
+state landed
+flag 218
+flag 762
+flag 542
+flag 11
+digest
+# Suppress roaming enemies. Try Paula's Hawk eye too early.
+flag 11 1
+press X
+wait 61
+press A
+wait 40
+press RIGHT
+wait 25
+press A
+wait 30
+press RIGHT
+wait 20
+press UP
+wait 25
+press UP
+wait 25
+text
+press A
+wait 35
+text
+press A
+until idle 2500 advance
+state early
+flag 288
+flag 508
+digest
+# Ask the monkey before using the Hawk eye in the darkness.
+teleport 5808 7220 0
+wait 12
+state hint
+press L
+until idle 1100 advance
+teleport 5952 7952 0
+wait 12
+state dark
+press X
+wait 61
+press A
+wait 40
+press RIGHT
+wait 25
+press A
+wait 30
+press RIGHT
+wait 20
+press UP
+wait 25
+press UP
+wait 25
+text
+press A
+wait 35
+text
+press A
+until idle 2500 advance
+state used
+flag 288
+flag 508
+digest
+teleport 5808 7220 0
+wait 12
+state after
+press L
+until idle 1200 advance
+# Talk to Master Barf in deep water, then select Auto Fight.
+teleport 5088 7620 0
+wait 12
+state boss
+press L
+until in:BATTLE_MENU 2500 advance
+state fight
+# Fix the dice: the slimes can outlast the party.
+rng 7 11
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 18000 advance
+state win
+flag 276
+flag 17
+digest
+wait 90
+20 UP
+until idle 1200 advance
+state path
+flag 219
+# Skip the remaining swamp walk and enter Tenda Village on foot.
+teleport 4504 7056 0
+wait 12
+state cave
+# Fix the dice: a wandering Tenda must stay in reach.
+rng 17 5
+until in:DOOR_TRANSITION 60 UP
+until idle 2500 advance
+state tenda
+flag 11 0
+flag 219
+16 LEFT
+until idle 1200 advance
+state moved
+# Check the shy villager by the entrance, then stage the elder approach.
+flag 154
+flag 155
+flag 379
+flag 52
+3 LEFT
+press L
+until idle 1100 advance
+state shy
+teleport 464 348 0
+wait 12
+state elder
+press L
+until idle 1800 advance
+state rumor
+flag 154
+flag 155
+flag 379
+# Walk out to trigger both calls, then return and leave again on foot.
+teleport 680 112 2
+wait 12
+until in:DOOR_TRANSITION 60 RIGHT
+until idle 4500 advance
+state calls
+flag 379
+flag 52
+flag 383
+18 DOWN
+until idle 1200 advance
+state outside
+until in:DOOR_TRANSITION 80 UP
+until idle 1200 advance
+state revisit
+until in:DOOR_TRANSITION 60 RIGHT
+until idle 1800 advance
+state departed
+flag 379
+flag 52
+flag 154
+flag 155
+18 DOWN
+until idle 1200 advance
+state free

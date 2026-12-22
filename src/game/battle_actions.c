@@ -191,6 +191,9 @@ static StepResult btlact_shoot_step(BattleActionState *st) {
  * displays). pc 8/9 keep the original ordering of bt.item_dropped = 0
  * AFTER its text completes.
  */
+/* Pinned Redux ee106660 battle_text.ccs Spy_Speed */
+#define REDUX_MSG_SPY_SPEED 0xF37098u
+
 static StepResult btlact_spy_step(BattleActionState *st) {
     Battler *tgt = battler_from_offset(bt.current_target);
 
@@ -204,9 +207,16 @@ static StepResult btlact_spy_step(BattleActionState *st) {
             break;
         case 1:  /* defense */
             dt.blinking_triangle_flag = 0;
-            st->pc = 2;
+            st->pc = 10;
             if (battle_push_text_ex(&g_mode_push_init, MSG_BTL5_CHECK_DEFENSE_STAT,
                                     false, true, tgt->defense))
+                return STEP_RESULT_PUSH_INIT(GAME_MODE_DISPLAY_TEXT, &g_mode_push_init);
+            break;
+        case 10:  /* speed, expanded_spy_action.ccs */
+            dt.blinking_triangle_flag = 0;
+            st->pc = 2;
+            if (redux_menus() &&
+                battle_push_text_ex(&g_mode_push_init, REDUX_MSG_SPY_SPEED, false, true, tgt->speed))
                 return STEP_RESULT_PUSH_INIT(GAME_MODE_DISPLAY_TEXT, &g_mode_push_init);
             break;
         /* Elemental resistances — display if 0xFF (complete immunity) */
@@ -650,6 +660,40 @@ static StepResult btlact_hp_recovery_10000_step(BattleActionState *st) {
     if (tgt->id == PARTY_MEMBER_POO)
         return btlact_recover_step(st, false, (st->pc == 0) ? 10000 : 0);
     return btlact_hp_recovery_1d4_step(st);
+}
+
+/* Pinned Redux ee106660 lucky_sandwich_revamp.ccs, action 318: one item with the
+ * six effects EarthBound splits over items 226 to 231. scratch16[0] = 1 when the
+ * PP half of the full recovery still follows. */
+static StepResult btlact_lucky_sandwich_step(BattleActionState *st) {
+    Battler *target = battler_from_offset(bt.current_target);
+    BattleTailText tail = {0};
+    if (st->pc == 0) {
+        st->scratch16[0] = 0;
+        if (rand_limit(16) < 7)
+            battle_recover_hp_prepare(target, battle_25pct_variance(60), &tail);
+        else if (rand_limit(9) < 4)
+            battle_recover_hp_prepare(target, battle_25pct_variance(240), &tail);
+        else if (rand_limit(5) < 3)
+            battle_recover_hp_prepare(target, 9999, &tail);
+        else if (rand_limit(2) == 0)
+            battle_recover_pp_prepare(target, battle_25pct_variance(5), &tail);
+        else if (rand_limit(3) >= 1)
+            battle_recover_pp_prepare(target, battle_25pct_variance(20), &tail);
+        else {
+            battle_recover_hp_prepare(target, 9999, &tail);
+            st->scratch16[0] = 1;
+        }
+    } else {
+        dt.blinking_triangle_flag = 0;
+        if (!st->scratch16[0]) return STEP_RESULT_POP(0);
+        st->scratch16[0] = 0;
+        battle_recover_pp_prepare(target, target->pp_max, &tail);
+    }
+    st->pc = 1;
+    if (tail.msg && battle_push_text_ex(&g_mode_push_init, tail.msg, false, tail.has_cnum, tail.cnum))
+        return STEP_RESULT_PUSH_INIT(GAME_MODE_DISPLAY_TEXT, &g_mode_push_init);
+    return STEP_RESULT_CONTINUE();
 }
 
 static StepResult btlact_pp_recovery_20_step(BattleActionState *st) {
@@ -1281,6 +1325,13 @@ static StepResult btlact_psi_thunder_step_common(BattleActionState *st,
             if (st->scratch16[1]) {
                 bt.damage_is_reflected = 1;
                 swap_attacker_with_target();
+                if (game_variant == GAME_REDUX) {
+                    /* thunder_reflect_fix.ccs: the badge leaves both shields alone. */
+                    st->pc = 10;
+                    battle_calc_make_init(&g_mode_push_init, BC_RESIST_DAMAGE,
+                                          battle_50pct_variance(base_damage), 0xFF);
+                    return STEP_RESULT_PUSH_INIT(GAME_MODE_BATTLE_CALC, &g_mode_push_init);
+                }
             }
 
             /* Shield alpha/beta: set shield_hp to 1 (absorbs one hit) */
@@ -1310,6 +1361,12 @@ static StepResult btlact_psi_thunder_step_common(BattleActionState *st,
             st->pc = 8;
             battle_calc_make_init(&g_mode_push_init, BC_WEAKEN_SHIELD, 0, 0);
             return STEP_RESULT_PUSH_INIT(GAME_MODE_BATTLE_CALC, &g_mode_push_init);
+
+        case 10:  /* Redux badge reflection → swap back */
+            swap_attacker_with_target();
+            bt.damage_is_reflected = 0;
+            st->pc = 8;
+            break;
 
         case 7:  /* miss text 1 → miss text 2 */
             dt.blinking_triangle_flag = 0;
@@ -2273,7 +2330,8 @@ static const uint8_t *battle_apply_condiment_prepare(uint32_t *out_msg) {
             continue;
         /* Check if condiment_id matches condiment1 or condiment2 */
         if (entry->condiment1_id == (uint8_t)condiment_id ||
-            entry->condiment2_id == (uint8_t)condiment_id) {
+            entry->condiment2_id == (uint8_t)condiment_id ||
+            (game_variant == GAME_REDUX && condiment_id == ITEM_JAR_OF_DELISAUCE)) {
             /* Condiment match — "great flavor!" text + condiment params */
             *out_msg = MSG_GOODS0_CONDIMENT_TASTED_GOOD;
             return &entry->strength;  /* points to [strength, epi, ep, special] */
@@ -2326,32 +2384,32 @@ static void eat_food_boost(uint16_t which, uint8_t amount,
     switch (which) {
     case 0: /* @BOOST_IQ: battler.iq (8-bit) + boosted_iq (8-bit) */
         tgt->iq += amount;
-        party_characters[idx].boosted_iq += amount;
+        party_characters[idx].boosted_iq = add_stat(party_characters[idx].boosted_iq, amount);
         recalc_character_postmath_iq(char_id);
         statmod_tail(out, MSG_BTL6_IQ_WENT_UP, amount);
         break;
     case 1: /* @BOOST_GUTS: battler.guts (16-bit) + boosted_guts (8-bit) */
         tgt->guts += (uint16_t)amount;
-        party_characters[idx].boosted_guts += amount;
+        party_characters[idx].boosted_guts = add_stat(party_characters[idx].boosted_guts, amount);
         recalc_character_postmath_guts(char_id);
         statmod_tail(out, MSG_BTL6_GUTS_WENT_UP, amount);
         break;
     case 2: /* @BOOST_SPEED: battler.speed (16-bit) + boosted_speed (8-bit) */
         tgt->speed += (uint16_t)amount;
-        party_characters[idx].boosted_speed += amount;
+        party_characters[idx].boosted_speed = add_stat(party_characters[idx].boosted_speed, amount);
         recalc_character_postmath_speed(char_id);
         statmod_tail(out, MSG_BTL6_SPEED_WENT_UP, amount);
         break;
     case 3: /* @BOOST_VITALITY: battler.vitality (8-bit) + boosted_vitality */
         tgt->vitality += amount;
-        party_characters[idx].boosted_vitality += amount;
+        party_characters[idx].boosted_vitality = add_stat(party_characters[idx].boosted_vitality, amount);
         recalc_character_postmath_vitality(char_id);
         statmod_tail(out, MSG_BTL6_VITALITY_WENT_UP, amount);
         break;
     case 4: /* @BOOST_LUCK: battler.luck (16-bit) + boosted_luck (8-bit) */
     default:
         tgt->luck += (uint16_t)amount;
-        party_characters[idx].boosted_luck += amount;
+        party_characters[idx].boosted_luck = add_stat(party_characters[idx].boosted_luck, amount);
         recalc_character_postmath_luck(char_id);
         statmod_tail(out, MSG_BTL6_LUCK_WENT_UP, amount);
         break;
@@ -4218,7 +4276,8 @@ static StepResult btlact_switch_weapons_step(BattleActionState *st) {
                 int16_t guts_bonus = attacker->guts - (uint16_t)attacker->base_guts;
 
                 /* Equip the new weapon (action_item_slot is the inventory slot) */
-                equip_item(char_id, (uint16_t)attacker->action_item_slot);
+                equip_item(char_id, battle_equip_slot(ch->items, attacker->action_item_slot,
+                                                      (uint8_t)attacker->current_action_argument));
 
                 /* Update battler base stats from char_struct and reapply bonuses */
                 attacker->base_offense = ch->offense;
@@ -4319,7 +4378,9 @@ static StepResult btlact_switch_armor_step(BattleActionState *st) {
             st->scratch32 = (uint16_t)(attacker->luck - (uint16_t)attacker->base_luck);
 
             /* Equip the new armor */
-            equip_item(char_id, (uint16_t)attacker->action_item_slot);
+            equip_item(char_id, battle_equip_slot(party_characters[char_id - 1].items,
+                                                  attacker->action_item_slot,
+                                                  (uint8_t)attacker->current_action_argument));
 
             st->pc = 2;
             if (push_plain_text(&g_mode_push_init, MSG_GOODS4_EQUIP_ITEM_SUCCESS))
@@ -4408,7 +4469,8 @@ static StepResult btlact_clumsydeath_step(BattleActionState *st) {
             ow.psi_teleport_destination = 15;
         } else {
             ow.psi_teleport_style = 3;  /* TELEPORT_STYLE::INSTANT */
-            ow.psi_teleport_destination = 13;
+            /* redux_changes.ccs lands in Fourside instead of the leftover entry 13 */
+            ow.psi_teleport_destination = game_variant == GAME_REDUX ? 5 : 13;
             bt.special_defeat = 1;
         }
         return STEP_RESULT_POP(0);
@@ -5365,6 +5427,8 @@ static const BattleActionEntry btlact_dispatch_table[] = {
     { 0xC2C69E, NULL, btlact_giygas_prayer_7_step },
     { 0xC2C6D0, NULL, btlact_giygas_prayer_8_step },
     { 0xC2C6F0, NULL, btlact_giygas_prayer_9_step },
+    /* Redux only */
+    { 0xFC0D3A, NULL, btlact_lucky_sandwich_step },
 };
 
 #define BTLACT_DISPATCH_COUNT (sizeof(btlact_dispatch_table) / sizeof(btlact_dispatch_table[0]))

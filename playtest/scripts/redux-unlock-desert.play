@@ -1,0 +1,16 @@
+# Save 15. A door into Dusty Dunes arms the traffic jam hotspot. Skip the
+# walk between the door and the jam.
+flag 11 1
+flag 136
+teleport 392 8360 0
+wait 12
+until in:DOOR_TRANSITION 60 UP
+until idle 600 advance
+state start
+flag 136
+teleport 4225 9856 6
+wait 12
+60 LEFT
+until idle 300
+state arrived
+flag 136

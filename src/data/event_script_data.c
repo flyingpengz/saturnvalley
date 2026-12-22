@@ -33,6 +33,9 @@ uint16_t event_script_pointer_count = 0;
 /* Script bank system */
 ScriptBankInfo script_banks[MAX_SCRIPT_BANKS];
 int script_bank_count = 0;
+/* Script banks from a Redux pack's event table, registered after the US ones. */
+static ScriptBankInfo redux_banks[MAX_SCRIPT_BANKS];
+static int redux_bank_count;
 
 /* Naming screen entity data */
 const uint8_t *naming_entities_data = NULL;
@@ -229,7 +232,37 @@ void load_event_script_data(void) {
     /* Load event script pointer table (895 × 3 bytes) */
     size = ASSET_SIZE(ASSET_EVENTS_EVENT_SCRIPT_POINTERS_BIN);
     event_ptr_table_buf = ASSET_DATA(ASSET_EVENTS_EVENT_SCRIPT_POINTERS_BIN);
-    if (event_ptr_table_buf && size >= EVENT_SCRIPT_POINTER_COUNT * 3) {
+    if (event_ptr_table_buf && size >= 7 && memcmp(event_ptr_table_buf, "SVES", 4) == 0) {
+        /* Redux pack (ebtools/redux_pack.py import_event_scripts): "SVES",
+         * u16 script count, u8 bank count, then per bank u8 bank, u16 base,
+         * u32 size; the pointer table; then each bank's bytes in order. */
+        const uint8_t *p = event_ptr_table_buf;
+        uint16_t count = read_u16_le(p + 4);
+        uint8_t nbanks = p[6];
+        size_t pos = 7 + (size_t)nbanks * 7;
+        size_t data = pos + (size_t)count * 3;
+        bool ok = count >= EVENT_SCRIPT_POINTER_COUNT && data <= size &&
+                  nbanks <= MAX_SCRIPT_BANKS;
+        for (uint8_t i = 0; ok && i < nbanks; i++) {
+            const uint8_t *h = p + 7 + (size_t)i * 7;
+            uint32_t bank_size = read_u32_le(h + 3);
+            if (data + bank_size > size || bank_size > 0x10000u) {
+                ok = false;
+                break;
+            }
+            redux_banks[i] = (ScriptBankInfo){p + data, bank_size, read_u16_le(h + 1), h[0]};
+            data += bank_size;
+        }
+        redux_bank_count = ok ? nbanks : 0;
+        if (ok) {
+            event_script_pointer_table = p + pos;
+            event_script_pointer_count = count;
+        } else {
+            LOG_WARN("ERROR: damaged Redux event script table\n");
+            event_script_pointer_table = NULL;
+            event_script_pointer_count = 0;
+        }
+    } else if (event_ptr_table_buf && size >= EVENT_SCRIPT_POINTER_COUNT * 3) {
         event_script_pointer_table = event_ptr_table_buf;
         event_script_pointer_count = EVENT_SCRIPT_POINTER_COUNT;
     } else {
@@ -272,6 +305,14 @@ void load_event_script_data(void) {
                              C0_SCRIPT_ROM_BASE, 0xC0);
     } else {
         LOG_WARN("WARN: failed to load bank_c0_scripts.bin\n");
+    }
+
+    /* Banks the Redux pack adds come last, so the US bank indices stored in
+     * savestates stay the same. */
+    for (int i = 0; i < redux_bank_count; i++) {
+        if (register_script_bank(redux_banks[i].data, redux_banks[i].size,
+                                 redux_banks[i].rom_base_addr, redux_banks[i].rom_bank) < 0)
+            LOG_WARN("ERROR: no room for Redux script bank $%02X\n", redux_banks[i].rom_bank);
     }
 
     /* Load naming screen entity table (14 DWORD pointers + entity lists) */

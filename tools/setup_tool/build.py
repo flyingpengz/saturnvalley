@@ -2,7 +2,9 @@
 
 Players then need no Python: the game runs it on first launch to build its
 asset pack (see port/unix/platform/sdl2_assets.c). The bundle carries the repo
-files build-pack reads and a verified Redux delta. Never bundle input packs or IPS.
+files build-pack reads, a verified Redux delta for the preview and, with
+--redux-bps, upstream's published MaternalBound-Redux.bps at the pinned commit
+(checked by hash) for the native pack. Never bundle input packs, ROMs or IPS.
 
 Usage (from the repo root; needs PyInstaller in the venv: `uv pip install pyinstaller`):
     uv run --no-sync python tools/setup_tool/build.py --dest port/unix/build
@@ -35,8 +37,23 @@ def main() -> int:
     profile = Path(os.environ.get("APPDATA", Path.home() / ".local/share")) / "SaturnValley"
     ap.add_argument("--base-pack", type=Path, default=profile / "SaturnValley/assets.svpack")
     ap.add_argument("--redux-pack", type=Path, default=profile / "MaternalBoundRedux/assets.svpack")
+    ap.add_argument(
+        "--redux-bps",
+        type=Path,
+        help="Patches/MaternalBound-Redux.bps from the pinned upstream checkout (enables --native-redux)",
+    )
     args = ap.parse_args()
     sys.path.insert(0, str(ROOT))
+    import hashlib
+
+    from ebtools.redux_pack import PATCH_NAME
+    from ebtools.redux_reference import PINNED_PATCH_SHA256
+
+    if args.redux_bps is not None:
+        if hashlib.sha256(args.redux_bps.read_bytes()).hexdigest() != PINNED_PATCH_SHA256:
+            ap.error(f"{args.redux_bps} is not the pinned upstream Redux patch")
+    else:
+        print("note: no --redux-bps given; this setup tool can only build the Redux preview", file=sys.stderr)
     from ebtools.redux_preview import DELTA_NAME, apply_delta
     from tools.setup_tool.redux_delta import build_delta
 
@@ -80,6 +97,10 @@ def main() -> int:
         resource = work / DELTA_NAME
         resource.write_bytes(delta)
         argv += ["--add-data", f"{resource}{os.pathsep}resources"]
+        if args.redux_bps is not None:
+            patch = work / PATCH_NAME
+            shutil.copyfile(args.redux_bps, patch)
+            argv += ["--add-data", f"{patch}{os.pathsep}resources"]
         for src, dst in RESOURCES:
             argv += ["--add-data", f"{ROOT / src}{os.pathsep}{dst}"]
         pyinstaller.run(argv)

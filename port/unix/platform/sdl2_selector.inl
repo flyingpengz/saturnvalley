@@ -75,7 +75,7 @@ void selector_sky(ImDrawList *dl, const SelectorLayout &l, float t, float heat) 
     }
 }
 
-void selector_draw(int row, bool remember, bool options, bool rejected, bool available,
+void selector_draw(int row, bool remember, bool options, bool rejected, bool available, bool native,
                    const char *prompt, float t, float heat, float fade) {
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
@@ -124,7 +124,7 @@ void selector_draw(int row, bool remember, bool options, bool rejected, bool ava
         draw_window_frame(dl,a,b,SDL_max(.5f,l.scale/2));
 
     const ImU32 ink = contrast ? IM_COL32_WHITE : ImGui::GetColorU32(menu_theme().light);
-    const char *games[] = {"EarthBound", available ? "MaternalBound Redux (Preview)" : "MaternalBound Redux",
+    const char *games[] = {"EarthBound", available && !native ? "MaternalBound Redux (Preview)" : "MaternalBound Redux",
                            remember ? "Remember my choice: On" : "Remember my choice: Off", "Options",
                            "Quit Game"};
     for (int i = 0; i < l.rows; ++i) {
@@ -155,9 +155,9 @@ void selector_draw(int row, bool remember, bool options, bool rejected, bool ava
                     contrast ? IM_COL32_BLACK : IM_COL32(166,141,213,255),
                     settings_get(SETTING_REDUCE_SELECTOR_MOTION));
     const char *status = options ? "Changes save automatically" :
-                         rejected ? "Check preview pack and launch paths" :
+                         rejected ? "Check Redux pack and launch paths" :
                          row == 2 ? "Change in F1 > Video" :
-                         row == 1 && available ? "Preview: EarthBound story and maps" :
+                         row == 1 && available ? (native ? "Redux story, maps and music" : "Update: EarthBound > F1 > States") :
                          row == 1 ? "Redux unavailable for this launch" :
                          row == 3 ? "Sound and accessibility" :
                          row == 4 ? "Close SaturnValley" : "Original EarthBound";
@@ -186,6 +186,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         change_music(MUSIC_NESSS_HOUSE);
     }
     const bool available = allow_redux && profile_redux_ready();
+    const bool native = available && profile_redux_native();
     int row = game_variant == GAME_REDUX ? 1 : 0;
     bool remember = settings_get(SETTING_SKIP_SELECTOR);
     bool launching = false, stick = false;
@@ -296,7 +297,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         last = t;
         float fade = launching ? SDL_min(1.f,(now-selected)/250.f) : SDL_max(0.f,1.f-t*4);
         bool still = settings_get(SETTING_REDUCE_SELECTOR_MOTION);
-        selector_draw(row, remember, options, rejected, available, prompt, still ? 0 : t,
+        selector_draw(row, remember, options, rejected, available, native, prompt, still ? 0 : t,
                       still ? 0 : heat, still ? 0 : fade);
         if (launching && fade >= 1) break;
         Uint32 elapsed = SDL_GetTicks()-now;

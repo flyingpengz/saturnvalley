@@ -118,6 +118,12 @@ uint16_t adjust_party_member_visibility(int16_t entity_offset,
                                         uint16_t position_index,
                                         uint16_t spacing);
 
+/* Redux's Y button run and its stamina (revision 18 packs or later). */
+bool redux_running(void);
+void redux_stamina_update(void); /* once per overworld frame */
+void redux_stamina_reset(void);
+void redux_stamina_print(void);  /* input script `stamina` */
+
 /* Lookup sprite ID from the PLAYABLE_CHAR_GFX_TABLE.
  * Pure table lookup with no side effects (used by photo rendering).
  * char_id: 0-based row index, mode: column index. */

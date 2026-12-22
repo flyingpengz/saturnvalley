@@ -61,6 +61,14 @@ bool dt_make_child_init(union ModeState *init, uint32_t addr);
  * the typewriter DT_DELAY phase and never pushes a yielding child; if the script
  * parks anyway, they warn and force-unwind rather than hang. */
 void display_text_inline(const uint8_t *script, size_t script_size);
+
+/* A Redux routine a movement script calls by its native id (bank $00, see
+ * ebtools/redux_pack.py ASM_ROUTINES). False when the id is not one. */
+bool redux_script_routine(uint32_t id);
+/* movscr_codes.ccs _ASM_refreshgraphics; handled in callroutine.c, which has
+ * the entity. */
+#define REDUX_ROUTINE_REFRESH_GRAPHICS 18u
+#define REDUX_ROUTINE_TITLE_TWO_COLORS 19u
 void display_text_from_addr_inline(uint32_t addr);
 
 /* Capacity of DisplayTextState.letter_queue: the longest substitution is a
@@ -298,6 +306,11 @@ void get_psi_suffix_label(uint16_t ability_id, char *out, size_t out_size);
  * dst: output buffer (must be at least max_len+1 bytes).
  * Returns length of resulting ASCII string (excluding null terminator). */
 int eb_to_ascii_buf(const uint8_t *src, int max_len, char *dst);
+/* The same for a party name (0-based index). */
+int character_name_ascii(int index, char dst[]);
+/* Set a party member (0-based index) as the attacker or target in battle text. */
+void set_battle_attacker_character(int index);
+void set_battle_target_character(int index);
 
 /* DISPLAY_STATUS_WINDOW: Port of asm/text/window/display_status_window.asm.
  * Opens the Status window for a character, displaying stats, afflictions,

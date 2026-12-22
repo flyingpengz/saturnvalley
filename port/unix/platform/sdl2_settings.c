@@ -85,7 +85,7 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                               "Show dialogue text all at once instead of letter by letter"},
     [SETTING_CONTEXT_ACTION] = {"gameplay.context_action", "Context action", "Enhancements", SETTING_BOOL,
-                             0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu."},
+                             0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y (X in Redux) always opens the menu."},
     [SETTING_SKIP_REMINDER_CALLS] = {"gameplay.skip_reminder_calls", "Skip reminder calls", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "Skip Dad's two-hour break reminder. Story calls and calls you make still work."},
     [SETTING_START_PAUSE] = {"gameplay.start_pause", "Start pauses", "Enhancements", SETTING_BOOL,

@@ -16,6 +16,7 @@
  *   GET_PARTY_MEMBER_SPRITE_ID      (asm/overworld/party/get_party_member_sprite_id.asm)
  */
 #include "game/position_buffer.h"
+#include "game/variant.h"
 #include "game/battle.h"
 #include "game/door.h"
 #include "include/binary.h"
@@ -30,7 +31,9 @@
 #include "include/pad.h"
 #include "game/audio.h"
 #include "game/qol.h"
+#include "game/text.h"
 #include "data/assets.h"
+#include <stdio.h>
 #include <string.h>
 
 PositionBufferState pb;
@@ -64,6 +67,74 @@ uint16_t lookup_playable_char_sprite(uint16_t char_id, uint16_t mode) {
 
 /* Status constants: use enums from battle.h (StatusGroup, Status0, Status1) */
 
+/* ---- Redux running (run_patch.ccs, run_stamina_mechanic.ccs, four_frames_run.ccs) ----
+ * Holding Y runs until the stamina is gone, then the party sweats and only walks
+ * for 8 seconds. The two bytes work as upstream's $3250 and $3251: `frames` counts
+ * 64 frames down (running) or up (resting), its top bit allowing recovery;
+ * `seconds` holds the stamina, its top bit meaning the party can run. */
+#define STAMINA_MAX 15
+#define STAMINA_COOLDOWN 8
+static struct { uint8_t frames, seconds; } redux_stamina = {0xBF, 0x80 | STAMINA_MAX};
+
+void redux_stamina_reset(void) {
+    redux_stamina.frames = 0xBF;
+    redux_stamina.seconds = 0x80 | STAMINA_MAX;
+}
+
+bool redux_running(void) {
+    return (redux_stamina.seconds & 0x80) && (core.pad1_held & PAD_Y) && redux_menus();
+}
+
+void redux_stamina_update(void) {
+    if (!redux_menus()) return;
+    uint8_t frames = redux_stamina.frames, seconds = redux_stamina.seconds;
+    /* A leader standing still has a bit set in the high byte of var7. */
+    bool moving = !(entities.var[7][ENT(game_state.current_party_members)] & 0xFF00);
+    if (moving && redux_running()) {
+        frames = (uint8_t)((frames & 0x7F) - 1);
+        if (!frames) frames = 63;
+        if (!(seconds & 0x7F))
+            seconds = (uint8_t)(0 - STAMINA_COOLDOWN) & 0x7F; /* out of breath */
+        else if ((frames & 0x3F) == 1)
+            seconds--;
+    } else if ((seconds & 0x7F) != STAMINA_MAX) {
+        if (!(core.frame_counter & 0x7F)) frames |= 0x80;
+        if (frames & 0x80) {
+            frames++;
+            if ((frames & 0x3F) == 0x3F) frames &= 0x80;
+        }
+        if (!(frames & 0x3F) && ++seconds == 0x80)
+            seconds = 0x80 | STAMINA_MAX;
+    }
+    redux_stamina.frames = frames;
+    redux_stamina.seconds = seconds;
+}
+
+void redux_stamina_print(void) {
+    int leader = ENT(game_state.current_party_members);
+    printf("STAMINA seconds=%d run=%d tired=%d step=%d anim=%d sweat=%d gfx=%04X pos=(%d,%d)\n",
+           redux_stamina.seconds & 0x7F, redux_running(), !(redux_stamina.seconds & 0x80),
+           entities.var[4][leader], entities.var[3][leader], (entities.overlay_flags[leader] >> 1) & 1,
+           entities.graphics_ptr_lo[leader], game_state.leader_x_coord, game_state.leader_y_coord);
+}
+
+/* Sprites of the second half of the four-frame walk, then of the running party
+ * (0: the walking sprite). Columns as in PLAYABLE_CHAR_GFX_TABLE. */
+static const uint16_t redux_step_sprites[PLAYABLE_CHAR_ROW_COUNT][7] = {
+    {1, 8, 17, 21, 27, 34, 5}, {2, 9, 18, 22, 28, 34, 343},
+    {3, 10, 19, 23, 29, 34, 355}, {4, 11, 20, 24, 30, 34, 457},
+    {44, 44, 44, 44, 44, 44, 44}, {45, 45, 45, 45, 45, 45, 45},
+    {40, 40, 42, 43, 40, 40, 40}, {182, 182, 182, 182, 182, 182, 182},
+    {46, 46, 46, 47, 46, 46, 46}, {41, 41, 41, 41, 41, 41, 41},
+    {39, 39, 39, 39, 39, 39, 39}, {39, 39, 39, 39, 39, 39, 39},
+    {39, 39, 39, 39, 39, 39, 39}, {39, 39, 39, 39, 39, 39, 39},
+    {39, 39, 39, 39, 39, 39, 39}, {51, 51, 51, 51, 35, 35, 51},
+    {464, 464, 464, 464, 465, 465, 464},
+};
+static const uint16_t redux_run_sprites[PLAYABLE_CHAR_ROW_COUNT] = {
+    466, 467, 468, 469, 474, 475, 473, 476, 0, 0, 472, 472, 472, 472, 472, 0, 0,
+};
+
 /*
  * get_party_member_sprite_id — determine which sprite to show for a party member.
  *
@@ -80,12 +151,20 @@ int16_t get_party_member_sprite_id(
     /* Pajamas check (assembly lines 16-26).
      * If char_id == 0 (Ness), DISABLED_TRANSITIONS == 0, PAJAMA_FLAG != 0:
      * return NESS_IN_PJS (437). */
-    if (char_id == CHARACTER_NESS && ow.disabled_transitions == 0 && ow.pajama_flag != 0)
-        return 437;  /* OVERWORLD_SPRITE::NESS_IN_PJS */
+    const bool redux = redux_menus(), running = redux && redux_running();
+    const bool second_step = redux && entity_offset >= 0 && entities.var[4][entity_offset] != 0;
+    const bool tired = redux && !(redux_stamina.seconds & 0x80) && entity_offset >= 0 &&
+                       (uint16_t)entities.var[0][entity_offset] < 4;
+    if (char_id == CHARACTER_NESS && ow.disabled_transitions == 0 && ow.pajama_flag != 0) {
+        /* pajama_sweating_effect only runs on the second half of the walk */
+        if (redux && entity_offset >= 0)
+            entities.overlay_flags[entity_offset] = tired && second_step ? 0x02 : 0;
+        return running ? 470 : 437;  /* OVERWORLD_SPRITE::NESS_IN_PJS */
+    }
 
     /* Clear overlay flags (assembly lines 28-34). */
     if (entity_offset >= 0) {
-        entities.overlay_flags[entity_offset] = 0;
+        entities.overlay_flags[entity_offset] = tired ? 0x02 : 0;
     }
 
     /* Party status: charred/burned (assembly @UNKNOWN1-2) */
@@ -118,12 +197,17 @@ int16_t get_party_member_sprite_id(
     }
 
     /* Vehicle/movement mode (assembly @UNKNOWN11-13) */
-    if (game_state.character_mode == CHARACTER_MODE_BICYCLE) return 7;   /* NESS_BICYCLE */
+    if (game_state.character_mode == CHARACTER_MODE_BICYCLE) {
+        if (!redux) return 7;   /* NESS_BICYCLE */
+        /* The others are hidden and keep their own sprites */
+        if (char_id == game_state.party_order[0] - 1) return (int16_t)redux_bicycle_sprite();
+    }
     if (game_state.character_mode == CHARACTER_MODE_GHOST) {
         /* Ghost mode: if char_struct.unknown53 == 0, return special sprite */
         if (party_idx >= 0 && party_idx < TOTAL_PARTY_COUNT &&
             party_characters[party_idx].unknown53 == 0) {
-            return 6;  /* Assembly returns OVERWORLD_SPRITE::NESS_PAJAMAS for this mode */
+            /* Assembly returns OVERWORLD_SPRITE::NESS_PAJAMAS for this mode */
+            return running ? 471 : 6;
         }
     }
 
@@ -162,7 +246,7 @@ int16_t get_party_member_sprite_id(
     if (entity_offset >= 0) {
         uint16_t anim_speed;
 
-        if ((game_state.party_status & 0xFF) == 3) {
+        if (redux ? running : (game_state.party_status & 0xFF) == 3) {
             anim_speed = 5;    /* Special party status → fast */
         } else if (party_idx >= 0 && party_idx < TOTAL_PARTY_COUNT &&
                    party_characters[party_idx].afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL]
@@ -195,6 +279,11 @@ int16_t get_party_member_sprite_id(
         return (int16_t)0xFFFF;
     if (mode >= PLAYABLE_CHAR_COL_COUNT)
         return (int16_t)0xFFFF;
+    if ((running || second_step) && mode < 7) {
+        if (running && mode == 0 && redux_run_sprites[char_id])
+            return (int16_t)redux_run_sprites[char_id];
+        return (int16_t)redux_step_sprites[char_id][mode];
+    }
     return (int16_t)lookup_playable_char_sprite((uint16_t)char_id, mode);
 }
 
@@ -944,6 +1033,11 @@ void velocity_store(void) {
     for (int style = 0; style < NUM_WALKING_STYLES; style++) {
         int32_t cardinal = movement_speeds_cardinal[style];
         int32_t diagonal = movement_speeds_diag[style];
+        if (style == WALKING_STYLE_BICYCLE && game_variant == GAME_REDUX) {
+            /* multichar_bike.ccs: a bit faster than running */
+            cardinal = 0x0001EEEE;
+            diagonal = 0x000165D5;
+        }
         int base = style * NUM_DIRECTIONS;
 
         /* Horizontal speed table:
@@ -1048,6 +1142,11 @@ static int32_t adjust_position(int16_t direction, uint16_t surface_flags,
     } else if (ow.demo_frames_left) {
         /* Demo mode: raw speed, no modifiers (assembly lines 91-112) */
         delta = speed;
+    } else if (redux_menus()) {
+        /* run_patch.ccs and fast_terrain.ccs: running replaces the skip
+         * sandwich's speed and works with every walking style. The run button
+         * option below has its own speed and uses no stamina. */
+        delta = redux_running() && !qol_run_held ? apply_speed_modifier(speed, SKIP_SANDWICH_SPEED) : speed;
     } else if ((game_state.party_status & 0xFF) == 3 && ws == 0) {
         /* Skip sandwich active + NORMAL walking style: speed * 1.5
          * (assembly @UNKNOWN8, lines 113-153) */
@@ -1272,7 +1371,8 @@ static void update_bicycle_movement(uint16_t prev_leader_moved) {
      * Assembly uses entity slot 24 (leader/first party member). */
     int16_t new_xi = (int16_t)((uint32_t)new_x >> 16);
     int16_t new_yi = (int16_t)((uint32_t)new_y >> 16);
-    uint16_t collision_flags = check_entity_collision(new_xi, new_yi, 24, direction);
+    uint16_t collision_flags = check_entity_collision(
+        new_xi, new_yi, game_variant == GAME_REDUX ? (int16_t)game_state.current_party_members : 24, direction);
     npc_collision_check(new_xi, new_yi, game_state.current_party_members);
 
     /* Lines 141-143: If NPC collision detected, skip position update.

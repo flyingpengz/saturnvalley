@@ -1,0 +1,131 @@
+# Save 19 starts after the clue. Confirm the party can exit the mirrored cafe.
+29 RIGHT
+state out
+78 LEFT
+state table
+until in:DOOR_TRANSITION 60 UP
+until idle 1600 advance
+state city
+# Ask the guard before meeting the invisible man.
+flag 165
+flag 63
+flag 774
+teleport 7720 4632 0
+wait 20
+17 UP
+state guard
+press A
+wait 41
+until idle 2200 advance
+state blocked
+# Fix the dice: a wandering resident must stay in reach and the boss can win.
+rng 123 456
+flag 774
+flag 63
+teleport 5504 4472 0
+wait 2
+5 UP
+state invisible
+press A
+wait 36
+until in:SELECTION_MENU 1500 advance
+wait 25
+text
+# In Moonside Yes refuses. Restore the same prompt and answer No.
+snap question
+press A
+until idle 2000 advance
+state refused
+flag 165
+restore question
+press RIGHT
+wait 25
+press A
+until idle 1600 advance
+state friend
+flag 165
+# His partner sends us to the hotel. Walk across the follower trigger.
+18 LEFT
+17 UP
+state partner
+press A
+wait 36
+until idle 2500 advance
+state hotel
+25 DOWN
+70 RIGHT
+until idle 2200 advance
+state hall
+# Revisit the guard, then approach the impostor and Check the statue.
+teleport 7720 4632 0
+wait 20
+17 UP
+state return
+press A
+wait 41
+until idle 2200 advance
+state passed
+flag 63
+teleport 7624 4744 0
+wait 20
+22 UP
+state impostor
+press A
+wait 41
+until idle 1800 advance
+state gone
+flag 631
+14 UP
+state statue
+press A
+wait 103
+until in:BATTLE_MENU 2200 advance
+# Auto Fight with the unmodified save party and boss. The seed pins who wins.
+rng 17 5
+state fight
+wait 30
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 22000 advance
+state returned
+flag 75
+flag 59
+flag 776
+# Walk through the storeroom door to answer Apple Kid.
+12 DOWN
+state mobile
+140 LEFT
+state storeroom
+until in:DOOR_TRANSITION 65 UP
+until idle 5600 advance
+state cafeagain
+flag 376
+flag 591
+# Exit the cafe and talk to the monkey outside.
+26 RIGHT
+state corner
+5 LEFT
+8 DOWN
+state aisle
+80 LEFT
+state cafeexit
+11 UP
+until in:DOOR_TRANSITION 45 LEFT
+until idle 4000 advance
+state street
+flag 591
+flag 592
+23 DOWN
+18 RIGHT
+state monkey
+press A
+wait 41
+until idle 6500 advance
+state directions
+flag 592
+flag 745
+flag 59

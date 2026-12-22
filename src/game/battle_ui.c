@@ -6,6 +6,8 @@
  * and screen effect updates.
  */
 #include "game/battle.h"
+#include "game/redux_battle_party.h"
+#include "game/variant.h"
 #include "game/battle_internal.h"
 #include "game/game_state.h"
 #include "game/audio.h"
@@ -278,6 +280,8 @@ void render_all_battle_sprites(void) {
     oam_clear();
     ert.oam_write_index = 0;
 
+    redux_battle_party_render();
+
     /* Render front row then back row */
     render_battle_sprite_row(0);
     render_battle_sprite_row(1);
@@ -300,6 +304,64 @@ uint16_t find_battle_sprite_for_enemy(uint16_t enemy_id) {
             return i;
     }
     return 0;
+}
+
+
+/* Redux has more battle sprites and palettes than the asset list has slots.
+ * Its pointer table asset starts with this header, then holds the table, the
+ * extra palettes and the extra graphics. In that table each extra sprite's
+ * pointer is its offset from the start of the asset; the others stay 0. */
+#define BATTLE_SPRITE_ASSETS   110
+#define BATTLE_PALETTE_ASSETS  32
+#define BATTLE_EXTRA_HEADER   8  /* "SVBX", u16 sprites, u16 palettes */
+
+static const uint8_t *battle_sprite_extras(uint16_t *sprites, uint16_t *palettes) {
+    const uint8_t *data = ASSET_DATA(ASSET_DATA_BATTLE_SPRITES_POINTERS_BIN);
+    size_t size = ASSET_SIZE(ASSET_DATA_BATTLE_SPRITES_POINTERS_BIN);
+    if (!data || size < BATTLE_EXTRA_HEADER || memcmp(data, "SVBX", 4) != 0) return NULL;
+    *sprites = read_u16_le(data + 4);
+    *palettes = read_u16_le(data + 6);
+    size_t need = BATTLE_EXTRA_HEADER + (size_t)*sprites * BATTLE_SPRITES_ENTRY_SIZE;
+    if (*palettes > BATTLE_PALETTE_ASSETS) need += (size_t)(*palettes - BATTLE_PALETTE_ASSETS) * 32;
+    return need <= size ? data : NULL;
+}
+
+static const uint8_t *battle_sprite_table(void) {
+    uint16_t sprites, palettes;
+    const uint8_t *extras = battle_sprite_extras(&sprites, &palettes);
+    return extras ? extras + BATTLE_EXTRA_HEADER : ASSET_DATA(ASSET_DATA_BATTLE_SPRITES_POINTERS_BIN);
+}
+
+/* Decompressed graphics of a 1-based battle sprite. */
+static const uint8_t *battle_sprite_gfx(uint16_t sprite_id, size_t *size) {
+    uint16_t index = sprite_id - 1;
+    *size = 0;
+    if (index < BATTLE_SPRITE_ASSETS) {
+        *size = ASSET_SIZE(ASSET_BATTLE_SPRITES(index));
+        return ASSET_DATA(ASSET_BATTLE_SPRITES(index));
+    }
+    uint16_t sprites, palettes;
+    const uint8_t *extras = battle_sprite_extras(&sprites, &palettes);
+    if (!extras || index >= sprites) return NULL;
+    size_t total = ASSET_SIZE(ASSET_DATA_BATTLE_SPRITES_POINTERS_BIN);
+    size_t offset = read_u32_le(extras + BATTLE_EXTRA_HEADER + index * BATTLE_SPRITES_ENTRY_SIZE);
+    if (offset == 0 || offset >= total) return NULL;
+    *size = total - offset;
+    return extras + offset;
+}
+
+static const uint8_t *battle_sprite_palette(uint8_t palette_id, size_t *size) {
+    *size = 0;
+    if (palette_id < BATTLE_PALETTE_ASSETS) {
+        *size = ASSET_SIZE(ASSET_BATTLE_SPRITES_PALETTES(palette_id));
+        return ASSET_DATA(ASSET_BATTLE_SPRITES_PALETTES(palette_id));
+    }
+    uint16_t sprites, palettes;
+    const uint8_t *extras = battle_sprite_extras(&sprites, &palettes);
+    if (!extras || palette_id >= palettes) return NULL;
+    *size = 32;
+    return extras + BATTLE_EXTRA_HEADER + (size_t)sprites * BATTLE_SPRITES_ENTRY_SIZE
+         + (size_t)(palette_id - BATTLE_PALETTE_ASSETS) * 32;
 }
 
 
@@ -1075,6 +1137,11 @@ void load_battle_bg(uint16_t layer1_id, uint16_t layer2_id, uint16_t letterbox_s
     } else if (bitdepth != 4) {
         /* No layer 2 in mode 1 (assembly line 699) */
         loaded_bg_data_layer2.target_layer = 0;
+        if (game_variant == GAME_REDUX) {
+            /* single_2bpp_battle_bg_fix.ccs: BG4 shows BG2's blank tilemap. */
+            ppu.bg_sc[3] = 0x58;
+            ppu.bg_nba[1] = ppu.bg_nba[1] & 0x0F;
+        }
     }
 
     /* Finalize (assembly lines 706-724) */
@@ -1238,8 +1305,8 @@ void load_battle_sprite(uint16_t sprite_id) {
     /* The asm decompresses the sprite to BUFFER+$8000 and scatter-copies it
      * from there. Here pack-all stores it decompressed (N.gfx.raw), so the
      * copy reads the asset in place (flash on embedded ports). */
-    const uint8_t *decompressed = ASSET_DATA(ASSET_BATTLE_SPRITES(sprite_id - 1));
-    size_t decompressed_size = ASSET_SIZE(ASSET_BATTLE_SPRITES(sprite_id - 1));
+    size_t decompressed_size;
+    const uint8_t *decompressed = battle_sprite_gfx(sprite_id, &decompressed_size);
     if (!decompressed || decompressed_size == 0) return;
 
     /* Copy decompressed tiles to ert.buffer at correct offsets (lines 393-446).
@@ -1274,10 +1341,11 @@ void load_battle_sprite(uint16_t sprite_id) {
 void setup_battle_enemy_sprites(void) {
     bt.current_battle_sprites_allocated = 0;
     bt.current_battle_spritemaps_allocated = 0;
+    redux_battle_party_reset();
 
-    /* Load BATTLE_SPRITES_POINTERS table (110 entries × 5 bytes each) */
+    /* Load BATTLE_SPRITES_POINTERS table (110 entries × 5 bytes each, more in Redux) */
     if (!battle_sprites_pointers_data)
-        battle_sprites_pointers_data = ASSET_DATA(ASSET_DATA_BATTLE_SPRITES_POINTERS_BIN);
+        battle_sprites_pointers_data = battle_sprite_table();
 
     /* Load BTL_ENTRY_PTR_TABLE to iterate enemy group (assembly lines 13-21) */
     static const uint8_t *ptr_table = NULL;
@@ -1315,8 +1383,8 @@ void setup_battle_enemy_sprites(void) {
         uint8_t palette_id = enemy_config_table[enemy_id].battle_sprite_palette;
 
         /* Load palette (lines 48-79): 32 bytes to ert.palettes[] sub-palette 8+ */
-        const uint8_t *pal_data = ASSET_DATA(ASSET_BATTLE_SPRITES_PALETTES(palette_id));
-        size_t pal_size = ASSET_SIZE(ASSET_BATTLE_SPRITES_PALETTES(palette_id));
+        size_t pal_size;
+        const uint8_t *pal_data = battle_sprite_palette(palette_id, &pal_size);
         if (pal_data) {
             uint16_t pal_offset = 128 + bt.current_battle_sprites_allocated * 16;
             uint16_t colors = (uint16_t)(pal_size / 2);
@@ -2021,6 +2089,7 @@ void clear_focus_window_content_far(void) {
  */
 void select_battle_menu_character_far(uint16_t party_slot) {
     select_battle_menu_character(party_slot);
+    redux_battle_party_raise(party_slot);
 }
 
 
@@ -2030,6 +2099,7 @@ void select_battle_menu_character_far(uint16_t party_slot) {
  */
 void clear_battle_menu_character_indicator_far(void) {
     clear_battle_menu_character_indicator();
+    redux_battle_party_lower();
 }
 
 
@@ -2163,6 +2233,7 @@ void apply_letterbox_to_ppu(void) {
  * serialized bt.letterbox_hdma_table. Without this a mid-battle load renders with
  * the loading process's stale tables: all black in a fresh process. */
 void battle_savestate_rebind(void) {
+    redux_battle_party_restore();
 #if EB_BATTLE_LETTERBOX
     if (ppu.tm_hdma_active)
         apply_letterbox_to_ppu();
@@ -2339,8 +2410,9 @@ void update_battle_screen_effects(void) {
     if (bt.hp_pp_box_blink_duration) {
         bt.hp_pp_box_blink_duration--;
         if ((bt.hp_pp_box_blink_duration / 3) & 1) {
-            /* Blink off: undraw the HP/PP window */
-            undraw_hp_pp_window(bt.hp_pp_box_blink_target);
+            /* Blink off: undraw the HP/PP window. Redux keeps it (m3sprites.ccs). */
+            if (game_variant != GAME_REDUX)
+                undraw_hp_pp_window(bt.hp_pp_box_blink_target);
         } else {
             /* Blink on: redraw the HP/PP window */
             draw_and_mark_hppp_window(bt.hp_pp_box_blink_target);

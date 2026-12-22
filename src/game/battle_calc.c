@@ -297,13 +297,13 @@ uint8_t battle_calc_psi_res_modifier(uint8_t resist_level) {
  * Clamps to base_offense * 5 / 4 (125% of base).
  */
 void battle_increase_offense(Battler *target) {
-    uint16_t increment = target->offense >> 4;
-    if (increment == 0) increment = 1;
+    /* Redux has no minimum here: with less than 8 offense nothing changes */
+    uint16_t increment = game_variant == GAME_REDUX ? target->offense >> 3 : stat_step(target->offense);
 
     target->offense += increment;
 
-    /* Clamp to 125% of base */
-    uint16_t max_offense = ((uint16_t)target->base_offense * 5) >> 2;
+    /* Clamp to 125% of base (212.5% in Redux) */
+    uint16_t max_offense = offense_ceiling(target->base_offense);
     if (target->offense > max_offense)
         target->offense = max_offense;
 }
@@ -316,8 +316,7 @@ void battle_increase_offense(Battler *target) {
  * Clamps to base_offense * 3 / 4 (75% of base).
  */
 void battle_decrease_offense(Battler *target) {
-    uint16_t decrement = target->offense >> 4;
-    if (decrement == 0) decrement = 1;
+    uint16_t decrement = stat_step(target->offense);
 
     target->offense -= decrement;
 
@@ -335,12 +334,11 @@ void battle_decrease_offense(Battler *target) {
  * Clamps to base_defense * 5 / 4 (125% of base).
  */
 void battle_increase_defense(Battler *target) {
-    uint16_t increment = target->defense >> 4;
-    if (increment == 0) increment = 1;
+    uint16_t increment = stat_step(target->defense);
 
     target->defense += increment;
 
-    uint16_t max_defense = ((uint16_t)target->base_defense * 5) >> 2;
+    uint16_t max_defense = defense_ceiling(target->base_defense);
     if (target->defense > max_defense)
         target->defense = max_defense;
 }
@@ -353,12 +351,11 @@ void battle_increase_defense(Battler *target) {
  * Clamps to base_defense * 3 / 4 (75% of base).
  */
 void battle_decrease_defense(Battler *target) {
-    uint16_t decrement = target->defense >> 4;
-    if (decrement == 0) decrement = 1;
+    uint16_t decrement = stat_step(target->defense);
 
     target->defense -= decrement;
 
-    uint16_t min_defense = ((uint16_t)target->base_defense * 3) >> 2;
+    uint16_t min_defense = defense_floor(target->base_defense);
     if (target->defense < min_defense)
         target->defense = min_defense;
 }

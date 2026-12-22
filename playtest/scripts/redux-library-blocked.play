@@ -1,0 +1,38 @@
+# Save 31 before the rescue: neither the quiet man nor the shelf helps yet.
+flag 11 1
+flag 126
+teleport 7776 472 6
+wait 12
+state man
+press L
+until idle 1500 advance
+teleport 7016 1352 6
+wait 12
+until x<6988 600 LEFT
+4 UP
+wait 3
+state early
+press L
+until idle 1500 advance
+state nothing
+flag 89
+flag 102
+digest
+# Set the rescue flag and fill all nine free Goods slots with cookies.
+flag 126 1
+give 88
+give 88
+give 88
+give 88
+give 88
+give 88
+give 88
+give 88
+give 88
+digest
+state full
+press L
+until idle 1500 advance
+state refused
+flag 89
+digest

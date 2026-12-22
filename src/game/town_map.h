@@ -16,13 +16,14 @@
  *   CYCLE_MAP_ICON_PALETTE (asm/system/palette/cycle_map_icon_palette.asm)
  */
 
-/* Overworld X-button town-map entry, split for GAME_MODE_OVERWORLD. Runs
+/* Overworld town-map entry, split for GAME_MODE_OVERWORLD. Runs
  * show_town_map()/display_town_map()'s synchronous front half: if the party has
  * the Town Map item AND the leader's location has a map, disables entities, fills
  * *init with the GAME_MODE_TOWN_MAP (display variant) push, and returns true — the
  * OW mode pushes it then re-enables entities on resume. Returns false (no push, no
  * entity bracketing left dangling) if there is no map to show. */
 typedef union ModeState ModeState;
+bool town_map_in_key_items(void);
 bool show_town_map_prepare(ModeState *init);
 
 /* DISPLAY_TOWN_MAP (C4D681) — full display with auto map selection from leader

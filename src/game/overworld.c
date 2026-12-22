@@ -21,6 +21,7 @@
  *   ALLOC_SPRITE_MEM            — asm/system/alloc_sprite_mem.asm
  */
 
+#include "game/variant.h"
 #include "game/overworld_internal.h"
 #include "game/qol.h"
 #include "core/lost_frame_check.h"
@@ -660,6 +661,7 @@ void clear_map_entities(void) {
 void clear_party_sprite_hide_flags(void) {
     if (ow.player_intangibility_frames == 0) return;
     for (int slot = 24; slot < MAX_ENTITIES; slot++) {
+        if (redux_bicycle_hides(slot)) continue;
         entities.spritemap_ptr_hi[slot] &= 0x7FFF;
     }
 }
@@ -683,7 +685,8 @@ void show_entity_sprites(uint16_t char_id) {
         for (int i = 0; i < count; i++) {
             uint16_t ent_slot =
                 read_u16_le(&game_state.party_entity_slots[i * 2]);
-            entities.spritemap_ptr_hi[ent_slot] &= ~0x8000;
+            if (!redux_bicycle_hides(ent_slot))
+                entities.spritemap_ptr_hi[ent_slot] &= ~0x8000;
         }
     }
 }
@@ -1087,6 +1090,10 @@ static void load_dad_phone(void) {
     if (event_flag_get(EVENT_FLAG_DIS_2H_PAPA))
         return;
 
+    /* dad_bike_phone_fix.ccs: the call breaks the bicycle bell sound. */
+    if (game_variant == GAME_REDUX && game_state.walking_style == WALKING_STYLE_BICYCLE)
+        return;
+
     /* Skip this occurrence without leaving an overdue call on re-enable. */
     if (qol_skip_reminder_calls) {
         ow.dad_phone_timer = DAD_REMINDER_INTERVAL;
@@ -1098,6 +1105,87 @@ static void load_dad_phone(void) {
     ow.dad_phone_queued = 1;
 }
 
+/* ---- Redux multichar_bike.ccs: anyone can lead, and a party rides in a sidecar ----
+ * The leader's entity becomes the bicycle. The other members stay in their slots,
+ * hidden and without hitboxes. */
+static bool redux_bicycle(void) {
+    return game_variant == GAME_REDUX && redux_menus();
+}
+
+static int leader_slot(void) {
+    return PARTY_LEADER_ENTITY_INDEX + game_state.party_order[0] - 1;
+}
+
+/* The slot get_on_bicycle and the dismount work on */
+static int rider_slot(void) {
+    return redux_bicycle() ? leader_slot() : PARTY_LEADER_ENTITY_INDEX;
+}
+
+uint16_t redux_bicycle_sprite(void) {
+    if (game_state.party_count == 1) return OVERWORLD_SPRITE_NESS_BICYCLE;
+    return (uint16_t)(REDUX_SPRITE_NESS_SIDECAR + game_state.party_order[0] - 1);
+}
+
+static bool is_bicycle_entity(int slot) {
+    int16_t sprite = entities.sprite_ids[ENT(slot)];
+    return entities.script_table[ENT(slot)] != ENTITY_NONE &&
+           (sprite == OVERWORLD_SPRITE_NESS_BICYCLE ||
+            (sprite >= REDUX_SPRITE_NESS_SIDECAR && sprite < REDUX_SPRITE_NESS_SIDECAR + 4));
+}
+
+bool redux_bicycle_hides(int slot) {
+    return game_state.walking_style == WALKING_STYLE_BICYCLE && redux_bicycle() && slot >= PARTY_LEADER_ENTITY_INDEX &&
+           slot != leader_slot();
+}
+
+static void hide_passengers(bool hide) {
+    for (int i = 0; i < game_state.party_count && i < TOTAL_PARTY_COUNT; i++) {
+        int slot = read_u16_le(&game_state.party_entity_slots[i * 2]);
+        if (slot == leader_slot() || slot >= MAX_ENTITIES) continue;
+        if (hide)
+            entities.spritemap_ptr_hi[ENT(slot)] |= 0x8000;
+        else
+            entities.spritemap_ptr_hi[ENT(slot)] &= 0x7FFF;
+        entities.hitbox_enabled[ENT(slot)] = !hide;
+    }
+}
+
+/* Someone who led on the bicycle and no longer does gets a normal entity back.
+ * Upstream leaves the bicycle's larger entity in place. */
+static void settle_old_rider(void) {
+    for (int slot = PARTY_LEADER_ENTITY_INDEX; slot < PARTY_LEADER_ENTITY_INDEX + 4; slot++) {
+        if (slot == leader_slot() || !is_bicycle_entity(slot)) continue;
+        int16_t member = (int16_t)(slot - PARTY_LEADER_ENTITY_INDEX);
+        int16_t place = entities.var[5][ENT(slot)];
+        remove_entity((int16_t)slot);
+        ert.new_entity_var[0] = member;
+        ert.new_entity_var[1] = member;
+        create_entity((uint16_t)(OVERWORLD_SPRITE_NESS + member), EVENT_SCRIPT_002, (int16_t)slot,
+                      (int16_t)game_state.leader_x_coord, (int16_t)game_state.leader_y_coord);
+        entity_restore_party_order((int16_t)slot);
+        entities.var[5][ENT(slot)] = place;
+        entities.animation_frame[ENT(slot)] = 0;
+        entities.directions[ENT(slot)] = (int16_t)game_state.leader_direction;
+    }
+}
+
+/* After the party's order or health may have changed: the new leader takes over,
+ * or everyone gets off when the leader is mushroomized. */
+void redux_bicycle_update(void) {
+    if (game_state.walking_style != WALKING_STYLE_BICYCLE || ow.battle_mode || !redux_bicycle())
+        return;
+    if (ow.mushroomized_walking_flag) {
+        settle_old_rider();
+        dismount_bicycle_begin();
+        dismount_bicycle_finish();
+    } else if (!is_bicycle_entity(leader_slot()) ||
+               entities.sprite_ids[ENT(leader_slot())] != (int16_t)redux_bicycle_sprite()) {
+        get_on_bicycle();
+    } else {
+        hide_passengers(true);
+    }
+}
+
 /* ---- GET_ON_BICYCLE (port of C03C5E) ----
  *
  * Port of asm/overworld/get_on_bicycle.asm.
@@ -1105,13 +1193,21 @@ static void load_dad_phone(void) {
  * sets walking_style to BICYCLE, plays bicycle music. Only works when the
  * party has exactly 1 member in single-character mode (party_order[0] == 1). */
 void get_on_bicycle(void) {
-    /* Check party_count == 1 */
-    if ((game_state.party_count & 0xFF) != 1)
-        return;
+    const bool party = redux_bicycle();
+    if (party) {
+        if (game_state.party_order[0] < 1 || game_state.party_order[0] > 4)
+            return;
+        settle_old_rider();
+    } else {
+        /* Check party_count == 1 */
+        if ((game_state.party_count & 0xFF) != 1)
+            return;
 
-    /* Check single-character mode (party_order[0] == 1) */
-    if ((game_state.party_order[0] & 0xFF) != 1)
-        return;
+        /* Check single-character mode (party_order[0] == 1) */
+        if ((game_state.party_order[0] & 0xFF) != 1)
+            return;
+    }
+    const int rider = party ? leader_slot() : PARTY_LEADER_ENTITY_INDEX;
 
     /* Play bicycle music unless suppressed.
      * Assembly: LDA DISABLE_MUSIC_CHANGES / BNE @UNKNOWN2
@@ -1124,34 +1220,40 @@ void get_on_bicycle(void) {
         change_music(MUSIC_BICYCLE);
 
     /* Remove current leader entity (slot 24) */
-    remove_entity(PARTY_LEADER_ENTITY_INDEX);
+    remove_entity((int16_t)rider);
 
     /* Set bicycle state */
     game_state.character_mode = CHARACTER_MODE_BICYCLE;
     game_state.walking_style = WALKING_STYLE_BICYCLE;
     party_characters[0].position_index = 0;
     game_state.position_buffer_index = 0;
+    if (party) init_party_position_buffer();
 
     /* Create bicycle entity at leader's current position */
-    ert.new_entity_var[0] = 0;
-    ert.new_entity_var[1] = 0;
-    int16_t x = entities.abs_x[ENT(PARTY_LEADER_ENTITY_INDEX)];
-    int16_t y = entities.abs_y[ENT(PARTY_LEADER_ENTITY_INDEX)];
-    create_entity(OVERWORLD_SPRITE_NESS_BICYCLE, EVENT_SCRIPT_002,
-                  PARTY_LEADER_ENTITY_INDEX, x, y);
+    ert.new_entity_var[0] = (int16_t)(rider - PARTY_LEADER_ENTITY_INDEX);
+    ert.new_entity_var[1] = (int16_t)(rider - PARTY_LEADER_ENTITY_INDEX);
+    int16_t x = entities.abs_x[ENT(rider)];
+    int16_t y = entities.abs_y[ENT(rider)];
+    create_entity(party ? redux_bicycle_sprite() : OVERWORLD_SPRITE_NESS_BICYCLE, EVENT_SCRIPT_002,
+                  (int16_t)rider, x, y);
     /* Disable tick callback for bicycle entity */
-    entities.tick_callback_hi[ENT(PARTY_LEADER_ENTITY_INDEX)] |= OBJECT_TICK_DISABLED;
+    entities.tick_callback_hi[ENT(rider)] |= OBJECT_TICK_DISABLED;
 
     /* Set var7 flags (UNKNOWN12 | UNKNOWN13) */
-    entities.var[7][ENT(PARTY_LEADER_ENTITY_INDEX)] |=
+    entities.var[7][ENT(rider)] |=
         (int16_t)(SPRITE_TABLE_10_SPACING_HIDE | SPRITE_TABLE_10_FORCE_STATIC_ANIM);
 
     /* Reset animation and set direction */
-    entities.animation_frame[ENT(PARTY_LEADER_ENTITY_INDEX)] = 0;
-    entities.directions[ENT(PARTY_LEADER_ENTITY_INDEX)] =
+    entities.animation_frame[ENT(rider)] = 0;
+    entities.directions[ENT(rider)] =
         (int16_t)game_state.leader_direction;
 
     ow.enable_auto_sector_music_changes = 0;
+
+    if (party) {
+        entity_restore_party_order((int16_t)rider);
+        hide_passengers(true);
+    }
 
     /* Mark that player has moved */
     game_state.leader_moved = 1;
@@ -1176,7 +1278,7 @@ void dismount_bicycle_begin(void) {
     }
 
     /* Remove bicycle entity (slot 24) */
-    remove_entity(PARTY_LEADER_ENTITY_INDEX);
+    remove_entity((int16_t)rider_slot());
 
     /* Clear bicycle state */
     game_state.character_mode = CHARACTER_MODE_NORMAL;
@@ -1207,30 +1309,38 @@ void dismount_bicycle(void) {
 }
 
 void dismount_bicycle_finish(void) {
+    const int rider = rider_slot();
+    if (redux_bicycle()) init_party_position_buffer();
+
     /* Create normal Ness entity at leader's current position */
-    ert.new_entity_var[0] = 0;
-    ert.new_entity_var[1] = 0;
-    int16_t x = entities.abs_x[ENT(PARTY_LEADER_ENTITY_INDEX)];
-    int16_t y = entities.abs_y[ENT(PARTY_LEADER_ENTITY_INDEX)];
-    create_entity(OVERWORLD_SPRITE_NESS, EVENT_SCRIPT_002,
-                  PARTY_LEADER_ENTITY_INDEX, x, y);
+    ert.new_entity_var[0] = (int16_t)(rider - PARTY_LEADER_ENTITY_INDEX);
+    ert.new_entity_var[1] = (int16_t)(rider - PARTY_LEADER_ENTITY_INDEX);
+    int16_t x = entities.abs_x[ENT(rider)];
+    int16_t y = entities.abs_y[ENT(rider)];
+    /* Sprites 1-4 are the four party members */
+    create_entity((uint16_t)(OVERWORLD_SPRITE_NESS + rider - PARTY_LEADER_ENTITY_INDEX), EVENT_SCRIPT_002,
+                  (int16_t)rider, x, y);
+    if (redux_bicycle()) {
+        entity_restore_party_order((int16_t)rider);
+        hide_passengers(false);
+    }
 
     /* Reset animation and set direction */
-    entities.animation_frame[ENT(PARTY_LEADER_ENTITY_INDEX)] = 0;
-    entities.directions[ENT(PARTY_LEADER_ENTITY_INDEX)] =
+    entities.animation_frame[ENT(rider)] = 0;
+    entities.directions[ENT(rider)] =
         (int16_t)game_state.leader_direction;
 
     /* Set var7 flags (SPACING_HIDE | WALKING_STYLE_CHANGED) */
-    entities.var[7][ENT(PARTY_LEADER_ENTITY_INDEX)] |=
+    entities.var[7][ENT(rider)] |=
         (int16_t)(SPRITE_TABLE_10_SPACING_HIDE | SPRITE_TABLE_10_WALKING_STYLE_CHANGED);
 
     /* Assembly lines 49-60: if interactions pending, disable entity and wait */
     if (ow.pending_interactions) {
-        entities.tick_callback_hi[ENT(PARTY_LEADER_ENTITY_INDEX)] |=
+        entities.tick_callback_hi[ENT(rider)] |=
             (OBJECT_TICK_DISABLED | OBJECT_MOVE_DISABLED);
         wait_for_vblank();
         wait_for_vblank();
-        update_entity_sprite(PARTY_LEADER_ENTITY_INDEX);
+        update_entity_sprite((int16_t)rider);
     }
 
     ow.input_disable_frame_counter = 2;
@@ -1279,7 +1389,9 @@ void update_overworld_frame(int16_t entity_offset) {
 
     /* 5. Item transformations (assembly lines 30-32)
      * Assembly guards with: LDA ITEM_TRANSFORMATIONS_LOADED; BEQ skip. */
-    if (item_transformations_loaded)
+    /* A game over clears the count but not the timers, so eggs stop hatching.
+     * Redux's item_transformations_fix.ccs drops the check. */
+    if (item_transformations_loaded || game_variant == GAME_REDUX)
         process_item_transformations();
 
     /* 6. UPDATE_LEADER_MOVEMENT — the critical call (assembly line 34) */
@@ -1747,7 +1859,11 @@ void snap_party_to_leader(void) {
  * after battle (UPDATE_OVERWORLD_DAMAGE), and from event scripts. */
 void refresh_party_entities(void) {
     /* @LOCAL03: leader's position_index for comparison */
-    uint16_t leader_pos_idx = party_characters[0].position_index;
+    /* Catador's Redux teleport_char_snap_fix uses the active leader when
+     * Ness is unconscious or diamondized. Party indices are zero-based. */
+    unsigned leader = game_variant == GAME_REDUX ? game_state.player_controlled_party_members[0] : 0;
+    if (leader >= TOTAL_PARTY_COUNT) leader = 0;
+    uint16_t leader_pos_idx = party_characters[leader].position_index;
 
     for (int slot = PARTY_LEADER_ENTITY_INDEX; slot < MAX_ENTITIES; slot++) {
         int16_t ent_off = slot;
@@ -1861,7 +1977,8 @@ void load_party_at_map_position(uint16_t direction) {
     /* Assembly lines 50-57: walking_style depends on character_mode.
      * Mode 3 (Lost Underworld / small party) → SLOWEST; else → 0. */
     if (char_mode == CHARACTER_MODE_SMALL) {
-        game_state.walking_style = WALKING_STYLE_SLOWEST;
+        /* fast_terrain.ccs: Redux walks faster there. */
+        game_state.walking_style = redux_menus() ? WALKING_STYLE_SLOWER : WALKING_STYLE_SLOWEST;
     } else {
         game_state.walking_style = 0;
     }

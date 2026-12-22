@@ -43,7 +43,7 @@
  * 66 shops × 7 item IDs each = 462 bytes.
  * Index: shop_id * 7 + item_slot (0-6). Value: item ID (0 = empty). */
 #define STORE_ITEMS_PER_SHOP  7
-#define STORE_TABLE_SHOPS     66
+#define STORE_TABLE_SHOPS     66  /* EarthBound; Redux packs carry 69 (bounded by the asset size) */
 static const uint8_t *store_table_data;
 static size_t store_table_size;
 
@@ -801,9 +801,9 @@ bool show_character_inventory(WindowTextAttributesCopy *state_attrs, uint16_t wi
     /* Assembly lines 32-43: set window title to character name (max 5 chars).
      * SET_WINDOW_TITLE(window_id, char_name_ptr, sizeof(char_struct::name)=5). */
     {
-        char name_buf[6];
-        eb_to_ascii_buf(party_characters[char_idx].name, 5, name_buf);
-        set_window_title(window_id, name_buf, 5);
+        char name_buf[CHARACTER_NAME_SIZE + 1];
+        character_name_ascii(char_idx, name_buf);
+        set_window_title(window_id, name_buf, CHARACTER_NAME_SIZE);
     }
 
     /* Assembly lines 47-148: loop over ITEM_INVENTORY_SIZE (14) slots.
@@ -1070,27 +1070,11 @@ StepResult mode_step_teleport_menu(ModeState *ms) {
 
         /* Load and iterate PSI teleport destination table */
         int menu_item_count = 0;
-        /* Assembly starts index at 1 (skips entry 0 sentinel), loops while first byte != 0 */
-        for (int i = 1; ; i++) {
-            size_t offset = (size_t)i * PSI_TELEPORT_DEST_ENTRY_SIZE;
-            if (offset + PSI_TELEPORT_DEST_ENTRY_SIZE > psi_teleport_dest_size)
-                break;
-            const uint8_t *entry = psi_teleport_dest_data + offset;
-
-            /* First byte == 0 marks end of table */
-            if (entry[0] == 0x00)
-                break;
-
-            /* Read event_flag at offset 25 (after name[25]) */
-            uint16_t flag = read_u16_le(&entry[PSI_TELEPORT_DEST_NAME_LEN]);
-            if (!event_flag_get(flag))
+        PsiDestination route;
+        for (unsigned row = 1; psi_menu_destination(row, &route); row++) {
+            if (!event_flag_get(route.flag))
                 continue;
-
-            /* Convert EB-encoded name to ASCII */
-            char name_buf[PSI_TELEPORT_DEST_NAME_LEN + 1];
-            eb_to_ascii_buf(entry, PSI_TELEPORT_DEST_NAME_LEN, name_buf);
-
-            add_menu_item_no_position(name_buf, (uint16_t)i);
+            add_menu_item_no_position(route.name, route.id);
             menu_item_count++;
         }
 

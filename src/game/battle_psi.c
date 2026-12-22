@@ -29,6 +29,7 @@
 #include "entity/entity.h"
 #include "entity/buffer_layout.h"
 #include "game/oval_window.h"
+#include "game/variant.h"
 #include <string.h>
 
 /* PSI ability IDs */
@@ -56,6 +57,11 @@ static size_t battle_psi_table_size = 0;
 #define PSI_ANIM_GFX_LOWORD_SET2  0xB613
 #define PSI_ANIM_GFX_LOWORD_SET3  0xDB27
 #define PSI_ANIM_GFX_LOWORD_SET4  0xE31D
+
+/* Redux's extra animations follow the 34 records in data/psi_anim_cfg.bin
+ * (ebtools redux_pack.py, extra_psi_animations). Each is a PsiAnimConfig, 4
+ * colors, then the offset and size of its tiles and of its arrangement. */
+#define PSI_EXTRA_RECORD_SIZE    36
 
 #define PSI_FRAME_SIZE           0x400  /* bytes per arrangement frame (32×32 tilemap) */
 #define PSI_FRAMES_PER_BUNDLE    8     /* frames per compressed bundle in .arr.bundled */
@@ -378,11 +384,9 @@ void display_character_psi_list(uint16_t char_id) {
     /* Assembly lines 22-34: set window title to character's name.
      * Name is 5 bytes at char_struct::name (EB-encoded). */
     uint16_t char_idx = char_id - 1;
-    char name_buf[8];
-    for (int j = 0; j < 5; j++)
-        name_buf[j] = eb_char_to_ascii(party_characters[char_idx].name[j]);
-    name_buf[5] = '\0';
-    set_window_title(WINDOW_TEXT_STANDARD, name_buf, 5);
+    char name_buf[CHARACTER_NAME_SIZE + 1];
+    character_name_ascii(char_idx, name_buf);
+    set_window_title(WINDOW_TEXT_STANDARD, name_buf, CHARACTER_NAME_SIZE);
 
     /* Assembly lines 36-43: generate PSI list.
      * @LOCAL00 = [usability=1 (overworld), category=15 (all)].
@@ -819,8 +823,43 @@ StepResult mode_step_battle_psi_menu(ModeState *ms) {
 }
 
 
+/* The record of one of Redux's extra animations, or NULL. */
+static const uint8_t *extra_psi_record(uint16_t anim_id) {
+    const uint8_t *data = ASSET_DATA(ASSET_DATA_PSI_ANIM_CFG_BIN);
+    size_t size = ASSET_SIZE(ASSET_DATA_PSI_ANIM_CFG_BIN);
+    size_t start = PSI_ANIM_BASE_COUNT * sizeof(PsiAnimConfig);
+    if (game_variant != GAME_REDUX || !data || anim_id < PSI_ANIM_BASE_COUNT || anim_id >= PSI_ANIM_COUNT ||
+        size < start + (PSI_ANIM_COUNT - PSI_ANIM_BASE_COUNT) * PSI_EXTRA_RECORD_SIZE)
+        return NULL;
+    const uint8_t *record = data + start + (size_t)(anim_id - PSI_ANIM_BASE_COUNT) * PSI_EXTRA_RECORD_SIZE;
+    for (int i = 20; i < PSI_EXTRA_RECORD_SIZE; i += 8) {
+        uint32_t offset = read_u32_le(record + i);
+        if (offset > size || read_u32_le(record + i + 4) > size - offset)
+            return NULL;
+    }
+    return record;
+}
+
+static void set_psi_arrangement(uint16_t anim_id) {
+    const uint8_t *data = NULL;
+    size_t size = 0;
+    if (anim_id < PSI_ANIM_BASE_COUNT) {
+        data = ASSET_DATA(ASSET_PSIANIMS_ARRANGEMENTS(anim_id));
+        size = ASSET_SIZE(ASSET_PSIANIMS_ARRANGEMENTS(anim_id));
+    } else {
+        const uint8_t *extra = extra_psi_record(anim_id);
+        if (extra) {
+            data = ASSET_DATA(ASSET_DATA_PSI_ANIM_CFG_BIN) + read_u32_le(extra + 28);
+            size = read_u32_le(extra + 32);
+        }
+    }
+    psi_animation_state.arr_bundled_data = data;
+    psi_animation_state.arr_bundled_size = (uint32_t)size;
+}
+
 void show_psi_animation(uint16_t anim_id) {
-    if (anim_id >= PSI_ANIM_COUNT) return;
+    const uint8_t *extra = extra_psi_record(anim_id);
+    if (anim_id >= PSI_ANIM_BASE_COUNT && !extra) return;
 
     /* Load PSI_ANIM_CFG from ROM asset */
     size_t cfg_size = ASSET_SIZE(ASSET_DATA_PSI_ANIM_CFG_BIN);
@@ -831,7 +870,7 @@ void show_psi_animation(uint16_t anim_id) {
     }
 
     const PsiAnimConfig *cfg_table = (const PsiAnimConfig *)cfg_data;
-    const PsiAnimConfig *entry = &cfg_table[anim_id];
+    const PsiAnimConfig *entry = extra ? (const PsiAnimConfig *)extra : &cfg_table[anim_id];
 
     uint16_t gfx_loword = entry->gfx_loword;
     uint8_t  frame_hold = entry->frame_hold;
@@ -845,18 +884,23 @@ void show_psi_animation(uint16_t anim_id) {
     uint16_t color_rgb = entry->color_rgb;
 
     /* Determine which GFX set to load */
-    int gfx_set;
-    switch (gfx_loword) {
-    case PSI_ANIM_GFX_LOWORD_SET1: gfx_set = 0; break;
-    case PSI_ANIM_GFX_LOWORD_SET2: gfx_set = 1; break;
-    case PSI_ANIM_GFX_LOWORD_SET3: gfx_set = 2; break;
-    case PSI_ANIM_GFX_LOWORD_SET4: gfx_set = 3; break;
-    default: return;
+    size_t gfx_compressed_size;
+    const uint8_t *gfx_compressed;
+    if (extra) {
+        gfx_compressed = cfg_data + read_u32_le(extra + 20);
+        gfx_compressed_size = read_u32_le(extra + 24);
+    } else {
+        int gfx_set;
+        switch (gfx_loword) {
+        case PSI_ANIM_GFX_LOWORD_SET1: gfx_set = 0; break;
+        case PSI_ANIM_GFX_LOWORD_SET2: gfx_set = 1; break;
+        case PSI_ANIM_GFX_LOWORD_SET3: gfx_set = 2; break;
+        case PSI_ANIM_GFX_LOWORD_SET4: gfx_set = 3; break;
+        default: return;
+        }
+        gfx_compressed_size = ASSET_SIZE(ASSET_PSIANIMS_GFX(gfx_set));
+        gfx_compressed = ASSET_DATA(ASSET_PSIANIMS_GFX(gfx_set));
     }
-
-    /* Load and decompress GFX */
-    size_t gfx_compressed_size = ASSET_SIZE(ASSET_PSIANIMS_GFX(gfx_set));
-    const uint8_t *gfx_compressed = ASSET_DATA(ASSET_PSIANIMS_GFX(gfx_set));
     if (!gfx_compressed) return;
 
     bool is_2bpp = (loaded_bg_data_layer1.bitdepth == 2);
@@ -905,8 +949,8 @@ void show_psi_animation(uint16_t anim_id) {
     note_unpresented_vblanks(1);
 
     /* Load PSI palette for this animation (4 colors = 8 bytes) */
-    size_t pal_size = ASSET_SIZE(ASSET_PSIANIMS_PALETTES(anim_id));
-    const uint8_t *pal_data = ASSET_DATA(ASSET_PSIANIMS_PALETTES(anim_id));
+    size_t pal_size = extra ? 8 : ASSET_SIZE(ASSET_PSIANIMS_PALETTES(anim_id));
+    const uint8_t *pal_data = extra ? extra + 12 : ASSET_DATA(ASSET_PSIANIMS_PALETTES(anim_id));
     if (pal_data) {
         uint16_t copy_bytes = (uint16_t)(pal_size < 8 ? pal_size : 8);
         /* Copy to psi_animation_state.palette */
@@ -920,8 +964,7 @@ void show_psi_animation(uint16_t anim_id) {
      * Only one bundle (8 KB) is decompressed at a time into ert.buffer,
      * which is free during battle (verified by concurrency analysis). */
     {
-        psi_animation_state.arr_bundled_data = ASSET_DATA(ASSET_PSIANIMS_ARRANGEMENTS(anim_id));
-        psi_animation_state.arr_bundled_size = (uint32_t)ASSET_SIZE(ASSET_PSIANIMS_ARRANGEMENTS(anim_id));
+        set_psi_arrangement(anim_id);
         psi_animation_state.arr_bundle_buf =
             BUF_REGION(BUF_PSI_ARR_BUNDLE, 0, BUF_PSI_ARR_BUNDLE_SIZE);
         psi_animation_state.arr_current_bundle = -1; /* none decompressed yet */
@@ -1045,10 +1088,7 @@ void psi_animation_savestate_rebind(void) {
             BUF_REGION(BUF_PSI_ARR_BUNDLE, 0, BUF_PSI_ARR_BUNDLE_SIZE);
     if (psi_animation_state.arr_bundled_data != NULL
         && psi_animation_state.arr_current_anim_id < PSI_ANIM_COUNT) {
-        uint16_t anim_id = psi_animation_state.arr_current_anim_id;
-        psi_animation_state.arr_bundled_data = ASSET_DATA(ASSET_PSIANIMS_ARRANGEMENTS(anim_id));
-        psi_animation_state.arr_bundled_size =
-            (uint32_t)ASSET_SIZE(ASSET_PSIANIMS_ARRANGEMENTS(anim_id));
+        set_psi_arrangement(psi_animation_state.arr_current_anim_id);
     }
 }
 
@@ -1283,6 +1323,9 @@ void apply_psi_battle_effect(uint16_t effect_id) {
         }
         return;
     }
-    /* effect_id >= 54: nothing */
+    /* effect_id >= 54: nothing in EarthBound. Extended_PSI_Animations.ccs
+     * continues with the animations after the first 34. */
+    if (game_variant == GAME_REDUX && effect_id != 0xFFFF)
+        show_psi_animation(effect_id - 20);
 }
 

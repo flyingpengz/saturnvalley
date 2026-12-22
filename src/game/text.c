@@ -21,6 +21,7 @@
 #include "include/constants.h"
 #include "include/pad.h"
 #include "platform/platform.h"
+#include "game/variant.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -32,6 +33,7 @@ typedef struct {
     const uint8_t *glyph_data;  /* 1bpp glyph bitmaps */
     const uint8_t *width_data;  /* per-character pixel widths */
     size_t   glyph_size;  /* total glyph data size */
+    uint8_t  count;       /* glyphs, one per width byte */
     uint8_t  height;      /* pixel rows per glyph */
     uint8_t  bytes_per_glyph; /* bytes per glyph in data */
     bool     loaded;
@@ -93,20 +95,25 @@ static bool load_font(uint8_t font_id, AssetId gfx_id, AssetId width_id,
     }
 
     f->height = height;
-    f->bytes_per_glyph = (uint8_t)(f->glyph_size / FONT_CHAR_COUNT);
+    f->count = ASSET_SIZE(width_id) == 128 ? 128 : FONT_CHAR_COUNT;
+    f->bytes_per_glyph = (uint8_t)(f->glyph_size / f->count);
     f->loaded = true;
     return true;
 }
 
+uint8_t font_get_count(uint8_t font_id) {
+    return font_id < 5 && fonts[font_id].loaded ? fonts[font_id].count : 0;
+}
+
 const uint8_t *font_get_glyph(uint8_t font_id, uint8_t char_index) {
     if (font_id >= 5 || !fonts[font_id].loaded) return NULL;
-    if (char_index >= FONT_CHAR_COUNT) return NULL;
+    if (char_index >= fonts[font_id].count) return NULL;
     return fonts[font_id].glyph_data + (size_t)char_index * fonts[font_id].bytes_per_glyph;
 }
 
 uint8_t font_get_width(uint8_t font_id, uint8_t char_index) {
     if (font_id >= 5 || !fonts[font_id].loaded) return 8;
-    if (char_index >= FONT_CHAR_COUNT) return 8;
+    if (char_index >= fonts[font_id].count) return 8;
     return fonts[font_id].width_data[char_index];
 }
 
@@ -289,15 +296,17 @@ void text_load_window_gfx(void) {
 
             /* Render each character of the name (asm lines 82-105).
              * Assembly calls BLIT_VWF_GLYPH directly with fixed 6px advance (@LOCAL06),
-             * bypassing RENDER_VWF_CHARACTER. */
-            for (int i = 0; i < 5 && party_characters[char_idx].name[i]; i++) {
-                uint8_t eb_char = party_characters[char_idx].name[i];
+             * bypassing RENDER_VWF_CHARACTER. Redux fits a sixth letter by
+             * advancing 5 (six_letters.ccs calc_spacing). */
+            uint8_t name[CHARACTER_NAME_SIZE + 1];
+            int name_len = character_name(char_idx, name);
+            for (int i = 0; i < name_len; i++) {
+                uint8_t eb_char = name[i];
                 if (eb_char < 0x50) continue;
                 uint8_t char_index = (eb_char - 0x50) & 0x7F;
-                if (char_index >= FONT_CHAR_COUNT) continue;
                 const uint8_t *glyph = font_get_glyph(FONT_ID_BATTLE, char_index);
                 if (!glyph) continue;
-                blit_vwf_glyph(glyph, font_height, 6);
+                blit_vwf_glyph(glyph, font_height, name_len == CHARACTER_NAME_SIZE ? 5 : 6);
             }
 
             /* Copy 4 tiles from VWF ert.buffer into ert.buffer+$2A00 (asm lines 109-183).
@@ -421,6 +430,19 @@ void text_load_flavour_palette(uint8_t flavour) {
     const uint16_t *src = &flavour_palettes[flavour * 32];
     memcpy(ert.palettes, src, 32 * sizeof(uint16_t));
     memcpy(ppu.cgram, src, 32 * sizeof(uint16_t));
+}
+
+/* Redux data_53.ccs HP_Red_Box: the death palette from LOAD_CHARACTER_WINDOW_PALETTE
+ * (@LOAD_DEATH_PALETTE), copied without its status check or transparent fix. */
+void load_red_window_palette(void) {
+    if (!flavour_palettes) {
+        const uint8_t *pal_data = ASSET_DATA(ASSET_GRAPHICS_TEXT_WINDOW_FLAVOUR_PALETTES_PAL);
+        if (!pal_data)
+            return;
+        flavour_palettes = (const uint16_t *)pal_data;
+    }
+    memcpy(ert.palettes, &flavour_palettes[5 * 32], 32 * sizeof(uint16_t));
+    ert.palette_upload_mode = PALETTE_UPLOAD_BG_ONLY;
 }
 
 /* Port of LOAD_CHARACTER_WINDOW_PALETTE (C47F87.asm).
@@ -665,10 +687,13 @@ static void build_command_menu(void) {
         return;
     }
 
+    bool redux = redux_menus();
+    bool keys = !redux && redux_key_items_script() != 0;
     /* Command labels loaded from ROM (CMD_WINDOW_TEXT, 6 × 10 bytes EB-encoded padded) */
     const uint8_t *cmd_data = ASSET_DATA(ASSET_US_DATA_COMMAND_WINDOW_TEXT_BIN);
     /* Grid positions from DEBUG_MENU_ELEMENT_SPACING_DATA */
-    static const uint8_t cmd_x[6] = { 0, 6, 0, 6, 0, 6 };
+    const uint8_t right = redux ? 7 : 6;
+    const uint8_t cmd_x[6] = { 0, right, 0, right, 0, right };
     static const uint8_t cmd_y[6] = { 0, 0, 1, 1, 2, 2 };
 
     for (int i = 0; i < 6; i++) {
@@ -677,6 +702,16 @@ static void build_command_menu(void) {
         /* PSI (command 3, index 2): skip if no party member has PSI.
          * Port of assembly lines 28-31. */
         if (userdata == 3 && find_first_character_with_psi() == 0)
+            continue;
+
+        /* Redux tools.ccs Key_N_Tools_Option_Appear: Jeff has no Key Items
+         * before his locker key, and Tools needs Jeff (FLG_JEFF_KI). Flags
+         * 781 and 782 are off on EarthBound saves, whose key items and tools
+         * stay in Goods, so those menus are left out there. */
+        if (redux && userdata == 5 &&
+            (!event_flag_get(781) || (event_flag_get(798) && !event_flag_get(604))))
+            continue;
+        if (redux && userdata == 6 && (!event_flag_get(782) || !event_flag_get(786)))
             continue;
 
         /* SFX: Talk to(1) and Check(5) get SFX 1 (auto-select),
@@ -698,7 +733,10 @@ static void build_command_menu(void) {
         for (int j = 0; j < CMD_LABEL_SIZE && eb[j] != 0; j++)
             ascii_buf[len++] = eb_char_to_ascii(eb[j]);
         ascii_buf[len] = '\0';
-        add_menu_item(ascii_buf, userdata, cmd_x[i], cmd_y[i]);
+        const char *label = ascii_buf;
+        if (keys && userdata == 1) label = "Act";
+        if (keys && userdata == 5) label = "Keys";
+        add_menu_item(label, userdata, cmd_x[i], cmd_y[i]);
 
         /* Store sound_effect on the just-added item.
          * Port of ADD_MENU_ITEM_WITH_SOUND (asm/text/menu/add_menu_item_with_sound.asm). */
@@ -803,10 +841,7 @@ static void display_equipment_menu(uint16_t char_id) {
     /* Set window title to character name */
     {
         char name_buf[WINDOW_TITLE_SIZE];
-        int j;
-        for (j = 0; j < 5 && party_characters[char_idx].name[j]; j++)
-            name_buf[j] = eb_char_to_ascii(party_characters[char_idx].name[j]);
-        name_buf[j] = '\0';
+        character_name_ascii(char_idx, name_buf);
         set_window_title(WINDOW_EQUIP_MENU, name_buf, 6);
     }
 
@@ -866,6 +901,60 @@ static void display_equipment_menu(uint16_t char_id) {
     clear_instant_printing();
 }
 
+/* Redux ee106660 new_stats_equipment.ccs: five stats in one window and six
+ * resistances in another. While choosing gear, a changed row also shows an
+ * arrow and the new value. */
+static void redux_display_equipment_stats(uint16_t char_id) {
+    static const uint8_t label_x[EQUIP_ROW_COUNT] = {1, 0, 9, 15, 15, 31, 18, 25, 8, 9, 0};
+    static const uint8_t percent[] = {0x55};
+    static const struct { uint8_t window, first, end, padding, value_x, arrow_x, new_x; } panes[2] = {
+        {WINDOW_EQUIPMENT_STATS, EQUIP_ROW_OFFENSE, EQUIP_ROW_FIRE, 2, 41, 64, 71},
+        {WINDOW_REDUX_RESISTANCES, EQUIP_ROW_FIRE, EQUIP_ROW_COUNT, 3, 47, 80, 83},
+    };
+    const uint8_t gear[4] = {temporary_weapon, temporary_body_gear, temporary_arms_gear, temporary_other_gear};
+    const uint8_t *label = redux_equip_labels();
+    const uint8_t *title = label;
+    for (int i = 0; i < EQUIP_ROW_COUNT; i++)
+        title += strlen((const char *)title) + 1;
+
+    for (int p = 0; p < 2; p++) {
+        char title_buf[WINDOW_TITLE_SIZE];
+        int title_len = (int)strlen((const char *)title);
+        eb_to_ascii_buf(title, title_len, title_buf);
+        title += title_len + 1;
+        create_window(panes[p].window);
+        set_window_title(panes[p].window, title_buf, title_len);
+        window_tick_without_instant_printing();
+        set_window_number_padding(panes[p].padding);
+
+        for (int row = panes[p].first; row < panes[p].end; row++) {
+            int len = (int)strlen((const char *)label);
+            set_text_pixel_position((uint16_t)(row - panes[p].first), label_x[row]);
+            print_eb_string(label, len);
+            label += len + 1;
+        }
+        for (int row = panes[p].first; row < panes[p].end; row++) {
+            uint16_t line = (uint16_t)(row - panes[p].first);
+            int16_t now = redux_equip_row(char_id, party_characters[char_id - 1].equipment, (EquipRow)row);
+            int16_t next = compare_equipment_mode ? redux_equip_row(char_id, gear, (EquipRow)row) : now;
+            for (int column = 0; column < (now == next ? 1 : 2); column++) {
+                dt.force_left_text_alignment = 1;
+                set_text_pixel_position(line, column ? panes[p].new_x : panes[p].value_x);
+                print_number(clamp_stat(column ? next : now), 0);
+                if (p == 1) print_eb_string(percent, 1);
+                dt.force_left_text_alignment = 0;
+            }
+            if (now != next) {
+                set_window_palette_index(1);
+                set_text_pixel_position(line, panes[p].arrow_x);
+                print_char_with_sound(0x014E);  /* right arrow tile */
+                set_window_palette_index(0);
+            }
+        }
+        clear_instant_printing();
+    }
+}
+
 /* DISPLAY_CHARACTER_EQUIPMENT_STATS — Port of src/inventory/equipment/display_character_equipment_stats.asm (620 lines).
  *
  * Shows Offense and Defense values in WINDOW::EQUIPMENT_STATS.
@@ -875,6 +964,10 @@ static void display_equipment_menu(uint16_t char_id) {
  *
  * char_id: 1-based character ID. */
 static void display_character_equipment_stats(uint16_t char_id) {
+    if (redux_equip_labels()) {
+        redux_display_equipment_stats(char_id);
+        return;
+    }
     uint16_t char_idx = char_id - 1;
     create_window(WINDOW_EQUIPMENT_STATS);
     window_tick_without_instant_printing();
@@ -1494,6 +1587,11 @@ StepResult mode_step_equip_menu(ModeState *ms) {
 
         case EQ_ENTER:
             save_window_text_attributes();
+            if (redux_equip_labels()) {
+                /* Equip_Routine_Edit1: the two windows need the room. */
+                hide_hppp_windows();
+                close_window(WINDOW_CARRIED_MONEY);
+            }
             /* Single party: show equipment display before entering the loop.
              * Assembly lines 21-23: if party_count==1, SHOW_EQUIPMENT_AND_STATS
              * first, then fall through to char selection which auto-selects.
@@ -1687,6 +1785,10 @@ StepResult mode_step_equip_menu(ModeState *ms) {
              * Assembly lines 156-159: LAYOUT_AND_PRINT_MENU_AT_SELECTION. */
             layout_and_print_menu_at_selection(1, 0, currently_equipped_pos);
 
+            /* Close_Main_Equipment_List empties the window behind the list. */
+            if (redux_equip_labels())
+                clear_window_text(WINDOW_EQUIP_MENU);
+
             /* Set cursor move callback for stat preview (assembly 160-190).
              * Lives in the re-fetchable WindowInfo — safe across the push. */
             character_for_equip_menu = char_id;
@@ -1767,6 +1869,8 @@ StepResult mode_step_equip_menu(ModeState *ms) {
             /* Two CLOSE_WINDOWs (open_equipment_menu.asm:58-60), a tick each */
             StepResult r;
             clear_unpresented_ticks();
+            if (redux_equip_labels())
+                close_window(WINDOW_REDUX_RESISTANCES);
             close_window(WINDOW_EQUIPMENT_STATS);
             if (menu_flush_ticks(&st->phase, EQ_EXIT_MENU, &r))
                 return r;
@@ -1785,6 +1889,10 @@ StepResult mode_step_equip_menu(ModeState *ms) {
         case EQ_EXIT_DONE:
         default:
             restore_window_text_attributes();
+            if (redux_equip_labels()) {
+                display_money_window();  /* reuses the attribute backup */
+                show_hppp_windows();
+            }
             return STEP_RESULT_POP(0);
         }
     }
@@ -1843,6 +1951,8 @@ StepResult mode_step_status_menu(ModeState *ms) {
             /* Assembly lines 25-57: first-display flag, create the category
              * window, build the 4-item menu (userdata = category + 1). */
             st->first_display = 1;
+            /* status_window_clear.ccs: clear the old text before the list opens. */
+            if (game_variant == GAME_REDUX) create_window(WINDOW_STATUS_MENU);
             create_window(WINDOW_STATUS_PSI_CATEGORY);
             for (int i = 0; i < STATUS_PSI_CATEGORY_COUNT; i++) {
                 add_menu_item_no_position_eb(
@@ -2269,16 +2379,12 @@ StepResult mode_step_psi_menu(ModeState *ms) {
             battle_init_player_stats(st->char_id, &bt.battlers_table[0]);
 
             /* Set attacker name (assembly lines 297-304) */
-            set_battle_attacker_name(
-                (const char *)party_characters[st->char_id - 1].name,
-                sizeof(party_characters[0].name));
+            set_battle_attacker_character(st->char_id - 1);
 
             /* Set target name if targeting a specific ally (lines 305-318) */
             uint8_t target_id = st->action_result & 0xFF;
             if (target_id != 0xFF && target_id > 0) {
-                set_battle_target_name(
-                    (const char *)party_characters[target_id - 1].name,
-                    sizeof(party_characters[0].name));
+                set_battle_target_character(target_id - 1);
             }
 
             /* Set current item to the PSI ability (lines 320-321) */
@@ -2352,9 +2458,7 @@ StepResult mode_step_psi_menu(ModeState *ms) {
             uint8_t member_id = game_state.party_members[st->exec_i];
 
             /* Set target name (assembly lines 404-421) */
-            set_battle_target_name(
-                (const char *)party_characters[member_id - 1].name,
-                sizeof(party_characters[0].name));
+            set_battle_target_character(member_id - 1);
 
             /* Init target battler (assembly lines 422-428) */
             battle_init_player_stats(member_id, &bt.battlers_table[1]);
@@ -2463,14 +2567,17 @@ StepResult mode_step_use_item(ModeState *ms) {
              * DETERMINE_TARGETTING result when can_use is true (assembly lines 247-262). */
             st->target_id = (uint8_t)st->char_id;
 
-            /* Assembly lines 29-37: get item from inventory */
-            st->item_id = get_character_item(st->char_id, st->item_slot) & 0xFF;
+            /* Assembly lines 29-37: get item from inventory. Redux's
+             * CCUseItem enters after this with the item already chosen. */
+            bool direct = st->item_slot == USE_ITEM_SLOT_REDUX_DIRECT;
+            if (!direct)
+                st->item_id = get_character_item(st->char_id, st->item_slot) & 0xFF;
 
             /* Assembly lines 38-50: look up item config entry. A missing entry
              * skips straight to the action-window setup with can_use=0 (the
              * blocking form's goto setup_action_window). */
             const ItemConfig *item_entry = get_item_entry(st->item_id);
-            st->effect_id = item_entry ? item_entry->effect_id : 0;
+            st->effect_id = item_entry ? get_item_action(item_entry) : 0;
 
             if (item_entry) {
                 uint8_t item_type = item_entry->type;
@@ -2599,7 +2706,8 @@ StepResult mode_step_use_item(ModeState *ms) {
 
             /* Assembly lines 266-274: consume item if CONSUMED_ON_USE flag set */
             const ItemConfig *item_entry = get_item_entry(st->item_id);
-            if (item_entry && (item_entry->flags & ITEM_FLAG_CONSUMED))
+            if (item_entry && (item_entry->flags & ITEM_FLAG_CONSUMED) &&
+                st->item_slot != USE_ITEM_SLOT_REDUX_DIRECT)
                 remove_item_from_inventory(st->char_id, st->item_slot);
 
             st->phase = UI_SETUP;
@@ -2629,9 +2737,7 @@ StepResult mode_step_use_item(ModeState *ms) {
         case UI_SETUP_TEXT: {
 
             /* Set attacker name from character (assembly lines 280-287) */
-            set_battle_attacker_name(
-                (const char *)party_characters[st->char_id - 1].name,
-                sizeof(party_characters[0].name));
+            set_battle_attacker_character(st->char_id - 1);
 
             /* Set current item (assembly lines 288-291) */
             set_current_item((uint8_t)st->item_id);
@@ -2644,15 +2750,14 @@ StepResult mode_step_use_item(ModeState *ms) {
              * wrong-user text prints item #slot, so Paula's Big bottle rocket
              * in slot 12 reads "could not use the Broken tube" in the
              * original too (emu-checked). */
+            uint16_t slot = st->item_slot == USE_ITEM_SLOT_REDUX_DIRECT ? 0 : st->item_slot;
             set_working_memory((uint32_t)st->char_id);
-            set_argument_memory((uint32_t)st->item_slot);
+            set_argument_memory((uint32_t)slot);
 
             /* Set target name if targeting a specific ally (assembly lines 309-322).
              * target_id 0xFF = all targets, skip target name. */
             if (st->target_id != 0xFF) {
-                set_battle_target_name(
-                    (const char *)party_characters[st->target_id - 1].name,
-                    sizeof(party_characters[0].name));
+                set_battle_target_character(st->target_id - 1);
             }
 
             /* Assembly lines 323-334: if description text is NULL, use fallback */
@@ -2683,7 +2788,7 @@ StepResult mode_step_use_item(ModeState *ms) {
             bt.battlers_table[0].current_action_argument = (uint8_t)st->item_id;
 
             /* Set item slot on attacker battler (assembly lines 369-373) */
-            bt.battlers_table[0].action_item_slot = (uint8_t)st->item_slot;
+            bt.battlers_table[0].action_item_slot = (uint8_t)slot;
 
             /* Display description text (assembly lines 374-376); the action
              * execution resumes in UI_EXECUTE after the text pops. */
@@ -2735,9 +2840,7 @@ StepResult mode_step_use_item(ModeState *ms) {
             uint8_t member_id = game_state.party_members[st->exec_i];
 
             /* Set target name (assembly lines 392-414) */
-            set_battle_target_name(
-                (const char *)party_characters[member_id - 1].name,
-                sizeof(party_characters[0].name));
+            set_battle_target_character(member_id - 1);
 
             /* Init target battler (assembly lines 415-421) */
             battle_init_player_stats(member_id, &bt.battlers_table[1]);
@@ -2884,6 +2987,27 @@ static bool pm_psi_entry(PauseMenuState *st, StepResult *out) {
 
 static EB_NOINLINE bool pm_main_result(PauseMenuState *st, StepResult *out) {
     uint16_t selection = pm_take_result(st);
+    uint32_t keys = redux_key_items_script();
+    if (redux_menus()) {
+        /* new_controls.ccs: Goods, Equip, PSI, Status, Key Items, Tools. */
+        static const uint8_t native[7] = { 0, 2, 4, 3, 6, 5, 1 };
+        if (selection == 5 || selection == 6) {
+            bool pushed;
+            *out = pm_push_text(st, PM_REDUX_MENU_RESUME,
+                                selection == 5 ? keys : redux_tools_script(), &pushed);
+            return pushed;
+        }
+        selection = selection < 7 ? native[selection] : 0;
+        keys = 0;
+    }
+    if (keys && selection == 5)
+        return pm_talk_or_check(st, keys, 0, out);
+    if (keys && selection == 1) {
+        /* Keep presents and objects accessible when Keys replaces Check. */
+        uint32_t action = resolve_context_action();
+        if (!action) create_window(WINDOW_TEXT_STANDARD);
+        return pm_talk_or_check(st, action, MSG_SYS_NOTHING_WRONG_HERE, out);
+    }
     switch (selection) {
     case 1:  /* MENU_OPTIONS::TALK_TO */
         /* The command window stays open behind the talk text, as in
@@ -3566,6 +3690,26 @@ StepResult mode_step_pause_menu(ModeState *ms) {
             st->phase = PM_MAIN;
             continue;
 
+        case PM_REDUX_MENU_RESUME:
+            /* keyitems.ccs at $C13BDD: a used item (FLG_TEMP_USEITEM) leaves
+             * the menu, anything else goes back to it. Tools never sets it. */
+            if (event_flag_get(783)) {
+                st->phase = PM_CLEANUP;
+                continue;
+            }
+            clear_unpresented_ticks();
+            close_window(WINDOW_TEXT_STANDARD);
+            close_window(61);  /* Use / Help! */
+            close_window(40);  /* "Which?" */
+            close_window(WINDOW_INVENTORY);
+            if (menu_flush_ticks(&st->phase, PM_REDUX_MENU_SFX, &r)) return r;
+            continue;
+
+        case PM_REDUX_MENU_SFX:
+            play_sfx(27);
+            st->phase = PM_MAIN;
+            continue;
+
         case PM_CLEANUP:
             if (pm_cleanup(st, &r)) return r;
             continue;
@@ -3597,14 +3741,25 @@ StepResult mode_step_quick_checktalk(ModeState *ms) {
     switch ((QuickChecktalkPhase)st->phase) {
     case QCT_TEXT: {
         disable_all_entities();
-        play_sfx(1);  /* SFX::CURSOR1 */
+        uint32_t text_ptr;
+        if (redux_menus()) {
+            /* new_controls.ccs: no sound, window or "No problem here." with
+             * nothing in front. */
+            text_ptr = resolve_context_action();
+            if (text_ptr == 0) {
+                st->phase = QCT_FADE;
+                return STEP_RESULT_CONTINUE();
+            }
+        } else {
+            play_sfx(1);  /* SFX::CURSOR1 */
 
-        /* Resolve target text: TALK_TO, then CHECK, then the fallback. */
-        uint32_t text_ptr = talk_to();
-        if (text_ptr == 0)
-            text_ptr = check_action();
-        if (text_ptr == 0)
-            text_ptr = MSG_SYS_NOTHING_WRONG_HERE;
+            /* Resolve target text: TALK_TO, then CHECK, then the fallback. */
+            text_ptr = talk_to();
+            if (text_ptr == 0)
+                text_ptr = check_action();
+            if (text_ptr == 0)
+                text_ptr = MSG_SYS_NOTHING_WRONG_HERE;
+        }
 
         st->phase = QCT_FADE;
         if (dt_make_child_init(&g_mode_push_init, text_ptr))
@@ -3721,7 +3876,7 @@ StepResult mode_step_hppp_display(ModeState *ms) {
         }
 
         /* B or Select → dismiss (assembly lines 17-26) */
-        if (core.pad1_pressed & PAD_CANCEL) {
+        if (core.pad1_pressed & (redux_menus() ? PAD_B | PAD_START : PAD_CANCEL)) {
             /* HIDE_HPPP_WINDOWS' wait (before its HP/PP snap, which
              * hd_cancel_close runs), CLOSE_ALL_WINDOWS' tick, then the
              * WINDOW_TICK (open_hppp_display.asm:23-25), a frame each. */
@@ -4011,6 +4166,8 @@ void clear_window_text(uint16_t window_id) {
 
 char eb_char_to_ascii(uint8_t eb_char) {
     if (eb_char == 0x00) return '\0';
+    /* Redux's accented letters keep their ROM distance of 0x30 (0x80-0x9F) */
+    if (eb_char >= 0xB0 && eb_char <= 0xCF) return (char)(eb_char - 0x30);
     if (eb_char < 0x50 || eb_char > 0xAF) return '?';
 
     /* 96-entry table: EB codes 0x50-0xAF → ASCII */
@@ -4035,6 +4192,7 @@ uint8_t ascii_to_eb_char(char ascii) {
     if (ascii == '\0') return 0x00;
 
     uint8_t c = (uint8_t)ascii;
+    if (c >= 0x80 && c <= 0x9F) return (uint8_t)(c + 0x30);
     if (c < 0x20 || c > 0x7E) return 0x50; /* space for unmapped */
 
     /* 95-entry table: ASCII 0x20-0x7E → EB codes. Port-authored inverse of
@@ -4395,8 +4553,6 @@ void vwf_render_character(uint8_t eb_char, uint8_t font_id) {
     if (eb_char < 0x50) return;
 
     uint8_t char_index = (eb_char - 0x50) & 0x7F;
-    if (char_index >= FONT_CHAR_COUNT) return;
-
     const uint8_t *glyph = font_get_glyph(font_id, char_index);
     if (!glyph) return;
 
@@ -4717,7 +4873,6 @@ int vwf_render_to_fixed_tiles(const uint8_t *eb_str, int len, uint8_t font_id,
          * BLIT_VWF_GLYPH with a fixed advance (LDA #6), glyph index
          * (char - CHAR::SPACE) & $7F, no width table or padding. */
         uint8_t char_index = (uint8_t)((eb_str[i] - EB_CHAR_SPACE) & 0x7F);
-        if (char_index >= FONT_CHAR_COUNT) continue;
         const uint8_t *glyph = font_get_glyph(font_id, char_index);
         if (glyph)
             blit_vwf_glyph(glyph, height, fixed_advance);

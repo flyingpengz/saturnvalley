@@ -1,10 +1,12 @@
 """Entry point of saturnvalley-setup: `ebtools build-pack` as a standalone program.
 
-    saturnvalley-setup ROM OUT [REDUX_OUT [--redux-only]]
+    saturnvalley-setup ROM OUT [REDUX_OUT [--redux-only]] [--native-redux]
 
 The game (port/unix, EB_RUNTIME_ASSETS) runs this on first launch to build the
 EarthBound pack and, when REDUX_OUT is given, the built-in MaternalBound Redux
 pack from the player's ROM. No Redux patch or separate download is needed.
+--native-redux, which the game passes, writes the native RDX2 pack from the
+bundled upstream patch. An old preview pack and its save are copied aside first.
 Frozen with PyInstaller by build.py.
 """
 
@@ -15,11 +17,18 @@ from ebtools.cli.build_pack import build_pack
 
 def main() -> None:
     args = sys.argv[1:]
+    native = "--native-redux" in args
+    if native:
+        args.remove("--native-redux")
     repair = len(args) == 4 and args[-1] == "--redux-only"
     if repair:
         args.pop()
     if len(args) not in (2, 3) or args[0] in ("-h", "--help"):
-        print("usage: saturnvalley-setup ROM OUT [REDUX_OUT [--redux-only]]", file=sys.stderr)
+        print("usage: saturnvalley-setup ROM OUT [REDUX_OUT [--redux-only]] [--native-redux]", file=sys.stderr)
+        from ebtools.cli.build_pack import resources_root
+        from ebtools.redux_pack import bundled_patch
+
+        print(f"Redux patch: {'bundled' if bundled_patch(resources_root()) else 'missing'}", file=sys.stderr)
         sys.exit(2)
     from pathlib import Path
 
@@ -28,6 +37,7 @@ def main() -> None:
         Path(args[1]),
         redux_only=repair,
         redux_out=Path(args[2]) if len(args) == 3 else None,
+        native_redux=native,
     )
 
 

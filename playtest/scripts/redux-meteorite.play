@@ -1,0 +1,148 @@
+# Save 35: Onett is under attack and Dr. Andonuts needs a meteorite piece.
+flag 11 1
+flag 79
+flag 134
+flag 133
+digest
+# Skip the walk up the hill to the crater.
+teleport 2072 164 0
+wait 12
+6 UP
+state crater
+press L
+until in:SELECTION_MENU 600 advance
+wait 30
+text
+press A
+until idle 2000 advance
+state piece
+flag 79
+digest
+# Skip the trip back to Saturn Valley.
+teleport 384 7668 0
+wait 12
+6 UP
+press L
+until idle 2000 advance
+state needs
+# Use the piece on Dr. Andonuts through Goods.
+press X
+wait 61
+press A
+wait 40
+press A
+wait 30
+press UP
+wait 25
+text
+press A
+wait 35
+text
+press A
+until idle 3000 advance
+state handed
+flag 134
+flag 169
+digest
+press L
+until idle 2000 advance
+state waiting
+# Sleep at the Mr. Saturn who offers a bed.
+teleport 6448 8044 0
+wait 12
+4 UP
+state inn
+press L
+until in:SELECTION_MENU 1500 advance
+wait 30
+text
+press A
+until in:SCREEN_TRANSITION 3000 advance
+until idle 6000 advance
+state rested
+flag 169
+teleport 384 7668 0
+wait 12
+6 UP
+press L
+until in:SELECTION_MENU 3000 advance
+wait 30
+text
+press A
+until idle 3000 advance
+state complete
+flag 765
+press L
+until in:SELECTION_MENU 3000 advance
+wait 30
+text
+press A
+until idle 3000 advance
+state ready
+flag 133
+# Walk around the doctor to the machine. Reloading the map would disarm it.
+until x>403 60 RIGHT
+until y<7634 60 UP
+until x<386 60 LEFT
+until in:DISPLAY_TEXT 200 UP
+state boarding
+until idle 6000 advance
+state cave
+flag 332
+flag 775
+# Skip most of the cave, then walk down to the camp.
+teleport 5800 180 0
+wait 20
+until idle 300
+until x>5884 90 RIGHT
+state h7
+until in:PROCESS_INTERACTION 120 DOWN+RIGHT
+state h8
+until idle 6000 advance
+wait 30
+state camp
+flag 327
+flag 328
+flag 329
+flag 330
+# Apple Kid, Dr. Andonuts, then the doctor again at the ledge.
+teleport 5938 246 0
+wait 12
+6 UP
+press L
+until idle 2000 advance
+state apple
+flag 285
+teleport 5942 228 0
+wait 12
+6 UP
+press L
+until idle 3000 advance
+wait 30
+state doc
+flag 331
+flag 328
+teleport 5780 178 6
+wait 12
+6 LEFT
+state near
+press L
+until in:SELECTION_MENU 6000 advance
+wait 30
+text
+press A
+until in:SELECTION_MENU 3000 advance
+wait 30
+text
+press A
+# The operation, then the last question.
+until in:SELECTION_MENU 9000 advance
+wait 30
+text
+state surgery
+press A
+until idle 9000 advance
+state past
+flag 372
+flag 332
+flag 11

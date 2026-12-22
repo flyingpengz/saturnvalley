@@ -1,0 +1,145 @@
+# Walk through the tunnel exit after Strong.
+flag 105 1
+flag 210 0
+teleport 1224 3168 4
+wait 30
+state before
+until in:DOOR_TRANSITION 70 DOWN
+until idle 800 advance
+state arrived
+flag 210
+snap arrival
+# Inspect Teleport without affecting the inventor scenes.
+learnpsi 1
+learnpsi 4
+press X
+wait 45
+press DOWN
+wait 45
+press A
+wait 45
+press A
+wait 45
+text
+press B
+wait 45
+press B
+wait 45
+press B
+wait 45
+state menuclosed
+restore arrival
+# Feed and fund Apple Kid, then talk to the mouse.
+money 300
+give 88
+teleport 7800 7920 0
+wait 15
+12 UP
+state apple
+press A
+wait 76
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press RIGHT
+wait 20
+press A
+wait 45
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until idle 3000 advance
+state invested
+flag 551
+flag 112
+flag 294
+digest
+8 DOWN
+56 RIGHT
+state near
+press A
+wait 86
+until idle 2400 advance
+state phone
+flag 82
+flag 294
+digest
+restore arrival
+# Orange Kid cannot take payment if Ness is one dollar short.
+money 199
+teleport 7792 7656 0
+wait 15
+12 UP
+state offer
+press A
+wait 76
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until idle 3000 advance
+state short
+flag 117
+flag 550
+digest
+restore arrival
+# Pay once, talk again and use the Suporma from Goods.
+money 300
+teleport 7792 7656 0
+wait 15
+12 UP
+state orange
+press A
+wait 76
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until in:SELECTION_MENU 2400 advance
+wait 25
+text
+press A
+wait 45
+until idle 3000 advance
+state funded
+flag 117
+flag 550
+digest
+press A
+wait 86
+until idle 2400 advance
+state twice
+digest
+press X
+wait 81
+press A
+wait 60
+press RIGHT
+wait 30
+text
+press A
+wait 40
+press A
+wait 60
+until idle 4000 advance
+state song
+digest

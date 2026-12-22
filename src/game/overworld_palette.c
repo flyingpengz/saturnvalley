@@ -17,6 +17,7 @@
  */
 
 #include "game/overworld_internal.h"
+#include "game/variant.h"
 #include "game/game_state.h"
 #include "game/audio.h"
 #include "game/fade.h"
@@ -53,25 +54,27 @@
  *   - colour2 if |colour2 - colour1| <= 6
  * colour1 = current value (A), colour2 = target (X). */
 uint16_t adjust_single_colour(uint16_t colour1, uint16_t colour2) {
+    /* palette_tint_fix.ccs (how_much_tinting) */
+    const uint16_t limit = game_variant == GAME_REDUX ? 4 : 6;
     if (colour1 == colour2)
         return colour2;
 
     if (colour1 > colour2) {
         /* colour1 > colour2: approaching from above */
         uint16_t diff = colour1 - colour2;
-        if (diff <= 6) {
+        if (diff <= limit) {
             return colour2;  /* Close enough — snap to target */
         }
         /* Too far — return colour1 - 6 (clamp approach) */
-        return colour1 - 6;
+        return colour1 - limit;
     } else {
         /* colour1 < colour2: approaching from below */
         uint16_t diff = colour2 - colour1;
-        if (diff <= 6) {
+        if (diff <= limit) {
             return colour2;  /* Close enough — snap to target */
         }
         /* Too far — return colour1 + 6 (clamp approach) */
-        return colour1 + 6;
+        return colour1 + limit;
     }
 }
 
@@ -160,7 +163,7 @@ StepResult mode_step_hp_alert(ModeState *st) {
         bt.current_attacker = battler_to_offset(tmp);
         disable_all_entities();
         create_window(0x01);  /* WINDOW::TEXT_STANDARD */
-        set_battle_attacker_name((const char *)cs->name, sizeof(cs->name));
+        set_battle_attacker_character((int)(cs - party_characters));
         hs->phase = HA_CLOSE;
         if (dt_make_child_init(&g_mode_push_init, MSG_SYS_HP_CRITICAL_WARNING))
             return STEP_RESULT_PUSH_INIT(GAME_MODE_DISPLAY_TEXT, &g_mode_push_init);

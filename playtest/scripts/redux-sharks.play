@@ -1,0 +1,57 @@
+# Start outside the arcade with street encounters disabled.
+teleport 1579 1755 0
+wait 20
+state arcade
+until in:DOOR_TRANSITION 120 UP
+until idle 600
+state inside
+# Challenge the Pogo Punk, decline the guard and defeat both bosses.
+# Stage HP only at battle menus to isolate dialogue and progression.
+64 LEFT
+12 DOWN
+press A
+wait 35
+press A
+until in:BATTLE_MENU 3000 advance
+hp 1 999
+ehp 0 1
+until idle 12000 A|-
+state punk
+until x<7829 300 LEFT
+16 UP
+press A
+wait 101
+until in:SELECTION_MENU 900 advance
+wait 15
+press RIGHT
+wait 25
+press A
+until in:BATTLE_MENU 3000 advance
+hp 1 999
+ehp 0 1
+until idle 12000 A|-
+state guard
+flag 40
+until in:DOOR_TRANSITION 120 UP
+until idle 600
+state backyard
+until y<1669 900 UP
+until x>1611 900 RIGHT
+until y<1645 900 UP
+# Frank wanders, so close in and try to talk until he answers.
+until in:DISPLAY_TEXT 900 UP|A*
+wait 41
+until said:least 1200 advance
+wait 30
+text
+until in:BATTLE_MENU 3000 advance
+hp 1 999
+ehp 0 1
+until out:BATTLE 6000 A|-
+until in:BATTLE_MENU 4000 advance
+hp 1 999
+ehp 0 1
+until idle 20000 A|-
+state frank
+flag 64
+flag 515

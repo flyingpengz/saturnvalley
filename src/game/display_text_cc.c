@@ -5,10 +5,12 @@
  * text script control codes (0x03-0x1F dispatchers and sub-handlers).
  */
 #include "game/display_text.h"
+#include "game/redux_battle_party.h"
 #include "game/variant.h"
 #include "game/display_text_internal.h"
 #include "game/game_state.h"
 #include "game/battle.h"
+#include "game/battle_internal.h"
 #include "game/inventory.h"
 #include "game/audio.h"
 #include "game/overworld.h"
@@ -21,6 +23,7 @@
 #include "entity/sprite.h"
 #include "game/position_buffer.h"
 #include "data/assets.h"
+#include "data/event_script_data.h"
 #include "core/math.h"
 #include "core/memory.h"
 #include "core/log.h"
@@ -109,6 +112,15 @@ static void cc_1f_generate_active_sprite(ScriptReader *r) {
     uint16_t sprite_id = script_read_word(r);
     uint16_t script_id = script_read_word(r);
     uint8_t param = script_read_byte(r);
+
+    /* Redux Starman Jr. smoke uses the same puff sprite as event 826.
+     * Use its self-removing animation until the custom script is available. */
+    if (game_variant == GAME_REDUX && sprite_id == 242 && script_id == 895) {
+        int bank;
+        uint16_t offset;
+        if (!resolve_script_id(script_id, &bank, &offset))
+            script_id = 826;
+    }
 
     if (param == 0xFF) {
         /* QUEUE_ENTITY_CREATION path (assembly @UNKNOWN2 → QUEUE_ENTITY_CREATION).
@@ -1002,7 +1014,7 @@ bool cc_1f_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
         uint8_t style_arg = script_read_byte(r);
         uint16_t dest = dest_arg ? (uint16_t)dest_arg : (uint16_t)(get_working_memory() & 0xFFFF);
         uint16_t style = style_arg ? (uint16_t)style_arg : (uint16_t)(get_argument_memory() & 0xFFFF);
-        set_teleport_state((uint8_t)dest, (uint8_t)style);
+        set_teleport_state(redux_script_destination((uint8_t)dest), (uint8_t)style);
         break;
     }
     case 0x21: {                                          /* TELEPORT_TO: 1 arg */
@@ -1455,8 +1467,8 @@ bool cc_1f_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
          * CLC; SBC dist; BRANCHLTEQS @CALC_DIRECTION, i.e. dist >= 16).
          * Stores result in working_memory. */
         {
-            #define MAGIC_TRUFFLE_SPRITE_ID 376
-            int16_t slot = find_entity_by_sprite_id(MAGIC_TRUFFLE_SPRITE_ID);
+            /* Redux's truffles have their own sprite. */
+            int16_t slot = find_entity_by_sprite_id(game_variant == GAME_REDUX ? 440 : 376);
             if (slot < 0) {
                 set_working_memory(0);
                 break;
@@ -2030,9 +2042,10 @@ static void cc_19_get_character_name_letter(ScriptReader *r) {
     }
     uint8_t letter = 0;
     if (char_id >= 1 && char_id <= TOTAL_PARTY_COUNT) {
-        const uint8_t *name = party_characters[char_id - 1].name;
+        uint8_t name[CHARACTER_NAME_SIZE + 1];
+        character_name(char_id - 1, name);
         uint16_t pos = get_secondary_memory();
-        if (pos >= 1 && pos <= 5) {
+        if (pos >= 1 && pos <= character_name_max()) {
             letter = name[pos - 1];
         }
     }
@@ -2091,6 +2104,25 @@ static void cc_19_get_character_item(ScriptReader *r) {
     uint8_t slot_arg = script_read_byte(r);
     uint16_t char_id = char_arg ? (uint16_t)char_arg : (uint16_t)(get_working_memory() & 0xFFFF);
     uint16_t slot = slot_arg ? (uint16_t)slot_arg : (uint16_t)(get_argument_memory() & 0xFFFF);
+    /* On EarthBound saves, Redux Goods scripts test FLG_KEY_ITEMS before
+     * looking up the selected item. That leaves zero in the user register.
+     * Reopening the dialogue can lose the slot as well. Recover
+     * only a live Goods selection, never a Keys action. */
+    if (game_variant == GAME_REDUX && !char_arg && !slot_arg && !char_id &&
+        !event_flag_get(781)) {
+        for (int i = g_mode_stack.depth - 1; i >= 0; --i) {
+            if (g_mode_stack.mode[i] != GAME_MODE_USE_ITEM) continue;
+            const UseItemState *use = &g_mode_stack.state[i].use_item;
+            if ((!slot || slot == use->item_slot) && use->item_slot >= 1 &&
+                use->item_slot <= ITEM_INVENTORY_SIZE &&
+                use->char_id >= 1 && use->char_id <= TOTAL_PARTY_COUNT &&
+                party_characters[use->char_id - 1].items[use->item_slot - 1] == use->item_id) {
+                char_id = use->char_id;
+                slot = use->item_slot;
+            }
+            break;
+        }
+    }
     uint8_t item_id = 0;
     if (char_id >= 1 && char_id <= TOTAL_PARTY_COUNT && slot >= 1 && slot <= 14) {
         item_id = party_characters[char_id - 1].items[slot - 1];
@@ -2380,10 +2412,14 @@ static bool redux_query(ScriptReader *r, uint8_t sub) {
         set_working_memory(get_working_memory() == get_argument_memory());
         return true;
     }
-    if (sub == 0x10 || sub == 0x11) {
+    if (sub == 0x0F || sub == 0x10 || sub == 0x11) {
         if (!redux_operands_available(r, 1)) return true;
         uint32_t arg = script_read_byte(r);
         if (!arg) arg = get_argument_memory();
+        if (sub == 0x0F) {
+            set_working_memory(redux_item_determiner(arg));
+            return true;
+        }
         unsigned result = 0;
         for (int i = 0; i < 6 && arg; ++i) {
             unsigned id = game_state.party_order[i];
@@ -2417,12 +2453,236 @@ static bool redux_query(ScriptReader *r, uint8_t sub) {
     return false;
 }
 
+/* CCExpand [1A 0C addr24 ret]: Redux text calls 65816 routines. The pack
+ * builder (ebtools/redux_pack.py) recognises supported routines by their
+ * code and rewrites the address to a bank-$00 id, so native code never
+ * depends on where a given upstream build placed them. Calls to unmodified
+ * US routines keep their address. */
+enum {
+    REDUX_ASM_LETTERBOX_OPEN = 1,     /* cc_effects.ccs doLetterbox */
+    REDUX_ASM_LETTERBOX_INSTANT = 2,  /* instantLetterbox */
+    REDUX_ASM_LETTERBOX_CLOSE = 3,    /* closeLetterbox */
+    REDUX_ASM_STAMINA_RESET = 4,      /* run_stamina_mechanic.ccs stamina_reset */
+    REDUX_ASM_USE_ITEM = 5,           /* ccexpand.ccs CCUseItem */
+    REDUX_ASM_FADE_OUT = 6,           /* cc_effects.ccs doFadeOut */
+    REDUX_ASM_RESET = 7,              /* reset_routine.ccs Reset */
+    REDUX_ASM_IN_BATTLE = 8,          /* psi_battle_anims.ccs In_Battle_Check */
+    REDUX_ASM_SATURN_FONT = 9,        /* ShopSys.ccs Saturn_Font_Check */
+    REDUX_ASM_ENABLE_BLINK = 10,      /* data_24.ccs HP_Box_Control */
+    REDUX_ASM_DISABLE_BLINK = 11,
+    REDUX_ASM_BLACK_BOX = 12,
+    REDUX_ASM_STORE_HP = 13,          /* data_53.ccs Moonside */
+    REDUX_ASM_RESTORE_HP = 14,
+    REDUX_ASM_HP_RED_BOX = 15,
+    REDUX_ASM_RESTORE_HP_PALETTE = 16,
+    REDUX_ASM_UNEQUIP = 17,           /* goods_menu_equip.ccs ASM_Unequip */
+    /* 18: movement scripts only, REDUX_ROUTINE_REFRESH_GRAPHICS,
+     * 19: REDUX_ROUTINE_TITLE_TWO_COLORS */
+    REDUX_US_HIDE_HPPP_WINDOWS = 0xC10000,
+    REDUX_US_DEBUG_FLAGS = 0xC13D03,
+    REDUX_US_DEBUG_GOODS = 0xC13EE7,
+    REDUX_US_CLEAR_INSTANT_PRINTING = 0xC3E4CA,
+    REDUX_US_SET_INSTANT_PRINTING = 0xC3E4D4,
+};
+
+/* Upstream keeps these in free RAM ($962B-$9630) for one Moonside script. */
+static uint16_t redux_moonside_hp[2];
+static uint8_t redux_moonside_flavour;
+
+/* Cutscene bars share the battle letterbox HDMA. Sprites and BG1-3 are
+ * visible inside the window, BG3 outside, as cc_effects.ccs sets them. */
+static void redux_letterbox(uint16_t top, uint16_t bottom) {
+    bt.letterbox_visible_screen_value = 0x17;
+    bt.letterbox_nonvisible_screen_value = 0x04;
+    bt.letterbox_top_end = top;
+    bt.letterbox_bottom_start = bottom;
+    build_letterbox_hdma_table();
+    apply_letterbox_to_ppu();
+}
+
+/* A Redux routine called from a movement script (callroutine $42) by the
+ * native id the pack builder gave it. The letterbox routines' one-frame
+ * waits are left to the script. */
+bool redux_script_routine(uint32_t id) {
+    switch (id) {
+    case REDUX_ASM_LETTERBOX_OPEN:    redux_letterbox(39, SNES_HEIGHT - 39); return true;
+    case REDUX_ASM_LETTERBOX_INSTANT: redux_letterbox(40, SNES_HEIGHT - 40); return true;
+    case REDUX_ASM_LETTERBOX_CLOSE:   redux_letterbox(0, SNES_HEIGHT); return true;
+    default: return false;
+    }
+}
+
+/* HP_Box_Control: the same window option for Ness, Paula, Jeff and Poo. */
+static void redux_hppp_window_options(uint16_t options) {
+    for (int i = 0; i < 4; i++)
+        party_characters[i].hp_pp_window_options = options;
+    ow.redraw_all_windows = 1;
+}
+
+/* cc_asmcall's return type: bits 0-1 pick the register, bit 7 keeps 32 bits. */
+static void redux_asm_return(uint8_t ret, uint32_t value) {
+    if (!(ret & 0x80))
+        value &= 0xFFFF;
+    switch (ret & 0x03) {
+    case 1: set_working_memory(value); break;
+    case 2: set_argument_memory(value); break;
+    case 3: set_secondary_memory((uint16_t)value); break;
+    default: break;
+    }
+}
+
+/* ASM_Unequip [char slot]: zero takes the character from the result register
+ * and the slot from the argument register. The item's slot type picks which
+ * equipment to clear, as upstream's CHANGE_EQUIPPED_* dispatch does. */
+static uint16_t redux_unequip(uint8_t char_arg, uint8_t slot_arg) {
+    uint16_t slot = slot_arg ? slot_arg : (uint16_t)get_argument_memory();
+    uint16_t ch = char_arg ? char_arg : (uint16_t)get_working_memory();
+    if (ch < 1 || ch > 4 || slot < 1 || slot > sizeof(party_characters[0].items))
+        return 0;
+    const ItemConfig *item = get_item_entry(party_characters[ch - 1].items[slot - 1]);
+    switch (item ? item->type & 0x0C : 0) {
+    case 0x04: return change_equipped_body(ch, 0);
+    case 0x08: return change_equipped_arms(ch, 0);
+    case 0x0C: return change_equipped_other(ch, 0);
+    default:   return change_equipped_weapon(ch, 0);
+    }
+}
+
+static bool redux_asmcall(ScriptReader *r, ModeState *out_init, GameMode *out_mode) {
+    if (!redux_operands_available(r, 4)) return false;
+    uint32_t target = script_read_byte(r);
+    target |= (uint32_t)script_read_byte(r) << 8;
+    target |= (uint32_t)script_read_byte(r) << 16;
+    uint8_t ret = script_read_byte(r);
+    uint16_t frames;
+    switch (target) {
+    case REDUX_ASM_LETTERBOX_OPEN:
+        /* The original grows the bars 3 lines a frame for 14 frames. The
+         * native version shows the final size and keeps the timing. */
+        redux_letterbox(39, SNES_HEIGHT - 39);
+        frames = 14;
+        break;
+    case REDUX_ASM_LETTERBOX_INSTANT:
+        redux_letterbox(40, SNES_HEIGHT - 40);
+        frames = 1;
+        break;
+    case REDUX_ASM_LETTERBOX_CLOSE:
+        redux_letterbox(0, SNES_HEIGHT);
+        frames = 13;
+        break;
+    case REDUX_ASM_STAMINA_RESET:
+        redux_stamina_reset();
+        return false;
+    case REDUX_ASM_USE_ITEM:
+        /* Into OVERWORLD_USE_ITEM after its inventory lookup ($C1AFAB):
+         * the party leader uses the item in the argument register. */
+        out_init->use_item = (UseItemState){
+            .phase = UI_ENTER,
+            .char_id = (uint16_t)(game_state.player_controlled_party_members[0] + 1),
+            .item_slot = USE_ITEM_SLOT_REDUX_DIRECT,
+            .item_id = (uint16_t)(get_argument_memory() & 0xFF),
+        };
+        *out_mode = GAME_MODE_USE_ITEM;
+        return true;
+    case REDUX_ASM_FADE_OUT: {
+        if (!redux_operands_available(r, 1)) return false;
+        fade_out(1, script_read_byte(r));
+        out_init->fade_wait = (FadeWaitState){ .tick_kind = FADE_TICK_IDLE };
+        *out_mode = GAME_MODE_FADE_WAIT;
+        return true;
+    }
+    case REDUX_ASM_RESET:
+        /* JMP to the reset handler: restart at boot, as a power cycle would. */
+        out_init->text_prompt = (TextPromptState){ .phase = TP_POWER_OFF };
+        *out_mode = GAME_MODE_TEXT_PROMPT;
+        return true;
+    case REDUX_ASM_IN_BATTLE:
+        redux_asm_return(ret, bt.battle_mode_flag);
+        return false;
+    case REDUX_ASM_SATURN_FONT:
+        redux_asm_return(ret, win.windows[0].font);
+        return false;
+    case REDUX_ASM_ENABLE_BLINK:
+        redux_hppp_window_options(0x1400);
+        return false;
+    case REDUX_ASM_DISABLE_BLINK:
+        redux_hppp_window_options(0x0400);
+        return false;
+    case REDUX_ASM_BLACK_BOX:
+        initialize_window_flavour_palette();
+        redux_hppp_window_options(0x0C00);
+        return false;
+    case REDUX_ASM_STORE_HP:
+        redux_moonside_hp[0] = party_characters[0].current_hp_target;
+        redux_moonside_hp[1] = party_characters[2].current_hp_target;
+        return false;
+    case REDUX_ASM_RESTORE_HP:
+        /* Upstream restores only the targets ($9A15/$9AD3). close_hp has
+         * already snapped current HP to the 0 targets, so the next overworld
+         * damage check knocked both out (a game over). SaturnValley fix, owner
+         * approved 2026-12-20: put current HP back too. */
+        for (int i = 0; i < 2; i++) {
+            CharStruct *ch = &party_characters[i == 0 ? 0 : 2];
+            ch->current_hp_target = ch->current_hp = redux_moonside_hp[i];
+            ch->current_hp_fraction = 0;
+        }
+        redux_moonside_hp[0] = redux_moonside_hp[1] = 0;
+        return false;
+    case REDUX_ASM_HP_RED_BOX:
+        redux_moonside_flavour = game_state.text_flavour;
+        load_red_window_palette();
+        return false;
+    case REDUX_ASM_RESTORE_HP_PALETTE:
+        /* Text flavour back, then PREVIEW_WINDOW_FLAVOUR ($C1EC8F). */
+        game_state.text_flavour = redux_moonside_flavour;
+        text_load_window_gfx();
+        load_character_window_palette();
+        redux_moonside_flavour = 0;
+        return false;
+    case REDUX_ASM_UNEQUIP: {
+        if (!redux_operands_available(r, 2)) return false;
+        uint8_t char_arg = script_read_byte(r);
+        uint8_t slot_arg = script_read_byte(r);
+        redux_asm_return(ret, redux_unequip(char_arg, slot_arg));
+        return false;
+    }
+    case REDUX_US_HIDE_HPPP_WINDOWS:
+        hide_hppp_windows();
+        return false;
+    case REDUX_US_SET_INSTANT_PRINTING:
+        set_instant_printing();
+        return false;
+    case REDUX_US_CLEAR_INSTANT_PRINTING:
+        clear_instant_printing();
+        return false;
+    case REDUX_US_DEBUG_FLAGS:
+        out_init->debug_ymenu = (DebugYMenuState){ .phase = DY_DRAW, .kind = DBG_YMENU_FLAG, .index = 1 };
+        *out_mode = GAME_MODE_DEBUG_YMENU;
+        return true;
+    case REDUX_US_DEBUG_GOODS:
+        out_init->debug_goods = (DebugGoodsState){ .phase = DG_DRAW };
+        *out_mode = GAME_MODE_DEBUG_GOODS;
+        return true;
+    default:
+#ifndef EB_EMBEDDED
+        /* Always visible: a skipped routine is missing Redux behavior. */
+        fprintf(stderr, "WARNING: Redux asmcall $%06X has no native equivalent\n", (unsigned)target);
+#endif
+        return false;
+    }
+    memset(&out_init->text_delay, 0, sizeof(out_init->text_delay));
+    out_init->text_delay.remaining = frames;
+    *out_mode = GAME_MODE_TEXT_DELAY;
+    return true;
+}
+
 bool cc_1a_dispatch(ScriptReader *r, WindowTextAttributesCopy *state_attrs,
                     ModeState *out_init, GameMode *out_mode,
                     uint8_t *out_resume, uint16_t *out_window_id,
                     uint32_t *out_saved_argmem) {
     uint8_t sub = script_read_byte(r);
     if (game_variant == GAME_REDUX && redux_query(r, sub)) return false;
+    if (game_variant == GAME_REDUX && sub == 0x0C) return redux_asmcall(r, out_init, out_mode);
 
     switch (sub) {
     case 0x00: /* fall through */
@@ -2754,13 +3014,15 @@ bool cc_1c_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode) {
             char_id = arg;
         }
         /* Print EB-encoded name directly (no lossy ASCII round-trip) */
+        uint8_t party_name[CHARACTER_NAME_SIZE + 1];
         const uint8_t *name_data = NULL;
         int name_max = 0;
         if (char_id >= 1 && char_id <= PLAYER_CHAR_COUNT) {
             /* (id 0 also takes this branch in the asm and reads the word
              * before PARTY_CHARACTERS: no script prints id 0.) */
-            name_data = party_characters[char_id - 1].name;
-            name_max = (int)sizeof(party_characters[0].name);
+            character_name(char_id - 1, party_name);
+            name_data = party_name;
+            name_max = character_name_max();
         } else if (char_id == PARTY_MEMBER_KING) {
             name_data = game_state.pet_name;
             name_max = (int)sizeof(game_state.pet_name);
@@ -2866,6 +3128,8 @@ bool cc_1c_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode) {
          * in the original switch, so they fall through to `return false`. */
         uint8_t mode = script_read_byte(r);
         if (mode == 1 || mode == 2) {
+            if (mode == 2)
+                redux_battle_party_won();
             out_init->window_border_anim.mode = mode;
             *out_mode = GAME_MODE_WINDOW_BORDER_ANIM;
             return true;
@@ -3083,6 +3347,19 @@ bool cc_1c_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode) {
  *   16-bit value: .WORD assembled from 2 bytes (0 → argument_memory).
  *   32-bit value: .DWORD assembled from 4 bytes (0 → argument_memory). */
 
+/* Redux's legacy give scripts (for saves where its Key items menu is
+ * off, flag 781 = 0) test that flag between get_item_receiver and the
+ * give, so working memory holds 0 instead of the receiver. On the SNES that
+ * writes to the slot before Ness's inventory; natively it is fatal. Redux
+ * always sets flag 781 in new games, so this branch is only reached by
+ * EarthBound saves loaded in Redux: hand the item to the first member with
+ * room, as get_item_receiver(-1) meant. EarthBound is unchanged. */
+static uint16_t redux_give_char(uint16_t char_id) {
+    if (char_id == 0 && game_variant == GAME_REDUX)
+        return 0xFF;
+    return char_id;
+}
+
 /* GIVE_ITEM_TO_CHARACTER: 2 data bytes.
  * Port of CC_1D_00 (asm/text/ccs/give_item_to_character.asm).
  * Byte 1 = char_id (0 → working_memory). Byte 2 = item_id (0 → argument_memory).
@@ -3095,6 +3372,7 @@ static void cc_1d_give_item_to_character(ScriptReader *r) {
     uint8_t item_arg = script_read_byte(r);
     uint16_t char_id = char_arg ? (uint16_t)char_arg : (uint16_t)(get_working_memory() & 0xFFFF);
     uint16_t item_id = item_arg ? (uint16_t)item_arg : (uint16_t)(get_argument_memory() & 0xFFFF);
+    char_id = redux_give_char(char_id);
     uint16_t result = give_item_to_character(char_id, item_id);
     set_working_memory((uint32_t)result);
 }
@@ -3320,6 +3598,7 @@ static void cc_1d_give_item_to_character_b(ScriptReader *r) {
     uint8_t item_arg = script_read_byte(r);
     uint16_t char_id = char_arg ? (uint16_t)char_arg : (uint16_t)(get_working_memory() & 0xFFFF);
     uint16_t item_id = item_arg ? (uint16_t)item_arg : (uint16_t)(get_argument_memory() & 0xFFFF);
+    char_id = redux_give_char(char_id);
     uint16_t result = give_item_to_character(char_id, item_id);
     uint16_t empty = 0;
     if (result) {
@@ -3433,6 +3712,8 @@ static void cc_1d_have_enough_money(ScriptReader *r) {
  * Multiplies value * unconscious_slot, stores in working_memory. */
 static void cc_1d_put_val_in_argmem(ScriptReader *r) {
     uint16_t amount = script_read_word(r);
+    /* EarthBound reads the argument for 0 but never uses it (return_item_fix.ccs). */
+    if (amount == 0 && game_variant == GAME_REDUX) amount = (uint16_t)get_argument_memory();
     /* FIND_FIRST_UNCONSCIOUS_PARTY_SLOT */
     uint16_t slot = find_first_unconscious_party_slot();
     set_working_memory((uint32_t)amount * (uint32_t)slot);

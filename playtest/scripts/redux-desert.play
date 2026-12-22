@@ -1,0 +1,42 @@
+# Save 15. Give Gerardo the fourth item from Ness's inventory.
+digest
+flag 137
+flag 214
+flag 174
+flag 11 1
+teleport 3568 9696 0
+wait 20
+17 UP
+state gerardo
+press A
+wait 41
+until in:SELECTION_MENU 2600 advance
+wait 25
+text
+press A
+wait 40
+until in:CHAR_SELECT 1400 advance
+wait 35
+press A
+wait 40
+text
+press DOWN
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 1800 advance
+state fed
+digest
+flag 137
+flag 608
+flag 54
+flag 55
+# Walk through the tunnel exit to Fourside.
+teleport 6296 3440 2
+wait 20
+until in:DOOR_TRANSITION 80 RIGHT
+until idle 1400 advance
+state fourside
+flag 214

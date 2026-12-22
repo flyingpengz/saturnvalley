@@ -1,0 +1,47 @@
+# Save 33 still lacks Milky Well. Stage it (redux-milky-well covers it) so
+# that Fire Spring is the eighth melody.
+flag 11 1
+flag 193 1
+flag 185 1
+flag 197
+flag 189
+flag 384
+# Skip the walk to Fire Spring.
+teleport 3344 6410 0
+wait 12
+30 UP
+until idle 300
+state dog
+press L
+until in:BATTLE_MENU 3000 advance
+state dogfight
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 22000 advance
+state tamed
+flag 197
+flag 189
+until in:DOOR_TRANSITION 120 UP
+until idle 800 advance
+state spring
+until y>9900 120 DOWN
+until x<6260 200 LEFT
+until y>9926 120 DOWN
+until x<6132 200 LEFT
+until in:PROCESS_INTERACTION 300 UP
+state vision
+# The eighth melody leads straight into the flashback and Magicant.
+until idle 14000 advance
+state magicant
+hpt
+flag 189
+flag 384
+flag 548
+flag 11
+60 DOWN
+state free

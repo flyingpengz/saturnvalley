@@ -1,0 +1,41 @@
+# Runs after the ending's escort scene. Collect the Shyness book from the
+# Tenda elder and hand it back at the Onett library desk.
+flag 73
+flag 155
+flag 777
+flag 663
+digest
+teleport 464 348 0
+wait 12
+state elder
+press L
+until idle 2500 advance
+state returned
+flag 777
+digest
+teleport 8104 488 6
+wait 12
+87 LEFT
+23 UP
+wait 3
+state desk
+press L
+until idle 1500 advance
+state asked
+press X
+wait 61
+press A
+wait 40
+press DOWN 5
+wait 20
+press A
+wait 40
+text
+press A
+until idle 3000 advance
+state kissed
+flag 663
+digest
+press L
+until idle 1500 advance
+state after

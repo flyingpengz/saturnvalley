@@ -147,6 +147,7 @@ typedef enum {
     FADE_TICK_BATTLE_EFFECTS,       /* update_battle_screen_effects() */
     FADE_TICK_WINDOW,               /* window_tick_work() — battle/menu fades with live windows */
     FADE_TICK_SCREEN_ONLY,          /* oam_clear; update_screen; fade_update — port of wait_for_fade_complete() */
+    FADE_TICK_IDLE,                 /* fade_update only: a busy-wait on the fade (Redux doFadeOut) */
 } FadeTickKind;
 
 typedef struct {
@@ -395,6 +396,8 @@ typedef enum {
     PM_GOODS_TAIL,          /* single party: the inventory's WINDOW_TICK + items after its title waits */
     PM_HELP_REBUILD_TAIL,   /* help tail: the rebuilt inventory's WINDOW_TICK after its title waits */
     PM_CONTEXT,             /* optional A shortcut before opening the command menu */
+    PM_REDUX_MENU_RESUME,   /* Redux Key Items / Tools script popped: used->cleanup, else close */
+    PM_REDUX_MENU_SFX,      /* after those closes' ticks: menu sound -> PM_MAIN */
 } PauseMenuPhase;
 
 typedef struct {
@@ -599,6 +602,11 @@ typedef struct {
     uint32_t desc_text_addr; /* @LOCAL08: description/failure text (0 = fallback) */
 } UseItemState;
 
+/* UseItemState.item_slot for Redux's CCUseItem (key items menu): item_id is
+ * preset and not in the inventory, so nothing is taken from or removed
+ * from a slot, and the action sees slot 0 as upstream passes. */
+#define USE_ITEM_SLOT_REDUX_DIRECT 0xFFFF
+
 /* GAME_MODE_TELEPORT_MENU phases. Port of open_teleport_destination_menu()
  * (asm/text/menu/open_teleport_destination_menu.asm, 95 lines): the PSI
  * Teleport "Where?" destination menu. TPM_ENTER builds the window (header
@@ -799,6 +807,9 @@ typedef enum {
     BM_ITEM_AFTER,      /* item result, after the inventory close's tick frame */
     BM_ITEM_TAIL,       /* the inventory's WINDOW_TICK + items, after its title waits */
     BM_ITEM_SELECT,     /* push SELECTION_MENU after the inventory tick's frame */
+    BM_TOOLS,           /* Redux Tools: build the tool list; push SELECTION_MENU */
+    BM_TOOLS_RESULT,    /* tool chosen or cancelled; push the enemy picker if needed */
+    BM_TOOLS_TARGET,    /* after the tool's enemy picker pops */
 } BattleMenuPhase;
 
 typedef struct {

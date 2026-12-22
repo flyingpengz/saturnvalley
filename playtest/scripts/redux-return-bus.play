@@ -1,0 +1,100 @@
+# Save 16. Ride home from the Dusty Dunes drugstore. Read the schedule from
+# the sidewalk, then walk to the door of the parked bus.
+flag 11 1
+flag 10 0
+teleport 1544 9960 4
+wait 12
+8 DOWN
+press L
+until idle 1500 advance
+state schedule
+wait 200
+14 LEFT
+40 DOWN
+until in:PROCESS_INTERACTION 90 RIGHT
+until in:SELECTION_MENU 900 advance
+wait 20
+text
+state board
+press A
+until in:TEXT_PROMPT 1500 -
+press A
+wait 60
+until in:SELECTION_MENU 9000 advance
+wait 20
+text
+state threek
+# Stay on for Twoson.
+press RIGHT
+wait 15
+press A
+wait 180
+until idle 9000 advance
+wait 60
+state twoson
+flag 11
+flag 534
+flag 316
+30 LEFT
+state walk
+# The other stop goes on to Fourside.
+flag 11 1
+flag 10 0
+teleport 1512 10064 0
+wait 12
+8 UP
+press L
+until idle 1500 advance
+state stop
+wait 200
+14 RIGHT
+14 UP
+55 LEFT
+10 DOWN
+until x<1455 60 LEFT
+until in:PROCESS_INTERACTION 60 UP
+until in:SELECTION_MENU 900 advance
+wait 20
+text
+state fare
+press A
+until idle 9000 advance
+wait 120
+until idle 9000 advance
+state fourside
+flag 11
+flag 534
+# Fourside's own stop goes back to Threek and Twoson.
+flag 11 1
+flag 10 0
+teleport 2472 5024 4
+wait 12
+8 DOWN
+press L
+until idle 1500 advance
+state sign
+wait 300
+14 LEFT
+48 DOWN
+until x>2505 60 RIGHT
+until in:PROCESS_INTERACTION 60 UP
+until in:SELECTION_MENU 900 advance
+wait 20
+text
+state home
+press A
+until in:TEXT_PROMPT 1500 -
+press A
+wait 60
+until in:SELECTION_MENU 12000 advance
+wait 20
+text
+state stopover
+press A
+wait 60
+until idle 3000 advance
+state off
+flag 11
+flag 534
+30 LEFT
+state end

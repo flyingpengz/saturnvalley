@@ -1,0 +1,383 @@
+# Follow the trail after the first victory. Wild enemies stay off until
+# the neighbors' house: a battle on the way cuts a walk short. The ambush and
+# the Coil Snake later on still happen.
+flag 11 1
+# Generated with tools/redux_route/autoroute.py: around the barricades, then
+# up to the meteor from the east.
+until x>2515 900 RIGHT
+until y>403 900 DOWN
+until x>2539 900 RIGHT
+until y>483 900 DOWN
+until x<2509 900 LEFT
+until y>539 900 DOWN
+until x<2493 900 LEFT
+until y>547 900 DOWN
+until x<2477 900 LEFT
+until y>571 900 DOWN
+until x<2461 900 LEFT
+until y>579 900 DOWN
+until x<2445 900 LEFT
+until y>603 900 DOWN
+until x<2429 900 LEFT
+until y>611 900 DOWN
+until x<2413 900 LEFT
+until y>619 900 DOWN
+until x<2285 900 LEFT
+until y<613 900 UP
+until x<2197 900 LEFT
+until y<597 900 UP
+until x<2189 900 LEFT
+until y<581 900 UP
+until x<2101 900 LEFT
+until y<533 900 UP
+until x<2093 900 LEFT
+until y<525 900 UP
+until x<2077 900 LEFT
+until y<517 900 UP
+until x<2069 900 LEFT
+until y<469 900 UP
+until x<1965 900 LEFT
+until y>475 900 DOWN
+until x<1949 900 LEFT
+until y>483 900 DOWN
+until x<1933 900 LEFT
+until y>507 900 DOWN
+until x<1917 900 LEFT
+until y>515 900 DOWN
+until x<1813 900 LEFT
+until y<509 900 UP
+until x<1765 900 LEFT
+until y<501 900 UP
+until x<1581 900 LEFT
+until y<493 900 UP
+until x<1565 900 LEFT
+until y<485 900 UP
+until x<1557 900 LEFT
+until y<437 900 UP
+until x<1549 900 LEFT
+until y<429 900 UP
+until x<1533 900 LEFT
+until y<325 900 UP
+until x>1571 900 RIGHT
+until y<317 900 UP
+until x>1595 900 RIGHT
+until y<309 900 UP
+until x>1691 900 RIGHT
+until y>315 900 DOWN
+60 RIGHT
+until y>347 900 DOWN
+60 RIGHT
+until y>363 900 DOWN
+until x>1723 900 RIGHT
+until y>371 900 DOWN
+until x>1755 900 RIGHT
+until y<309 900 UP
+until x>1763 900 RIGHT
+until y<301 900 UP
+60 RIGHT
+until y<277 900 UP
+60 RIGHT
+until y<253 900 UP
+until x>1803 900 RIGHT
+until y<197 900 UP
+until x>1811 900 RIGHT
+until y<189 900 UP
+until x>1819 900 RIGHT
+until y<181 900 UP
+until x>1947 900 RIGHT
+until y>187 900 DOWN
+until x>1963 900 RIGHT
+until y>195 900 DOWN
+60 RIGHT
+until y>219 900 DOWN
+until x>1995 900 RIGHT
+until y>227 900 DOWN
+60 RIGHT
+until y>251 900 DOWN
+until x>2027 900 RIGHT
+until y>259 900 DOWN
+until x>2043 900 RIGHT
+until y>267 900 DOWN
+until x>2155 900 RIGHT
+until y<261 900 UP
+until x>2163 900 RIGHT
+until y<253 900 UP
+state gap
+until y<234 115 UP
+state ramp
+100 RIGHT+UP
+until idle 3000 advance
+10 LEFT
+65 UP
+state turn
+140 LEFT
+until idle 3000 advance
+# King leaves. Approach Picky from above.
+state summit
+21 UP
+88 LEFT
+17 DOWN
+state boy
+press A
+wait 126
+until idle 5500 advance
+# Walk toward the meteor and accept the two prompts.
+state rescued
+24 DOWN
+50 RIGHT
+until in:SELECTION_MENU 1200 advance
+wait 20
+press A
+wait 60
+until idle 8500 A|-
+state descent
+
+# Descend between the barricades.
+100 RIGHT
+42 DOWN
+state bend
+36 LEFT+DOWN
+60 DOWN
+state gap2
+22 LEFT
+40 DOWN
+until idle 8000 A|-
+# Return via the switchbacks, allowing for the Coil Snake.
+125 LEFT
+until idle 9500 A|-
+69 UP
+until idle 9500 A|-
+45 UP+LEFT
+until idle 9500 A|-
+26 UP
+155 LEFT
+until idle 9500 A|-
+17 LEFT
+until idle 9500 A|-
+136 DOWN
+until idle 9500 A|-
+44 LEFT
+until idle 9500 A|-
+99 UP+LEFT
+until idle 9500 A|-
+160 LEFT
+until idle 9500 A|-
+20 DOWN
+until idle 9500 A|-
+91 LEFT
+until idle 9500 A|-
+76 DOWN+RIGHT
+until idle 9500 A|-
+110 DOWN
+until idle 9500 A|-
+50 RIGHT+DOWN
+until idle 9500 A|-
+7 RIGHT
+until idle 9500 A|-
+85 DOWN
+until idle 9500 A|-
+180 RIGHT
+until idle 9500 A|-
+95 DOWN+RIGHT
+until idle 9500 A|-
+131 UP+RIGHT
+until idle 9500 A|-
+46 RIGHT
+until idle 9500 A|-
+112 RIGHT+UP
+until idle 9500 A|-
+52 DOWN+RIGHT
+until idle 9500 A|-
+112 RIGHT+DOWN
+until idle 9500 A|-
+112 RIGHT
+until idle 9500 A|-
+22 LEFT
+until idle 9500 A|-
+24 DOWN
+until idle 9500 A|-
+86 RIGHT+DOWN
+until idle 9500 A|-
+103 RIGHT
+until idle 9500 A|-
+90 UP+RIGHT
+until idle 9500 A|-
+# Trigger the ambush. Confirm Bash through the fight and dialogue.
+81 UP
+state ambush
+until idle 24000 A|-
+state safe
+# Pins the walk home: residents on the route move at random.
+rng 23600 24876
+fc 147
+# Cross the lawn and enter the neighbors' house.
+22 LEFT
+80 UP
+120 LEFT
+65 UP
+22 RIGHT
+until in:DOOR_TRANSITION 75 UP
+until idle 14000 advance
+flag 11 0
+state returned
+# Talk to the father and wait for both brothers to leave.
+227 LEFT
+16 UP
+until idle 16000 A|-
+state parents
+press A
+wait 111
+until idle 21000 A|-
+state family
+# Talk to Buzz Buzz, confirm understanding and decline a repeat.
+# Walk around Pokey and Picky, whose spots after the scene vary.
+25 RIGHT
+60 DOWN
+until x>7111 60 RIGHT
+17 UP
+state buzz
+press A
+wait 96
+until in:SELECTION_MENU 5500 advance
+wait 20
+press A
+wait 50
+until in:SELECTION_MENU 4000 advance
+wait 20
+press RIGHT
+wait 20
+press A
+wait 50
+until idle 4500 advance
+state stone
+wait 90
+170 RIGHT
+7 UP
+until in:DOOR_TRANSITION 55 RIGHT
+until idle 2500 advance
+state dawn
+# Key Items > Sound Stone > Use, then leave playback.
+press X
+wait 35
+press DOWN 2
+wait 30
+press A
+wait 90
+state keys
+press RIGHT
+wait 35
+press A
+wait 50
+press A
+wait 160
+state use
+press A
+wait 85
+state playing
+press B
+until idle 1500 advance
+state resume
+
+# Pass the Coil Snake and follow the east road past the former barricade.
+43 DOWN
+120 RIGHT
+85 DOWN
+until idle 5500 A|-
+until x>2805 215 RIGHT
+until idle 6000 A|-
+215 RIGHT
+until idle 6000 A|-
+state east
+wait 5
+# Generated with tools/redux_route/autoroute.py on revision 12; a Coil
+# Snake battle on the way is fought where it happens.
+until y>427 900 DOWN
+until x<2773 900 LEFT
+until y>523 900 DOWN
+until x<2757 900 LEFT
+until y>707 900 DOWN
+until idle 12000 A|-
+# One Coil Snake is enough; no more interruptions.
+flag 11 1
+until y>707 900 DOWN
+until x<2693 900 LEFT
+until y>835 900 DOWN
+until x<2661 900 LEFT
+until y>843 900 DOWN
+until x<2597 900 LEFT
+until y>867 900 DOWN
+until x<2565 900 LEFT
+until y>875 900 DOWN
+until x<2421 900 LEFT
+until y>907 900 DOWN
+until x<2389 900 LEFT
+until y>939 900 DOWN
+until x<2213 900 LEFT
+until y<933 900 UP
+until x<2210 20 LEFT
+until y<929 20 UP+RIGHT
+until x<2210 20 LEFT
+state library
+# Enter the library and borrow the map from the desk.
+12 DOWN
+until x<2146 90 LEFT
+until y<873 240 UP
+until idle 500 advance
+state inside
+6 LEFT
+until in:DOOR_TRANSITION 55 UP
+until idle 600 advance
+state foyer
+wait 1
+87 LEFT
+23 UP
+state desk
+press A
+wait 41
+until in:SELECTION_MENU 1200 advance
+wait 25
+press A
+wait 45
+until idle 3500 advance
+state borrowed
+17 DOWN
+until in:DOOR_TRANSITION 145 RIGHT
+until idle 650 advance
+state outside
+until y>929 60 DOWN
+state path
+# Select shows the map and X opens the main menu.
+press SELECT
+wait 90
+state shortcut
+press SELECT
+until idle 500 advance
+state closed
+press X
+wait 90
+state menu
+press B
+until idle 550 advance
+state mapped
+# Pins the resident Ness talks to at the end.
+rng 47615 38557
+wait 5
+# Follow the road into town (tools/redux_route/autoroute.py, revision 12).
+until x>2155 900 RIGHT
+until y>939 900 DOWN
+until x<2133 900 LEFT
+until y>1099 900 DOWN
+until x>2195 900 RIGHT
+until y>1123 900 DOWN
+until x>2243 900 RIGHT
+until y>1171 900 DOWN
+state downtown
+wait 5
+state crossing
+16 LEFT
+30 UP
+press A
+wait 161
+state local
+until idle 3500 advance
+state onett

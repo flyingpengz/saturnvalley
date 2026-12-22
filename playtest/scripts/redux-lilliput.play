@@ -1,0 +1,50 @@
+# Continue from redux-carpainter.play with Paula in the party. Stage Giant Step and skip the spiral.
+flag 182 1
+flag 190 1
+flag 183
+flag 191
+teleport 3984 1152 0
+wait 25
+22 UP
+state mole
+press A
+wait 36
+until in:BATTLE_MENU 2600 advance
+state battle
+# Stage combat after the real battle menu opens.
+rng 123 456
+hp 1 999
+hp 2 999
+ehp 0 1 1
+until idle 12000 A|-
+state victory
+flag 191
+flag 183
+until in:DOOR_TRANSITION 90 UP
+until idle 3500 advance
+# Lower both HP values to verify sanctuary recovery.
+hp 1 60
+hp 2 20
+state steps
+flag 183
+45 DOWN
+until idle 4500 advance
+state melody
+flag 183
+# Skip the valley return and enter the preschool from the street.
+flag 12
+teleport 2118 7152 0
+wait 25
+state gate
+until in:DOOR_TRANSITION 115 UP
+until idle 5000 advance
+state school
+flag 12
+until in:DOOR_TRANSITION 230 LEFT
+until idle 4500 advance
+state inside
+75 LEFT
+until idle 5200 advance
+state father
+flag 12
+flag 611

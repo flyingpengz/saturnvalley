@@ -105,6 +105,33 @@ def _repack(pack: bytes, replacements: dict[str, bytes]) -> bytes:
     return pack[:PACK_HEADER_SIZE] + bytes(index) + bytes(blob)
 
 
+def pack_assets(pack: bytearray) -> dict[str, memoryview]:
+    """Writable views of each named asset in a pack, keyed by path."""
+    assets = {}
+    cursor = PACK_HEADER_SIZE
+    for _ in range(struct.unpack_from("<I", pack, 12)[0]):
+        offset, size, length = struct.unpack_from("<IIH", pack, cursor)
+        cursor += 10
+        name = pack[cursor : cursor + length].decode()
+        cursor += length
+        if name:
+            assets[name] = memoryview(pack)[offset : offset + size]
+    return assets
+
+
+def import_fonts(image: bytes, assets) -> None:
+    """CoilSnake moves both font planes. Resolve the live pointer table
+    rather than interpreting the old font offsets as graphics."""
+    for i, name in enumerate(("main", "mrsaturn", "battle", "tiny", "large")):
+        widths, gfx, stride, height = struct.unpack_from("<IIHH", image, 0x3F054 + i * 12)
+        for suffix, address, size in (("bin", widths, 96), ("gfx", gfx, 96 * stride)):
+            start = address - 0xC00000
+            dest = assets[f"US/fonts/{name}.{suffix}"]
+            if start < 0 or start + size > len(image) or len(dest) != size or height not in (8, 16):
+                raise ValueError(f"unexpected {name} font layout")
+            dest[:] = image[start : start + size]
+
+
 def preview(rom, ips, base, resources: Path | None = None):
     """Overlay compatible fields only. Never feed SNES code or script pointers to C."""
     if hashlib.sha256(base).hexdigest() != BASE:
@@ -115,15 +142,7 @@ def preview(rom, ips, base, resources: Path | None = None):
     pack = bytearray(base)
     pack[24:44] = hashlib.sha1(image, usedforsecurity=False).digest()
     pack[44:48] = b"RDX1"
-    assets = {}
-    cursor = 48
-    for _ in range(struct.unpack_from("<I", pack, 12)[0]):
-        offset, size, length = struct.unpack_from("<IIH", pack, cursor)
-        cursor += 10
-        name = pack[cursor : cursor + length].decode()
-        cursor += length
-        if name:
-            assets[name] = memoryview(pack)[offset : offset + size]
+    assets = pack_assets(pack)
 
     # Retain native text references, event scripts, and indexes into base
     # sprite/palette tables. The release uses unchanged battle dispatch.
@@ -141,16 +160,7 @@ def preview(rom, ips, base, resources: Path | None = None):
                 output[i + lo : i + hi] = image[start + i + lo : start + i + hi]
 
     assets["data/stats_growth_vars.bin"][:] = image[0x15EA5B:0x15EA77]
-    # CoilSnake moves both font planes. Resolve the live pointer table
-    # rather than interpreting the old font offsets as graphics.
-    for i, name in enumerate(("main", "mrsaturn", "battle", "tiny", "large")):
-        widths, gfx, stride, height = struct.unpack_from("<IIHH", image, 0x3F054 + i * 12)
-        for suffix, address, size in (("bin", widths, 96), ("gfx", gfx, 96 * stride)):
-            start = address - 0xC00000
-            dest = assets[f"US/fonts/{name}.{suffix}"]
-            if start < 0 or start + size > len(image) or len(dest) != size or height not in (8, 16):
-                raise ValueError(f"unexpected {name} font layout")
-            dest[:] = image[start : start + size]
+    import_fonts(image, assets)
 
     dialogue = build_dialogue(image, bytes(assets["dialogue/dialogue.bin"]), _dialogue_labels(resources))
     return _repack(bytes(pack), {"dialogue/dialogue.bin": dialogue})

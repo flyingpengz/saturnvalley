@@ -69,9 +69,12 @@ extern uint8_t overworld_spritemaps[OVERWORLD_SPRITEMAPS_SIZE];
 
 #define SPRITE_BANK_COUNT 5
 #define SPRITE_BANK_FIRST 0x11   /* SNES banks $11-$15 ($D1-$D5 HiROM) */
+/* A Redux pack stores its relocated banks in overworld_sprites/banks/11.bin
+ * behind an "SVSB" header (first bank & 0x3F, bank count, 2 reserved). */
+#define SPRITE_BANK_MAX 16
 
-extern const uint8_t *sprite_banks[SPRITE_BANK_COUNT];
-extern uint32_t sprite_bank_sizes[SPRITE_BANK_COUNT];
+/* Graphics bank for a sprite group's bank byte; NULL when not loaded. */
+const uint8_t *sprite_bank_data(uint16_t bank_byte, uint32_t *size);
 
 /* ---- Runtime-loaded support data ---- */
 

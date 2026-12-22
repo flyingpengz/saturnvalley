@@ -1,0 +1,13 @@
+# Talk to the elder again after the trade, then once more.
+teleport 464 348 0
+wait 12
+state gift
+press L
+until idle 2500 advance
+state given
+flag 92
+digest
+press L
+until idle 2500 advance
+state goodbye
+digest

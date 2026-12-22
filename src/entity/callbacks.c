@@ -26,6 +26,7 @@
 #include "core/log.h"
 #include "core/math.h"
 #include "game/smooth_camera.h"
+#include "game/variant.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -153,8 +154,18 @@ static void update_party_sprite_position(int16_t ent) {
         (uint16_t)entities.directions[ent] == ow.current_leader_direction &&
         ow.current_leader_direction < 8u &&
         !(spacing_offset & 1u) && spacing_offset <= 10u) {
-        uint16_t delta = follower_spacing_delta(ent, leader, spacing_offset / 2u);
-        if ((uint16_t)(delta << 1) == 0) return;
+        if (game_variant == GAME_REDUX && (entities.directions[ent] & 1)) {
+            /* party_member_diagonal_fix.ccs: a change of speed on a diagonal
+             * leaves the spacing alone, so compare the screen position. */
+            uint16_t dx = follower_magnitude((uint16_t)(
+                entities.abs_x[ent] - (int16_t)ppu.bg_hofs[0] - entities.screen_x[ent]));
+            uint16_t dy = follower_magnitude((uint16_t)(
+                entities.abs_y[ent] - (int16_t)ppu.bg_vofs[0] - entities.screen_y[ent]));
+            if (dx < 2 && dy < 2) return;
+        } else {
+            uint16_t delta = follower_spacing_delta(ent, leader, spacing_offset / 2u);
+            if ((uint16_t)(delta << 1) == 0) return;
+        }
     }
     entity_screen_coords_bg1(ent);
 }
@@ -739,6 +750,14 @@ after_sweat:
     {
         int16_t x = entities.screen_x[entity_offset];
         int16_t y = entities.screen_y[entity_offset];
+        /* mushroom_pos_fix.ccs: follow the head down into shallow or deep water.
+         * Upstream uses the leader's tile for everyone; each member's own tile
+         * keeps the mushroom on the head at the water's edge. */
+        if (game_variant == GAME_REDUX) {
+            uint16_t water = entities.surface_flags[entity_offset] & 0x000C;
+            if (water == 0x0008) y += 8;
+            else if (water == 0x000C) y += 16;
+        }
         uint16_t smap = entities.mushroomized_spritemaps[entity_offset] + surface_offset;
         queue_sprite_draw(smap, x, y, priority, SMAP_BANK_OVERLAY);
     }
@@ -1191,12 +1210,9 @@ static void copy_8dir_entity_sprite(uint16_t entity_slot, uint16_t dest_offset,
 
     /* Resolve sprite bank */
     uint16_t bank_num = entities.graphics_sprite_bank[ent];
-    int bank_idx = (int)(bank_num & 0x3F) - SPRITE_BANK_FIRST;
-    if (bank_idx < 0 || bank_idx >= SPRITE_BANK_COUNT) return;
-    if (!sprite_banks[bank_idx]) return;
-
-    const uint8_t *bank_data = sprite_banks[bank_idx];
-    uint32_t bank_size = sprite_bank_sizes[bank_idx];
+    uint32_t bank_size = 0;
+    const uint8_t *bank_data = sprite_bank_data(bank_num, &bank_size);
+    if (!bank_data) return;
 
     copy_entity_sprite_words(dest_offset, bank_data, bank_size, tile_data_offset, copy_size);
 }
@@ -1229,12 +1245,9 @@ static void copy_4dir_entity_sprite(uint16_t entity_slot, uint16_t dest_offset,
 
     /* Resolve sprite bank */
     uint16_t bank_num = entities.graphics_sprite_bank[ent];
-    int bank_idx = (int)(bank_num & 0x3F) - SPRITE_BANK_FIRST;
-    if (bank_idx < 0 || bank_idx >= SPRITE_BANK_COUNT) return;
-    if (!sprite_banks[bank_idx]) return;
-
-    const uint8_t *bank_data = sprite_banks[bank_idx];
-    uint32_t bank_size = sprite_bank_sizes[bank_idx];
+    uint32_t bank_size = 0;
+    const uint8_t *bank_data = sprite_bank_data(bank_num, &bank_size);
+    if (!bank_data) return;
 
     copy_entity_sprite_words(dest_offset, bank_data, bank_size, tile_data_offset, copy_size);
 }
@@ -1282,7 +1295,11 @@ void init_entity_fade_state(uint16_t entity_slot, uint16_t fade_param) {
         ert.new_entity_var[1] = 0;
         ert.new_entity_var[2] = 0;
         ert.new_entity_var[3] = 0;
-        int16_t result = entity_init_wipe(EVENT_SCRIPT_ENTITY_WIPE);
+        /* objfx_controller_fix.ccs: in a party slot (24 and up) this controller
+         * would be drawn as a party member. */
+        int16_t result = game_variant == GAME_REDUX
+                             ? entity_init_wipe_below(EVENT_SCRIPT_ENTITY_WIPE, 22)
+                             : entity_init_wipe(EVENT_SCRIPT_ENTITY_WIPE);
         if (result < 0)
             return;
         ow.entity_fade_entity = result;  /* C port returns offset == slot */

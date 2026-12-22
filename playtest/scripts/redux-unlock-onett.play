@@ -1,0 +1,12 @@
+# Save 5. Leave Ness's house by its front door.
+flag 98
+flag 11 1
+flag 209 0
+teleport 7800 368 0
+wait 12
+state start
+flag 209
+until in:DOOR_TRANSITION 60 UP
+until idle 1500 advance
+state arrived
+flag 209

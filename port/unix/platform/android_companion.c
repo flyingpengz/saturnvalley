@@ -154,7 +154,7 @@ static int snapshot(jint *out) {
         int id = game_state.party_members[i];
         if (id < 1 || id > TOTAL_PARTY_COUNT) continue;
         const CharStruct *c = &party_characters[id - 1];
-        for (int j = 0; j < 5; j++) out[count++] = eb_char_to_ascii(c->name[j]);
+        for (int j = 0; j < 5; j++) out[count++] = c->name[j] < 0xB0 ? eb_char_to_ascii(c->name[j]) : '?';
         out[count++] = c->current_hp;
         out[count++] = c->max_hp;
         out[count++] = c->current_pp;

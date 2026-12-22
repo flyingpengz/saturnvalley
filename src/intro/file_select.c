@@ -2,7 +2,9 @@
 #include "game/window.h"
 #include "game/text.h"
 #include "game/game_state.h"
+#include "game/variant.h"
 #include "game/display_text.h"
+#include "game/display_text_internal.h"
 #include "game/audio.h"
 #include "game/fade.h"
 #include "game/battle_bg.h"
@@ -37,6 +39,11 @@ static uint8_t save_files_present[SAVE_COUNT];
 #define DONT_CARE_COUNT 7
 #define DONT_CARE_NAME_SIZE 6
 static const uint8_t *dont_care_names_data;
+/* Redux (dont_care_names.ccs) stores 11 bytes a name. */
+static int dont_care_stride(void) {
+    size_t size = ASSET_SIZE(ASSET_US_DATA_DONT_CARE_NAMES_BIN);
+    return size == 49 * 11 ? 11 : DONT_CARE_NAME_SIZE;
+}
 
 /* HP_METER_SPEEDS — loaded from ROM via asset pipeline.
  * 3 entries × 4 bytes (32-bit LE fixed-point rolling speeds). */
@@ -90,14 +97,17 @@ static void ensure_file_select_assets(void) {
 /* Helper: get EB-encoded don't care name at [category][index] */
 static const uint8_t *get_dont_care_name(int category, int index) {
     ensure_file_select_assets();
-    return dont_care_names_data + (category * DONT_CARE_COUNT + index) * DONT_CARE_NAME_SIZE;
+    return dont_care_names_data + (category * DONT_CARE_COUNT + index) * dont_care_stride();
 }
 
 /* Character i of a Don't Care name as RENDER_DONT_CARE_NAME reads it: straight
  * through DONT_CARE_NAMES until a 0, so a full 6-byte name runs on into the next. */
-#define DONT_CARE_TABLE_SIZE (THINGS_NAMED_COUNT * DONT_CARE_COUNT * DONT_CARE_NAME_SIZE)
+#define DONT_CARE_TABLE_SIZE (THINGS_NAMED_COUNT * DONT_CARE_COUNT * dont_care_stride())
 static uint8_t dont_care_char(int category, int index, int i) {
-    int off = (category * DONT_CARE_COUNT + index) * DONT_CARE_NAME_SIZE + i;
+    /* Redux's favorite food takes ten letters, more than the short table holds */
+    if (game_variant == GAME_REDUX && i >= dont_care_stride())
+        return 0;
+    int off = (category * DONT_CARE_COUNT + index) * dont_care_stride() + i;
     if (off < 0 || off >= DONT_CARE_TABLE_SIZE)
         return 0;
     return get_dont_care_name(0, 0)[off];
@@ -246,9 +256,7 @@ static void fs_add_slot_menu_items(void) {
         if (occupied) {
             buf[1] = EB_CHAR_COLON;
             buf[2] = EB_CHAR_SPACE;
-            for (size_t i = 0; i < sizeof(party_characters[0].name) &&
-                               party_characters[0].name[i]; i++)
-                buf[3 + i] = party_characters[0].name[i];
+            character_name(0, &buf[3]);
             save_files_present[slot] = 1;
             /* file_select_menu.asm:65-70: the high byte carries the slot's
              * text_flavour for PREVIEW_WINDOW_FLAVOUR_HIBYTE. */
@@ -642,7 +650,7 @@ static void fm_flavour_apply(uint16_t result) {
  */
 
 /* Keyboard grid dimensions for character rows (text_y 0-3) */
-#define KB_GRID_ROWS   5   /* rows 0-4 */
+#define KB_GRID_ROWS   6   /* rows 0-4, and row 5 in Redux */
 #define KB_GRID_COLS  14   /* max columns per row (from offset table) */
 #define KB_TOTAL_ROWS  8   /* total text_y lines (0-7, height/2) */
 
@@ -688,6 +696,40 @@ static const int kb_row_stops[KB_TOTAL_ROWS][15] = {
     /* text_y=7 */ { -1 },
 };
 
+/* Redux's keyboard (naming_screen_table.ccs): accented letters in row 3, the
+   digits in row 4 and CAPITAL/small in row 5. */
+#define KB_REDUX_ROWS(a, b, c, d) { \
+    { a + 0, a + 1, a + 2, a + 3, a + 4, a + 5, a + 6, a + 7, a + 8, 0xFF, 0xFF, 0x5D, 0x53, 0xFF }, \
+    { a + 9, a + 10, a + 11, a + 12, a + 13, a + 14, a + 15, a + 16, a + 17, 0xFF, 0xFF, 0x57, 0xAE, 0xFF }, \
+    { a + 18, a + 19, a + 20, a + 21, a + 22, a + 23, a + 24, a + 25, 0x50, 0xFF, 0xFF, 0x5E, 0x5F, 0xFF }, \
+    { b + 0, b + 1, b + 2, b + 3, b + 4, b + 5, b + 7, 0xFF, 0xFF, 0xFF, 0xFF, 0xB8, 0x6F, 0xFF }, \
+    { 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0xFF, 0xB9, 0x51, 0xFF }, \
+    { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, c, d, 0xFF }, \
+}
+static const uint8_t kb_redux_grid[2][KB_GRID_ROWS][KB_GRID_COLS] = {
+    KB_REDUX_ROWS(0x71, 0xB0, 0xAC, 0xAF),
+    KB_REDUX_ROWS(0x91, 0xC0, 0xAC, 0xAF),
+};
+static const int kb_redux_row_stops[KB_TOTAL_ROWS][15] = {
+    { 0, 2, 4, 6, 8, 10, 12, 14, 16,  22, 24,  -1 },
+    { 0, 2, 4, 6, 8, 10, 12, 14, 16,  22, 24,  -1 },
+    { 0, 2, 4, 6, 8, 10, 12, 14, 16,  22, 24,  -1 },
+    { 0, 2, 4, 6, 8, 10, 12,  22, 24,  -1 },
+    { 0, 2, 4, 6, 8, 10, 12, 14, 16, 18,  22, 24,  -1 },
+    { 0, 7,  22, 24,  -1 },
+    { 0, 17, 25,  -1 },
+    { -1 },
+};
+
+static bool kb_is_redux(void) { return redux_naming_layout(0) != 0; }
+
+static const int *kb_stops(int row) {
+    return kb_is_redux() ? kb_redux_row_stops[row] : kb_row_stops[row];
+}
+
+/* Row with CAPITAL and small */
+static int kb_case_row(void) { return kb_is_redux() ? 5 : 4; }
+
 /* Map from text_x of a cursor stop to the grid column index (for rows 0-3).
    Returns -1 if no grid lookup (handled as button). */
 static int kb_text_x_to_grid_col(int text_x) {
@@ -696,6 +738,14 @@ static int kb_text_x_to_grid_col(int text_x) {
     if (text_x == 22) return 11;
     if (text_x == 24) return 12;
     return -1;
+}
+
+/* Character of the key at a cursor stop, or 0xFF */
+static uint8_t kb_key(const TextInputState *s, int text_x, int text_y) {
+    int col = kb_text_x_to_grid_col(text_x);
+    if (col < 0 || text_y < 0 || text_y > kb_case_row()) return 0xFF;
+    if (kb_is_redux()) return kb_redux_grid[s->is_lowercase ? 1 : 0][text_y][col];
+    return (s->is_lowercase ? kb_lower_grid : kb_upper_grid)[text_y][col];
 }
 
 /* Check if a position has a valid cursor stop.
@@ -707,8 +757,9 @@ static bool kb_is_valid_stop(bool has_dont_care, int text_x, int text_y) {
     if (text_y < 0 || text_y >= KB_TOTAL_ROWS) return false;
     if (text_x < 0) return false;
     if (text_y == 6 && text_x == 0 && !has_dont_care) return false;
-    for (int i = 0; kb_row_stops[text_y][i] >= 0; i++) {
-        if (kb_row_stops[text_y][i] == text_x) return true;
+    const int *stops = kb_stops(text_y);
+    for (int i = 0; stops[i] >= 0; i++) {
+        if (stops[i] == text_x) return true;
     }
     return false;
 }
@@ -729,6 +780,8 @@ static uint8_t kb_typed_to_eb(char c) {
     case '?':  return 0x6F;
     case '{':  return 0x53;
     case '|':  return 0xAC;
+    case '#':  return kb_is_redux() ? 0x53 : 0;
+    case '~':  return kb_is_redux() ? 0xAE : 0;
     default:   return 0;
     }
 }
@@ -748,8 +801,9 @@ static int kb_stop_at_pixel(const TextInputState *s, const WindowInfo *kw, int m
         int row_top = top + (ty * 2 + 1) * 8;
         if (my < row_top || my >= row_top + 16)
             continue;
-        for (int i = 0; kb_row_stops[ty][i] >= 0; i++) {
-            int tx = kb_row_stops[ty][i];
+        const int *stops = kb_stops(ty);
+        for (int i = 0; stops[i] >= 0; i++) {
+            int tx = stops[i];
             if (!kb_is_valid_stop(s->has_dont_care, tx, ty))
                 continue;
             int x0 = left + (tx + 2) * 8; /* window border, then the key tile */
@@ -824,6 +878,14 @@ static void kb_display_layout(const TextInputState *s) {
         { MSG_KBD_LAYOUT_UPPERCASE_B, MSG_KBD_LAYOUT_LOWERCASE_B },
     };
     bool no_dont_care = !s->has_dont_care;
+    if (kb_is_redux()) {
+        display_text_from_addr_inline(redux_naming_layout(no_dont_care ? 5 : 4));
+        character_padding = 0;
+        display_text_from_addr_inline(
+            redux_naming_layout((no_dont_care ? 2 : 0) + (s->is_lowercase ? 1 : 0)));
+        character_padding = 1;
+        return;
+    }
     display_text_from_addr_inline(no_dont_care ? MSG_KBD_LAYOUT_BUTTONS_NO_DONT_CARE
                                                : MSG_KBD_LAYOUT_BUTTONS_DONT_CARE);
     character_padding = 0;
@@ -900,6 +962,8 @@ static void kb_write_name_tilemap(WindowInfo *nw, int num_cols) {
  * display tiles render in name_display_window_id at text row name_text_y (0 for
  * the file-select name box, 1 for NAMING_PROMPT where row 0 shows the prompt).
  */
+static uint16_t get_text_pixel_width(uint8_t font_id, const uint8_t *eb_text, int len);
+
 /* Resolve a NameTargetId to the (stable global) buffer it names. The buffer is
  * only touched on confirm, so a serializable ID rather than a raw pointer keeps
  * the keyboard mode's ModeState plain-old-data. */
@@ -916,6 +980,27 @@ static uint8_t *name_target_buffer(int id) {
     case NAME_TARGET_EB_PLAYER: return game_state.earthbound_playername;
     default:                    return NULL;
     }
+}
+
+/* The current text of a name: the target itself, or a party name or the favorite
+ * food joined in buf. */
+static const uint8_t *name_target_text(int id, uint8_t buf[FAVORITE_FOOD_SIZE + 1]) {
+    if (id == NAME_TARGET_FOOD) {
+        favorite_food(buf);
+        return buf;
+    }
+    if (id < NAME_TARGET_PARTY0 || id > NAME_TARGET_PARTY3) return name_target_buffer(id);
+    character_name(id - NAME_TARGET_PARTY0, buf);
+    return buf;
+}
+
+/* Redux six_letters.ccs run_new_naming_logic: a letter that would make the name
+ * wider than 40 pixels isn't entered, so a six-letter name fits the five-letter
+ * windows. The player's name (over 20 letters) has no such limit. */
+static bool kb_letter_fits(const TextInputState *s, uint8_t letter) {
+    if (!redux_menus() || s->max_len >= 20) return true;
+    return get_text_pixel_width(FONT_ID_NORMAL, s->eb_name, s->name_pos) +
+           get_text_pixel_width(FONT_ID_NORMAL, &letter, 1) <= 40;
 }
 
 /* GAME_MODE_TEXT_INPUT step — run-to-completion port of the text_input_dialog()
@@ -1001,14 +1086,14 @@ StepResult mode_step_text_input(ModeState *st) {
     if (s->kb_pending) {
         switch (s->kb_op) {
         case KB_OP_INSERT:
-            if (s->name_pos < s->max_len) {
+            if (s->name_pos < s->max_len && kb_letter_fits(s, s->kb_arg)) {
                 s->eb_name[s->name_pos++] = s->kb_arg;
                 rand_ticks = char_ticks;
             }
             break;
         case KB_OP_DONT_CARE: {
             uint8_t ch = dont_care_char(s->naming_index, s->dont_care_row, s->kb_arg++);
-            if (s->name_pos < s->max_len) {
+            if (s->name_pos < s->max_len && kb_letter_fits(s, ch)) {
                 s->eb_name[s->name_pos++] = ch;
                 rand_ticks = char_ticks;
             }
@@ -1169,8 +1254,8 @@ StepResult mode_step_text_input(ModeState *st) {
                     play_sfx(94); /* SFX::NAMING_CONFIRM */
                     confirm_request = true;
                 }
-            } else if (s->cur_y == 4) {
-                /* Row 4: CAPITAL/small toggle or punctuation */
+            } else if (s->cur_y == kb_case_row()) {
+                /* Row 4 (5 in Redux): CAPITAL/small toggle or punctuation */
                 play_sfx(122); /* SFX::TEXT_INPUT */
                 if (s->cur_x == 0 || s->cur_x == 7) {
                     /* @SELECT_CAPITAL / @SELECT_SMALL -> @REDRAW_KEYBOARD: only
@@ -1189,27 +1274,33 @@ StepResult mode_step_text_input(ModeState *st) {
                     }
                 } else {
                     /* Punctuation at column 11/12 */
-                    int col = kb_text_x_to_grid_col(s->cur_x);
-                    const uint8_t (*grid)[KB_GRID_COLS] = s->is_lowercase ? kb_lower_grid : kb_upper_grid;
-                    if (col >= 0 && grid[4][col] != 0xFF) {
-                        bare = kb_start_calls(s, KB_OP_INSERT, grid[4][col], 1);
+                    uint8_t key = kb_key(s, s->cur_x, s->cur_y);
+                    if (key != 0xFF) {
+                        bare = kb_start_calls(s, KB_OP_INSERT, key, 1);
                     } else {
                         rand_ticks = 1;
                         s->skip_read = 1;
                     }
                 }
-            } else if (s->cur_y >= 0 && s->cur_y <= 3) {
-                /* Character rows 0-3 */
+            } else if (s->cur_y >= 0 && s->cur_y < kb_case_row()) {
+                /* Character rows */
                 play_sfx(122); /* SFX::TEXT_INPUT */
-                int col = kb_text_x_to_grid_col(s->cur_x);
-                const uint8_t (*grid)[KB_GRID_COLS] = s->is_lowercase ? kb_lower_grid : kb_upper_grid;
-                if (col >= 0 && grid[s->cur_y][col] != 0xFF) {
-                    bare = kb_start_calls(s, KB_OP_INSERT, grid[s->cur_y][col], 1);
+                uint8_t key = kb_key(s, s->cur_x, s->cur_y);
+                if (key != 0xFF) {
+                    bare = kb_start_calls(s, KB_OP_INSERT, key, 1);
                 } else {
                     rand_ticks = 1;
                     s->skip_read = 1;
                 }
             }
+        } else if ((pressed & PAD_SELECT) && kb_is_redux()) {
+            /* select_changes_letters_in_naming_screen.ccs: as pressing the
+               other of CAPITAL and small */
+            play_sfx(122); /* SFX::TEXT_INPUT */
+            s->is_lowercase = !s->is_lowercase;
+            create_window(WINDOW_FILE_SELECT_NAMING_KB);
+            s->relayout = 1;
+            rand_ticks = 1;
         } else if (pressed & PAD_CANCEL) {
             /* B/SELECT: backspace (assembly: @CHECK_B_SELECT) */
             play_sfx(125); /* SFX::NAMING_BACKSPACE */
@@ -1236,7 +1327,12 @@ StepResult mode_step_text_input(ModeState *st) {
                    closing the keyboard leaves the focus there */
                 win.current_focus_window = s->name_display_window_id;
                 uint8_t *name_buf = name_target_buffer(s->name_target);
-                if (name_buf) {
+                if (s->name_target <= NAME_TARGET_PARTY3) {
+                    /* eb_name is 0 past name_pos */
+                    set_character_name(s->name_target - NAME_TARGET_PARTY0, s->eb_name);
+                } else if (s->name_target == NAME_TARGET_FOOD) {
+                    set_favorite_food(s->eb_name);
+                } else if (name_buf) {
                     memset(name_buf, 0, (size_t)s->max_len);
                     for (int i = 0; i < (int)s->name_pos && i < (int)s->max_len; i++)
                         name_buf[i] = s->eb_name[i];
@@ -1683,6 +1779,12 @@ static const struct {
     { NAME_TARGET_THING,  6 },
 };
 
+/* Redux's party names have six letters, and its favorite food ten */
+static int ng_max_len(int i) {
+    if (ng_name_targets[i].target == NAME_TARGET_FOOD) return favorite_food_max();
+    return i < 4 && redux_menus() ? CHARACTER_NAME_SIZE : ng_name_targets[i].max_len;
+}
+
 /*
  * GAME_MODE_NEW_GAME_NAMING step — run-to-completion port of new_game_naming().
  * See NewGameNamingState in mode_stack.h for the phase machine. Folds in the
@@ -1779,12 +1881,13 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
                INITIALIZE_KEYBOARD_INPUT_VWF (bullet + dashes). */
             int name_tile_cols;
             {
-                const uint8_t *name = name_target_buffer(ng_name_targets[i].target);
+                uint8_t name_buf[FAVORITE_FOOD_SIZE + 1];
+                const uint8_t *name = name_target_text(ng_name_targets[i].target, name_buf);
                 uint8_t display[16];
                 kb_build_name_display(display, name,
-                                      kb_existing_name_len(name, ng_name_targets[i].max_len),
-                                      ng_name_targets[i].max_len);
-                name_tile_cols = kb_render_name_tiles(display, ng_name_targets[i].max_len);
+                                      kb_existing_name_len(name, ng_max_len(i)),
+                                      ng_max_len(i));
+                name_tile_cols = kb_render_name_tiles(display, ng_max_len(i));
             }
             /* CC_13_14 (the prompt wait) starts with a WINDOW_TICK (RAND); the
                prompt mode's first frame stands in for its render. */
@@ -1799,10 +1902,11 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
             /* name_a_character() step 5: the on-screen keyboard. Name display
                goes in the name box window at text row 0. */
             int i = st->char_i;
+            uint8_t name_buf[FAVORITE_FOOD_SIZE + 1];
             text_input_prepare(&g_mode_push_init, ng_name_targets[i].target,
-                               ng_name_targets[i].max_len, i,
+                               ng_max_len(i), i,
                                WINDOW_FILE_SELECT_NAMING_BOX, 0,
-                               name_target_buffer(ng_name_targets[i].target));
+                               name_target_text(ng_name_targets[i].target, name_buf));
             st->phase = NGN_INPUT_DONE;
             return STEP_RESULT_PUSH_INIT(GAME_MODE_TEXT_INPUT, &g_mode_push_init);
         }
@@ -1851,22 +1955,16 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
             /* Set default names for any empty slots (first name in each group).
              * Names are already EB-encoded in the ROM data — copy directly. */
             for (int c = 0; c < 4; c++) {
-                if (party_characters[c].name[0] == 0) {
-                    const uint8_t *eb_src = get_dont_care_name(c, 0);
-                    for (int j = 0; j < 5 && eb_src[j] != 0; j++)
-                        party_characters[c].name[j] = eb_src[j];
-                }
+                if (party_characters[c].name[0] == 0)
+                    set_character_name(c, get_dont_care_name(c, 0));
             }
             if (game_state.pet_name[0] == 0) {
                 const uint8_t *eb_src = get_dont_care_name(4, 0);
                 for (int j = 0; j < 6 && eb_src[j] != 0; j++)
                     game_state.pet_name[j] = eb_src[j];
             }
-            if (game_state.favourite_food[0] == 0) {
-                const uint8_t *eb_src = get_dont_care_name(5, 0);
-                for (int j = 0; j < 6 && eb_src[j] != 0; j++)
-                    game_state.favourite_food[j] = eb_src[j];
-            }
+            if (game_state.favourite_food[0] == 0)
+                set_favorite_food(get_dont_care_name(5, 0));
             if (game_state.favourite_thing[4] == 0) {
                 const uint8_t *eb_src = get_dont_care_name(6, 0);
                 for (int j = 0; j < 6 && eb_src[j] != 0; j++)
@@ -1875,8 +1973,8 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
 
             /* Set "PSI " prefix on favourite_thing */
             game_state.favourite_thing[0] = ascii_to_eb_char('P');
-            game_state.favourite_thing[1] = ascii_to_eb_char('S');
-            game_state.favourite_thing[2] = ascii_to_eb_char('I');
+            game_state.favourite_thing[1] = ascii_to_eb_char(redux_pk_names() ? 'P' : 'S');
+            game_state.favourite_thing[2] = ascii_to_eb_char(redux_pk_names() ? 'K' : 'I');
             game_state.favourite_thing[3] = ascii_to_eb_char(' ');
 
             /* Show confirmation (CLOSE_ALL_WINDOWS, SET_INSTANT_PRINTING, then
@@ -1903,9 +2001,9 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
                 WindowInfo *cw = create_window((uint16_t)(WINDOW_FILE_SELECT_CONFIRM_NESS + c));
                 if (cw) {
                     set_focus_text_cursor(0, 0);
-                    int len = 0;
-                    while (len < 5 && party_characters[c].name[len] != 0x00) len++;
-                    print_eb_string(party_characters[c].name, len);
+                    uint8_t name[CHARACTER_NAME_SIZE + 1];
+                    int len = character_name(c, name);
+                    print_eb_string(name, len);
                 }
             }
 
@@ -1922,7 +2020,8 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
             create_window(WINDOW_FILE_SELECT_CONFIRM_FOOD);
             set_focus_text_cursor(0, 0);
             FS_PRINT(FAVORITE_FOOD);
-            print_right_justified_name(game_state.favourite_food, 6, WINDOW_FILE_SELECT_CONFIRM_FOOD);
+            uint8_t food[FAVORITE_FOOD_SIZE + 1];
+            print_right_justified_name(food, favorite_food(food), WINDOW_FILE_SELECT_CONFIRM_FOOD);
 
             /* Favorite thing — same layout as food */
             create_window(WINDOW_FILE_SELECT_CONFIRM_THING);
@@ -2069,8 +2168,8 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
     /* Assembly lines 604-612: Prepend "PSI " to favourite_thing.
        The naming screen fills favourite_thing+4 onward; we set the prefix here. */
     game_state.favourite_thing[0] = 0x80; /* CHAR::P */
-    game_state.favourite_thing[1] = 0x83; /* CHAR::S_ */
-    game_state.favourite_thing[2] = 0x79; /* CHAR::I */
+    game_state.favourite_thing[1] = redux_pk_names() ? 0x80 : 0x83; /* CHAR::S_ (P in Redux) */
+    game_state.favourite_thing[2] = redux_pk_names() ? 0x7B : 0x79; /* CHAR::I (K in Redux) */
     game_state.favourite_thing[3] = 0x50; /* CHAR::SPACE */
 
     /* Assembly lines 613-641 (US retail): from index 4,
@@ -2345,8 +2444,9 @@ StepResult mode_step_file_menu(ModeState *ms) {
 
                     /* PRINT_CHARACTER_NAME(1): party member 1's name */
                     set_focus_text_cursor(2, 1);
-                    print_eb_string(party_characters[0].name,
-                                    (int)sizeof(party_characters[0].name));
+                    uint8_t name[CHARACTER_NAME_SIZE + 1];
+                    character_name(0, name);
+                    print_eb_string(name, CHARACTER_NAME_SIZE);
 
                     set_focus_text_cursor(8, 1);
                     FS_PRINT(LEVEL);

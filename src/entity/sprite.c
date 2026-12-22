@@ -11,6 +11,7 @@
  *   RENDER_ENTITY_SPRITE           (asm/overworld/render_entity_sprite.asm)
  */
 #include "entity/sprite.h"
+#include "game/variant.h"
 #include "entity/entity.h"
 #include "data/assets.h"
 #include "snes/ppu.h"
@@ -29,8 +30,18 @@ uint32_t sprite_grouping_data_size = 0;
 const uint8_t *spritemap_config = NULL;
 uint32_t spritemap_config_size = 0;
 
-const uint8_t *sprite_banks[SPRITE_BANK_COUNT];
-uint32_t sprite_bank_sizes[SPRITE_BANK_COUNT];
+static const uint8_t *sprite_banks[SPRITE_BANK_MAX];
+static uint32_t sprite_bank_sizes[SPRITE_BANK_MAX];
+static uint8_t sprite_bank_first = SPRITE_BANK_FIRST;
+static uint8_t sprite_bank_count = SPRITE_BANK_COUNT;
+
+const uint8_t *sprite_bank_data(uint16_t bank_byte, uint32_t *size) {
+    /* ROM stores HiROM bank bytes ($D1-$D5); mask with 0x3F to get $11-$15. */
+    int idx = (int)(bank_byte & 0x3F) - sprite_bank_first;
+    if (idx < 0 || idx >= sprite_bank_count || !sprite_banks[idx]) return NULL;
+    *size = sprite_bank_sizes[idx];
+    return sprite_banks[idx];
+}
 
 uint16_t new_sprite_tile_width;
 uint16_t new_sprite_tile_height;
@@ -39,7 +50,6 @@ uint16_t new_sprite_tile_height;
 static const uint8_t *spr_grouping_ptrs_buf = NULL;
 static const uint8_t *spr_grouping_data_raw = NULL;
 static const uint8_t *spr_config_buf = NULL;
-static const uint8_t *spr_bank_bufs[SPRITE_BANK_COUNT];
 
 /* ---- Data Loading ---- */
 
@@ -67,12 +77,27 @@ void load_sprite_data(void) {
     /* Sprite graphics banks 11-15 ($D1-$D5).
      * Bank files are named by their hex SNES bank number: 11.bin–15.bin.
      * These are decimal 11–15 in the asset family index. */
-    for (int i = 0; i < SPRITE_BANK_COUNT; i++) {
-        int bank_file = 11 + i;  /* decimal file number, not SPRITE_BANK_FIRST (0x11) */
-        size = ASSET_SIZE(ASSET_OVERWORLD_SPRITES_BANKS(bank_file));
-        spr_bank_bufs[i] = ASSET_DATA(ASSET_OVERWORLD_SPRITES_BANKS(bank_file));
-        sprite_banks[i] = spr_bank_bufs[i];
-        sprite_bank_sizes[i] = (uint32_t)size;
+    memset(sprite_banks, 0, sizeof(sprite_banks));
+    memset(sprite_bank_sizes, 0, sizeof(sprite_bank_sizes));
+    sprite_bank_first = SPRITE_BANK_FIRST;
+    sprite_bank_count = SPRITE_BANK_COUNT;
+    size = ASSET_SIZE(ASSET_OVERWORLD_SPRITES_BANKS(11));
+    const uint8_t *first = ASSET_DATA(ASSET_OVERWORLD_SPRITES_BANKS(11));
+    if (first && size >= 8 && !memcmp(first, "SVSB", 4) && first[5] && first[5] <= SPRITE_BANK_MAX &&
+        first[4] + first[5] <= 0x40 && size == 8 + (size_t)first[5] * 0x10000) {
+        sprite_bank_first = first[4];
+        sprite_bank_count = first[5];
+        for (int i = 0; i < sprite_bank_count; i++) {
+            sprite_banks[i] = first + 8 + (size_t)i * 0x10000;
+            sprite_bank_sizes[i] = 0x10000;
+        }
+    } else {
+        for (int i = 0; i < SPRITE_BANK_COUNT; i++) {
+            int bank_file = 11 + i;  /* decimal file number, not SPRITE_BANK_FIRST (0x11) */
+            size = ASSET_SIZE(ASSET_OVERWORLD_SPRITES_BANKS(bank_file));
+            sprite_banks[i] = ASSET_DATA(ASSET_OVERWORLD_SPRITES_BANKS(bank_file));
+            sprite_bank_sizes[i] = (uint32_t)size;
+        }
     }
 
     /* Initialize */
@@ -92,6 +117,16 @@ void clear_overworld_spritemaps(void) {
 
 /* ---- Sprite Group Properties ---- */
 
+/* Redux uses group 481 for Starman Jr.'s capsule. With the original
+ * graphics bank, use the original entrance art while retaining the logical
+ * sprite ID for movement and deletion. A zero-size sprite cannot run the
+ * entrance script that releases the dialogue wait. */
+static uint16_t available_sprite_group(uint16_t id) {
+    if (game_variant == GAME_REDUX && id == 481 && id >= sprite_grouping_ptr_count)
+        return 43;
+    return id;
+}
+
 /*
  * LOAD_SPRITE_GROUP_PROPERTIES (C01DED)
  *
@@ -101,6 +136,7 @@ void clear_overworld_spritemaps(void) {
  * Returns the size byte.
  */
 uint8_t load_sprite_group_properties(uint16_t sprite_id, uint32_t *out_grouping_offset) {
+    sprite_id = available_sprite_group(sprite_id);
     if (!sprite_grouping_ptr_table || !sprite_grouping_data_buf ||
         sprite_id >= sprite_grouping_ptr_count) {
         new_sprite_tile_width = 0;
@@ -245,6 +281,7 @@ uint16_t upload_sprite_to_vram(uint16_t width, uint16_t height, uint16_t hint) {
  */
 uint16_t load_sprite_tiles_to_vram(uint16_t sprite_id, uint16_t sub_palette_idx,
                                     uint16_t vram_base) {
+    sprite_id = available_sprite_group(sprite_id);
     if (sub_palette_idx == 0xFF)
         return vram_base;
 
@@ -274,12 +311,10 @@ uint16_t load_sprite_tiles_to_vram(uint16_t sprite_id, uint16_t sub_palette_idx,
     data_ptr &= 0xFFFE;  /* clear bit 0 (flag bit) */
 
     /* Find sprite graphics bank */
-    int bank_idx = (int)(bank_byte & 0x3F) - SPRITE_BANK_FIRST;
-    if (bank_idx < 0 || bank_idx >= SPRITE_BANK_COUNT || !sprite_banks[bank_idx])
+    uint32_t bank_size = 0;
+    const uint8_t *bank_data = sprite_bank_data(bank_byte, &bank_size);
+    if (!bank_data)
         return vram_base;
-
-    const uint8_t *bank_data = sprite_banks[bank_idx];
-    uint32_t bank_size = sprite_bank_sizes[bank_idx];
 
     if ((uint32_t)data_ptr + (uint32_t)width_bytes * 2 > bank_size)
         return vram_base;
@@ -627,16 +662,11 @@ static uint16_t render_entity_sprite_common(int16_t ent, uint32_t frame_ptr_off,
     /* Assembly writes ENTITY_CURRENT_DISPLAYED_SPRITES here (after water handling) */
     entities.current_displayed_sprites[ent] = tile_data_offset;
 
-    /* Find the sprite graphics bank.
-     * ROM stores HiROM bank bytes ($D1-$D5); mask with 0x3F to get $11-$15. */
-    int bank_idx = (int)(bank_num & 0x3F) - SPRITE_BANK_FIRST;
-    if (bank_idx < 0 || bank_idx >= SPRITE_BANK_COUNT)
+    /* Find the sprite graphics bank. */
+    uint32_t bank_size = 0;
+    const uint8_t *bank_data = sprite_bank_data(bank_num, &bank_size);
+    if (!bank_data)
         return 0;
-    if (!sprite_banks[bank_idx])
-        return 0;
-
-    const uint8_t *bank_data = sprite_banks[bank_idx];
-    uint32_t bank_size = sprite_bank_sizes[bank_idx];
 
     /* Mask flag bits from tile_data_offset to get the data address:
      * ENTRY4 AND #$FFF0, RENDER_ENTITY_SPRITE_8DIR AND #$FFFE. */
@@ -645,9 +675,9 @@ static uint16_t render_entity_sprite_common(int16_t ent, uint32_t frame_ptr_off,
     if (data_off >= bank_size)
         return 0;
 
-    LOG_TRACE("render_entity_sprite: ent=%d bank_idx=%d data_off=0x%04X vram=0x%04X "
+    LOG_TRACE("render_entity_sprite: ent=%d bank=0x%02X data_off=0x%04X vram=0x%04X "
               "w=%u h=%u tile_data_off=0x%04X\n",
-              ent, bank_idx, data_off, vram_addr, byte_width, tile_height, tile_data_offset);
+              ent, (unsigned)bank_num, data_off, vram_addr, byte_width, tile_height, tile_data_offset);
 
     /* Copy tile data rows to ppu.vram[] via vram_copy_row_safe,
      * which handles SNES OBJ tile VRAM layout and boundary splits.

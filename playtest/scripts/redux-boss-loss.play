@@ -1,0 +1,39 @@
+# Lose to Carbon Dog with 1 HP and no PP each. The game over must start, not freeze.
+flag 11 1
+teleport 3344 6410 0
+wait 12
+30 UP
+until idle 300
+press L
+until in:BATTLE_MENU 3000 advance
+hp 1 1
+pp 1 0
+hp 2 1
+pp 2 0
+hp 3 1
+pp 3 0
+hp 4 1
+pp 4 0
+state doomed
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+press A
+until in:GAME_OVER 6000 advance
+state lost
+flag 197
+until in:SELECTION_MENU 2000 advance
+wait 60
+state asked
+text
+# Continue. Ness must come back playable.
+press A
+until in:PALETTE_FADE 600 advance
+until idle 3000 advance
+state back
+flag 197
+until idle 300
+60 DOWN
+state free

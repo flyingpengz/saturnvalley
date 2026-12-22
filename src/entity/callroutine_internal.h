@@ -185,6 +185,7 @@ int16_t cr_load_gas_station_flash_palette(int16_t ent, int16_t scr,
 /* ---- Screen/display functions (callroutine_screen.c) ---- */
 int16_t cr_decompress_title_data(int16_t ent, int16_t scr,
                                  uint16_t pc, uint16_t *out_pc);
+int16_t cr_redux_title_two_colors(uint16_t pc, uint16_t *out_pc);
 int16_t cr_load_title_palette(int16_t ent, int16_t scr,
                               uint16_t pc, uint16_t *out_pc);
 int16_t cr_show_entity_sprite(int16_t ent, int16_t scr,

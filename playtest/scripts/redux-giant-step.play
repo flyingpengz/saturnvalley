@@ -1,0 +1,38 @@
+# Stage the unlocked shack and approach the active sanctuary guardian.
+flag 108 1
+flag 449 0
+flag 450 0
+flag 190 0
+flag 182 0
+teleport 1088 2168 0
+wait 25
+14 UP
+state ant
+press A
+wait 36
+until in:BATTLE_MENU 2500 advance
+state fight
+# Stage combat only after recording the actual roster. Cap HP so Lifeup
+# cannot refill a staged enemy beyond one hit point.
+rng 123 456
+hp 1 999
+ehp 0 1 1
+ehp 1 1 1
+ehp 2 1 1
+until idle 12000 A|-
+state win
+flag 190
+flag 182
+flag 449
+flag 450
+# The boss clears the cave exit. Walk through it and onto the footprint.
+until in:DOOR_TRANSITION 90 UP
+until idle 3500 advance
+state entrance
+26 DOWN
+78 RIGHT
+until idle 5000 advance
+state summit
+flag 182
+flag 449
+flag 450

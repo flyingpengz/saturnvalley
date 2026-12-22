@@ -13,6 +13,7 @@
 #include "core/mode_stack.h"
 #include "core/math.h"
 #include "game/display_text_internal.h"  /* dt_make_child_init (LEVEL_UP text pushes) */
+#include "game/battle_rules.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,11 @@ const ItemConfig *get_item_entry(uint16_t item_id) {
     size_t offset = (size_t)item_id * sizeof(ItemConfig);
     if (offset + sizeof(ItemConfig) > item_config_size) return NULL;
     return (const ItemConfig *)(item_config_data + offset);
+}
+
+uint16_t get_item_action(const ItemConfig *item) {
+    size_t rows = ASSET_SIZE(ASSET_DATA_BATTLE_ACTION_TABLE_BIN) / sizeof(BattleAction);
+    return item->effect_id < rows ? item->effect_id : 249;
 }
 
 /* --- Internal helpers --- */
@@ -90,6 +96,7 @@ static uint8_t clamp_stat_dual(int16_t total) {
  * otherwise the low byte (AND #$00FF; no upper clamp, 256 wraps to 0). */
 static uint8_t clamp_stat_lower(int16_t total) {
     if (total < 0) return 0;
+    if (game_variant == GAME_REDUX && total > 255) return 255;  /* stats_limit_fix.ccs */
     return (uint8_t)(total & 0xFF);
 }
 
@@ -193,8 +200,8 @@ void recalc_character_postmath_luck(uint16_t char_id) {
  * char_id: 1-indexed. */
 void recalc_character_postmath_vitality(uint16_t char_id) {
     uint16_t idx = char_id - 1;
-    party_characters[idx].vitality = (uint8_t)(party_characters[idx].base_vitality +
-                                               party_characters[idx].boosted_vitality);
+    party_characters[idx].vitality = add_stat(party_characters[idx].base_vitality,
+                                              party_characters[idx].boosted_vitality);
 }
 
 /* RECALC_CHARACTER_POSTMATH_IQ: Port of asm/misc/recalc_character_postmath_iq.asm.
@@ -202,8 +209,50 @@ void recalc_character_postmath_vitality(uint16_t char_id) {
  * char_id: 1-indexed. */
 void recalc_character_postmath_iq(uint16_t char_id) {
     uint16_t idx = char_id - 1;
-    party_characters[idx].iq = (uint8_t)(party_characters[idx].base_iq +
-                                         party_characters[idx].boosted_iq);
+    party_characters[idx].iq = add_stat(party_characters[idx].base_iq,
+                                        party_characters[idx].boosted_iq);
+}
+
+/* new_stats_equipment.ccs NewEquipmentStats. Upstream adds the percentages item
+ * by item, which comes to adding the ranks up to 3. */
+static int16_t gear_param(uint16_t idx, const uint8_t gear[4], int slot, int param) {
+    if (gear[slot] == 0) return 0;
+    return get_item_param_signed(party_characters[idx].items[gear[slot] - 1], param);
+}
+
+int16_t redux_equip_row(uint16_t char_id, const uint8_t gear[4], EquipRow row) {
+    static const uint8_t element[4] = {0, 30, 60, 95}, status[4] = {0, 50, 90, 100};
+    uint16_t idx = char_id - 1;
+    const CharStruct *ch = &party_characters[idx];
+    int strength = ITEM_PARAM_STRENGTH + (idx == CHARACTER_POO ? 1 : 0);
+
+    switch (row) {
+    case EQUIP_ROW_OFFENSE:
+        return ch->base_offense + gear_param(idx, gear, EQUIP_WEAPON, strength);
+    case EQUIP_ROW_DEFENSE:
+        return ch->base_defense + gear_param(idx, gear, EQUIP_BODY, strength)
+             + gear_param(idx, gear, EQUIP_ARMS, strength) + gear_param(idx, gear, EQUIP_OTHER, strength);
+    case EQUIP_ROW_SPEED:
+        return ch->base_speed + ch->boosted_speed + gear_param(idx, gear, EQUIP_BODY, ITEM_PARAM_EP);
+    case EQUIP_ROW_GUTS:
+        return ch->base_guts + ch->boosted_guts + gear_param(idx, gear, EQUIP_WEAPON, ITEM_PARAM_EP);
+    case EQUIP_ROW_LUCK:
+        return ch->base_luck + ch->boosted_luck + gear_param(idx, gear, EQUIP_ARMS, ITEM_PARAM_EP)
+             + gear_param(idx, gear, EQUIP_OTHER, ITEM_PARAM_EP);
+    case EQUIP_ROW_HYPNOSIS:
+        return status[gear_param(idx, gear, EQUIP_ARMS, ITEM_PARAM_SPECIAL) & 3];
+    case EQUIP_ROW_BRAINSHOCK:  /* the reverse of hypnosis, so 100% without an arms item */
+        return status[3 - (gear_param(idx, gear, EQUIP_ARMS, ITEM_PARAM_SPECIAL) & 3)];
+    case EQUIP_ROW_FIRE: case EQUIP_ROW_FREEZE: case EQUIP_ROW_FLASH: case EQUIP_ROW_PARALYSIS: {
+        int shift = 2 * (row - EQUIP_ROW_FIRE);
+        int rank = (((uint8_t)gear_param(idx, gear, EQUIP_BODY, ITEM_PARAM_SPECIAL) >> shift) & 3)
+                 + (((uint8_t)gear_param(idx, gear, EQUIP_OTHER, ITEM_PARAM_SPECIAL) >> shift) & 3);
+        if (rank > 3) rank = 3;
+        return row >= EQUIP_ROW_FLASH ? status[rank] : element[rank];
+    }
+    default:
+        return 0;
+    }
 }
 
 /* --- Equipment change functions ---
@@ -671,6 +720,8 @@ void process_item_transformations(void) {
 
                 /* Take source item from whichever party member has it (0xFF = search all) */
                 uint16_t who = take_item_from_character(CHAR_ID_ANY, (uint16_t)source_item);
+                /* A timer left from before a game over may have no item. */
+                if (who == 0) continue;
                 /* Give target item to that character */
                 give_item_to_character(who, (uint16_t)target_item);
             }
@@ -1555,6 +1606,9 @@ static const uint32_t lu_stage_text[LU_STAGE_COUNT] = {
     MSG_BTL8_LEVEL_MAX_PP_UP,
 };
 
+#define MAX_HPPP 999
+#define MAX_EXP 9999999u
+
 /* Apply one LU_STAGE_* growth: compute the gain, mutate the base stat /
  * max HP / max PP, recalculate the post-math stat. Returns the gain
  * (0 = nothing changed -> no message). char_id: 1-indexed, validated by the
@@ -1650,6 +1704,10 @@ static int16_t level_up_apply_stage(uint16_t char_id, uint16_t old_level, uint8_
         }
         ch->max_hp += hp_increase;
         ch->current_hp_target += hp_increase;
+        if (game_variant == GAME_REDUX) {  /* hppp_limit_fix.ccs */
+            if (ch->max_hp > MAX_HPPP) ch->max_hp = MAX_HPPP;
+            if (ch->current_hp_target > MAX_HPPP) ch->current_hp_target = MAX_HPPP;
+        }
         return (int16_t)hp_increase;
     }
     /* --- Max PP increase (assembly lines 541-626) ---
@@ -1675,6 +1733,10 @@ static int16_t level_up_apply_stage(uint16_t char_id, uint16_t old_level, uint8_
         if (pp_increase == 0) return 0;
         ch->max_pp += pp_increase;
         ch->current_pp_target += pp_increase;
+        if (game_variant == GAME_REDUX) {
+            if (ch->max_pp > MAX_HPPP) ch->max_pp = MAX_HPPP;
+            if (ch->current_pp_target > MAX_HPPP) ch->current_pp_target = MAX_HPPP;
+        }
         return (int16_t)pp_increase;
     }
     default:
@@ -1807,7 +1869,11 @@ bool gain_exp_prepare(uint16_t char_id, uint32_t exp_amount) {
     if (char_id < 1 || char_id > 4) return false;
 
     /* Assembly lines 20-30: add exp to character */
-    party_characters[char_id - 1].exp += exp_amount;
+    CharStruct *ch = &party_characters[char_id - 1];
+    ch->exp += exp_amount;
+    /* exp_overflow_fix.ccs */
+    if (game_variant == GAME_REDUX && ch->level >= MAX_LEVEL && ch->exp > MAX_EXP)
+        ch->exp = MAX_EXP;
 
     return level_up_pending(char_id);
 }
@@ -1855,7 +1921,7 @@ StepResult mode_step_level_up(ModeState *state) {
 
             /* Lines 42-59: display "reached level XX". */
             dt.blinking_triangle_flag = 1;
-            set_battle_target_name((const char *)ch->name, 5);
+            set_battle_target_character((int)(ch - party_characters));
             set_cnum((uint32_t)ch->level);
             st->phase = LU_STAT;
             st->stage = 0;
@@ -2081,6 +2147,21 @@ uint16_t find_condiment(uint16_t item_id) {
     /* Assembly lines 21-25: get attacker's character index (0-indexed) */
     Battler *atk = battler_from_offset(bt.current_attacker);
     uint16_t char_idx = atk->id - 1;
+
+    /* better_condiment_search.ccs: one that suits the food first, then delisauce,
+     * and only then the first condiment in the bag. */
+    if (game_variant == GAME_REDUX) {
+        const uint8_t *items = party_characters[char_idx].items;
+        const CondimentEntry *table = (const CondimentEntry *)ASSET_DATA(ASSET_DATA_CONDIMENT_TABLE_BIN);
+        while (table && table->food_id != 0 && table->food_id != id) table++;
+        for (int slot = 0; table && table->food_id && slot < ITEM_INVENTORY_SIZE && items[slot]; slot++) {
+            if (items[slot] == table->condiment1_id || items[slot] == table->condiment2_id)
+                return items[slot];
+        }
+        for (int slot = 0; slot < ITEM_INVENTORY_SIZE && items[slot]; slot++) {
+            if (items[slot] == ITEM_JAR_OF_DELISAUCE) return ITEM_JAR_OF_DELISAUCE;
+        }
+    }
 
     /* Assembly lines 26-62: loop through character's inventory for a condiment */
     for (int slot = 0; slot < ITEM_INVENTORY_SIZE; slot++) {

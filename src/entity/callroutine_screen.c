@@ -25,6 +25,7 @@
 #include "game/audio.h"
 #include "game/battle.h"
 #include "game_main.h"
+#include "game/variant.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -43,6 +44,17 @@ int16_t cr_decompress_title_data(int16_t ent, int16_t scr,
     if (comp_data) {
         decomp(comp_data, comp_size, buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
     }
+    return 0;
+}
+
+/* Redux ASM_copy_2_into_high_buffer: decompress the colors of the "2" to
+ * BUFFER+$1000, above those of "MOTHER". */
+int16_t cr_redux_title_two_colors(uint16_t pc, uint16_t *out_pc) {
+    *out_pc = pc;
+    const uint8_t *data = ASSET_DATA(ASSET_E1AEFD_BIN_LZHAL);
+    if (data)
+        decomp(data, ASSET_SIZE(ASSET_E1AEFD_BIN_LZHAL), buf_at(0x1000, BUFFER_SIZE - 0x1000),
+               BUFFER_SIZE - 0x1000);
     return 0;
 }
 
@@ -870,9 +882,10 @@ int16_t cr_is_entity_near_leader(int16_t entity_offset, int16_t script_offset,
      * Returns -1 (TRUE) if within extended screen bounds on both axes,
      * 0 (FALSE) otherwise. Screen center is at (leader_x-CENTER, leader_y-CENTER).
      * asm lines 7-11: while PSI Teleport runs at speed >= 4, every entity
-     * counts as near (so EVENT_8-style despawn tasks keep their NPCs). */
+     * counts as near (so EVENT_8-style despawn tasks keep their NPCs).
+     * teleport_hardlock_fix.ccs drops this. */
     *out_pc = pc;
-    if (ow.psi_teleport_speed_int >= 4)
+    if (ow.psi_teleport_speed_int >= 4 && game_variant != GAME_REDUX)
         return -1;
     int16_t ent_off = ENT(ert.current_entity_slot);
     int16_t rel_x = entities.abs_x[ent_off] -

@@ -392,6 +392,14 @@ void update_party(void);
  * Only works when party_count == 1 and single-character mode. */
 void get_on_bicycle(void);
 
+/* Redux's bicycle for the whole party (multichar_bike.ccs). redux_bicycle_update()
+ * follows a change of leader or health; redux_bicycle_hides() is true for the
+ * entities of members who ride along. */
+#define REDUX_SPRITE_NESS_SIDECAR 477
+uint16_t redux_bicycle_sprite(void);
+bool redux_bicycle_hides(int slot);
+void redux_bicycle_update(void);
+
 /* Dismount the bicycle: swap back to normal NESS sprite, clear walking_style.
  * Port of DISMOUNT_BICYCLE (asm/overworld/dismount_bicycle.asm).
  * No-op if not currently on bicycle. */
@@ -766,6 +774,14 @@ uint16_t adjust_single_colour(uint16_t colour1, uint16_t colour2);
  * Calls resolve_map_sector_music, load_map_at_position,
  * set_leader_position_and_load_party, apply_next_map_music in sequence. */
 void initialize_map(uint16_t x, uint16_t y, uint16_t direction);
+
+typedef struct {
+    char name[26];
+    uint16_t flag, x, y;
+    uint8_t id;  /* stable travel ID, independent of menu order */
+} PsiDestination;
+
+bool psi_menu_destination(unsigned row, PsiDestination *out);
 
 /* SET_TELEPORT_STATE: Port of asm/overworld/set_teleport_state.asm.
  * Stores teleport destination and style into global variables. */

@@ -28,6 +28,8 @@
  *   GET_OFF_BICYCLE                   — asm/overworld/get_off_bicycle.asm
  */
 
+#include "game/variant.h"
+#include "game/text.h"
 #include "game/overworld_internal.h"
 #include "game/game_state.h"
 #include "core/mode_stack.h"
@@ -50,8 +52,70 @@
 #include "include/binary.h"
 #include "data/assets.h"
 #include "game_main.h"
+#include <string.h>
 #include <stdlib.h>
 #include "data/text_refs.h"
+#include "entity/callroutine_internal.h"
+
+/* Menu order, names and unlocks follow ShadowOne333/MaternalBound-Redux
+ * ee106660, Project/psi_teleport_dest_table.yml (GPLv3, see third_party).
+ * Keep native story/recovery IDs 13-16 intact, including in saved states. */
+static const PsiDestination extra_routes[] = {
+    {"Happy Happy", 68, 475, 999, 17},
+    {"Dusty Dunes", 136, 160, 1251, 18},
+};
+
+static bool travel_destination(unsigned id, PsiDestination *out) {
+    if (game_variant == GAME_REDUX) {
+        for (unsigned i = 0; i < sizeof(extra_routes) / sizeof(extra_routes[0]); i++) {
+            if (id == extra_routes[i].id) {
+                *out = extra_routes[i];
+                return true;
+            }
+        }
+    }
+    const uint8_t *table = psi_teleport_dest_data;
+    if (!table || id >= psi_teleport_dest_size / PSI_TELEPORT_DEST_ENTRY_SIZE)
+        return false;
+    const uint8_t *entry = table + id * PSI_TELEPORT_DEST_ENTRY_SIZE;
+    eb_to_ascii_buf(entry, PSI_TELEPORT_DEST_NAME_LEN, out->name);
+    const uint8_t *fields = entry + PSI_TELEPORT_DEST_NAME_LEN;
+    out->flag = read_u16_le(fields);
+    out->x = read_u16_le(fields + 2);
+    out->y = read_u16_le(fields + 4);
+    out->id = (uint8_t)id;
+    return true;
+}
+
+bool psi_menu_destination(unsigned row, PsiDestination *out) {
+    static const uint8_t redux_order[] = {0, 1, 2, 17, 3, 6, 4, 18, 5, 7, 8, 9, 10, 11, 12};
+    if (!row) return false;
+    if (game_variant == GAME_REDUX) {
+        if (row >= sizeof(redux_order)) return false;
+        if (!travel_destination(redux_order[row], out)) return false;
+        /* The pinned menu swaps these two US flags. Keep the IDs and
+         * coordinates used by scripted warps unchanged. */
+        if (out->id == 6) out->flag = 213; /* Winters */
+        if (out->id == 4) out->flag = 212; /* Saturn Valley */
+        if (out->id == 3) memcpy(out->name, "Threek", sizeof("Threek"));
+        if (out->id == 8) memcpy(out->name, "Scarabia", sizeof("Scarabia"));
+        return true;
+    }
+    return travel_destination(row, out) && out->name[0];
+}
+
+/* teleport_hardlock_fix.ccs: objects are frozen during the run and can't
+ * leave by themselves, so new ones run out of sprite memory. */
+static void remove_distant_entities(void) {
+    int16_t current = ert.current_entity_slot;
+    uint16_t unused;
+    for (int16_t slot = INIT_ENTITY_SLOT - 1; slot >= 0; slot--) {
+        ert.current_entity_slot = slot;
+        if (entities.sprite_ids[slot] >= 0 && !cr_is_entity_near_leader(slot, 0, 0, &unused))
+            remove_entity(slot);
+    }
+    ert.current_entity_slot = current;
+}
 
 /* ---- SETUP_TELEPORT_ENTITY_FLAGS (port of asm/overworld/teleport/setup_teleport_entity_flags.asm) ----
  *
@@ -708,18 +772,18 @@ static void load_teleport_destination(void) {
         event_flag_clear(flag);
     }
 
-    /* Load PSI teleport destination table */
-    const uint8_t *table = ASSET_DATA(ASSET_DATA_PSI_TELEPORT_DEST_TABLE_BIN);
-    if (!table) return;
-
-    /* Read destination entry: name[25] + event_flag[2] + dest_x[2] + dest_y[2] = 31 bytes */
-    uint16_t dest = ow.psi_teleport_destination;
-    const uint8_t *entry = table + (uint32_t)dest * PSI_TELEPORT_DEST_ENTRY_SIZE;
-
-    /* Read dest_x and dest_y (little-endian 16-bit, at offsets 27 and 29).
-     * Entry layout: name[25] + event_flag[2] + dest_x[2] + dest_y[2]. */
-    uint16_t dest_x = read_u16_le(entry + PSI_TELEPORT_DEST_NAME_LEN + 2);
-    uint16_t dest_y = read_u16_le(entry + PSI_TELEPORT_DEST_NAME_LEN + 4);
+    PsiDestination route;
+    /* Redux movement script 670 writes menu row 7 for the monkey lesson
+     * (redux_changes.ccs, $C37CD1). Native destination 7 is Summers.
+     * Ordinary PSI selections have already been translated to native IDs. */
+    if (game_variant == GAME_REDUX && ow.psi_teleport_style == TELEPORT_STYLE_STAR_MASTER &&
+        ow.psi_teleport_destination == 7) {
+        if (!psi_menu_destination(7, &route)) return;
+    } else if (!travel_destination(ow.psi_teleport_destination, &route)) {
+        return;
+    }
+    uint16_t dest_x = route.x;
+    uint16_t dest_y = route.y;
 
     ow.current_teleport_destination_x = dest_x;
     ow.current_teleport_destination_y = dest_y;
@@ -855,6 +919,7 @@ StepResult mode_step_teleport(ModeState *st) {
         case TP_LOOP_FLUSH:
             teleport_freeze_entities_conditional();
             update_screen();
+            if (game_variant == GAME_REDUX) remove_distant_entities();
             ts->phase = TP_LOOP;
             return STEP_RESULT_CONTINUE();
 
@@ -985,8 +1050,9 @@ StepResult mode_step_teleport(ModeState *st) {
             return STEP_RESULT_CONTINUE();
 
         case TP_FAIL_SETTLE:
-            /* Assembly: LDA #10; JSL WAIT_FRAMES_WITH_UPDATES. */
-            if (ts->frame_i < 10) {
+            /* ShadowOne333's teleport_diamondization_fix shortens only the
+             * sprite restoration delay, preserving the burnt animation. */
+            if (ts->frame_i < (game_variant == GAME_REDUX ? 1 : 10)) {
                 oam_clear();
                 ts->phase = TP_FAIL_SETTLE_FLUSH;
                 if (run_actionscript_frame_step())

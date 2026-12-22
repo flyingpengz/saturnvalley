@@ -1,0 +1,80 @@
+# Debug save 12: Ness, Paula and Jeff out of the Threek prison.
+state loaded
+flag 49
+flag 69
+# Skip the walk from the save point to the Boogey Tent.
+teleport 5408 9720 0
+wait 20
+state tent
+# Walking up to the tent starts the fight; Bash every turn.
+30 UP
+until in:BATTLE_MENU 1200 advance
+state battle
+until idle 15000 A|-
+state won
+flag 69
+flag 675
+flag 552
+# Back to the hotel lobby where the save stands; walking out onto the main
+# street triggers Apple Kid's call.
+teleport 6864 9322 2
+wait 20
+until in:DOOR_TRANSITION 90 RIGHT
+until idle 600
+state street
+until in:DISPLAY_TEXT 120 DOWN
+until idle 4000 advance
+state called
+flag 675
+# The Mach Pizza man brings the Zombie paper.
+wait 2400
+until idle 4000 advance
+state paper
+flag 552
+# Place the paper on the floor of the circus tent on the main street.
+teleport 5596 9148 0
+wait 20
+until in:DOOR_TRANSITION 60 UP
+until idle 600
+20 LEFT
+wait 10
+state tent_inside
+press X
+wait 36
+press A
+wait 30
+# Who? Ness.
+press A
+wait 40
+# The Zombie paper is the 13th item: seven rows down, left column.
+press DOWN
+wait 12
+press DOWN
+wait 12
+press DOWN
+wait 12
+press DOWN
+wait 12
+press DOWN
+wait 12
+press DOWN
+wait 12
+press A
+wait 90
+press A
+until idle 1500 advance
+state placed
+flag 124
+# Stay the night at the hotel: the zombies walk into the tent.
+teleport 6744 9298 0
+wait 20
+press A
+wait 36
+until in:SELECTION_MENU 2400 advance
+wait 20
+press A
+until idle 12000 advance
+state captured
+flag 124
+flag 125
+flag 780

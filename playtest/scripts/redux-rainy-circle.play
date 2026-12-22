@@ -1,0 +1,59 @@
+# Save 22. Skip to the sanctuary boss and suppress roaming encounters.
+flag 11 1
+flag 192
+flag 184
+teleport 5128 200 0
+wait 25
+22 UP
+state boss
+press L
+until in:BATTLE_MENU 2600 advance
+state battle
+# Shorten the battle only after Shrooom appears.
+rng 123 456
+ehp 0 1 1
+until idle 12000 A|-
+state victory
+flag 192
+flag 184
+6 RIGHT
+until in:DOOR_TRANSITION 100 UP
+until idle 3500 advance
+state beyond
+flag 184
+# Verify healing after the rolling counters settle.
+hp 1 50
+hp 2 40
+hp 3 30
+state injured
+65 RIGHT
+until idle 5000 advance
+# Capture the healing targets before showing the rolling counters.
+hpt
+press X
+until in:SELECTION_MENU 120
+wait 30
+press B
+until idle 500 advance
+state melody
+flag 184
+# Restore encounters and skip the walk back to Dr. Andonuts.
+flag 11 0
+flag 215
+flag 748
+teleport 7986 2880 4
+wait 2
+17 DOWN
+state doctor
+press L
+until idle 3000 advance
+state ready
+# Approach the ship from below to board it.
+116 LEFT
+state launch
+42 UP
+until idle 14000 advance
+state beach
+flag 748
+flag 215
+flag 11

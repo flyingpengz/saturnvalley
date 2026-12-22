@@ -41,7 +41,10 @@ typedef struct {
 
 /* Number of PSI animations (arr_current_anim_id is below this whenever
  * arr_bundled_data is set; state_dump.c checks that pairing on load). */
-#define PSI_ANIM_COUNT 34
+#define PSI_ANIM_COUNT 68
+/* The first ones have assets of their own. Redux keeps its others in the
+ * configuration asset. */
+#define PSI_ANIM_BASE_COUNT 34
 
 extern PsiAnimationState psi_animation_state;
 

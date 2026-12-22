@@ -51,6 +51,45 @@ static bool preview_matches(const uint8_t *buf, size_t size) {
     return ~crc == 0x3d5e1ac4u;
 }
 
+/* Versioned Redux packs (tag RDX2) are built from the pinned upstream
+ * reference by ebtools/redux_pack.py. They end with a footer: magic, data
+ * revision, CRC32 of every earlier byte. Unlike the preview, any data
+ * revision up to the supported one loads. */
+#define REDUX_FOOTER_SIZE 16u
+#define REDUX_DATA_REVISION 25u
+static const uint8_t redux_reference[20] = {
+    0x3a, 0x14, 0x09, 0x0a, 0x38, 0xbb, 0xbd, 0x9c, 0x71, 0x33,
+    0xd7, 0x76, 0xa0, 0xbd, 0x51, 0xcd, 0xde, 0x06, 0x51, 0xe5
+};
+
+static uint32_t crc32_bytes(const uint8_t *buf, size_t size) {
+    uint32_t crc = 0xffffffffu;
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= buf[i];
+        for (int b = 0; b < 8; ++b)
+            crc = (crc >> 1) ^ (0xedb88320u & -(crc & 1u));
+    }
+    return ~crc;
+}
+
+static bool is_rdx2(const uint8_t *hdr) {
+    return !memcmp(hdr + 44, "RDX2", 4);
+}
+
+static bool rdx2_matches(const uint8_t *buf, size_t size) {
+    if (size < ASSET_PACK_HEADER_SIZE + REDUX_FOOTER_SIZE)
+        return false;
+    const uint8_t *f = buf + size - REDUX_FOOTER_SIZE;
+    uint32_t revision = rd32(f + 8);
+    return !memcmp(f, "SVRDX2\0\0", 8) && revision >= 1 && revision <= REDUX_DATA_REVISION &&
+           crc32_bytes(buf, size - REDUX_FOOTER_SIZE) == rd32(f + 12);
+}
+
+/* Either the exact preview or a sealed versioned pack. */
+static bool redux_contents_ok(const uint8_t *buf, size_t size) {
+    return is_rdx2(buf) ? rdx2_matches(buf, size) : preview_matches(buf, size);
+}
+
 /* Validate a pack header; `size` is the bytes available at `hdr`. */
 static AssetPackStatus check_header(const uint8_t *hdr, size_t size, GameVariant variant, char *err, size_t err_size) {
     if (size >= 8 && !memcmp(hdr, "SVRDTB01", 8)) {
@@ -72,8 +111,10 @@ static AssetPackStatus check_header(const uint8_t *hdr, size_t size, GameVariant
         0x8a, 0x22, 0x95, 0x9c, 0x94, 0x4c, 0xe1, 0x1c, 0x75, 0x54
     };
     bool redux = variant == GAME_REDUX;
-    if (memcmp(hdr + 24, redux ? redux_ips : earthbound_us, 20) ||
-        (redux ? memcmp(hdr + 44, "RDX1", 4) != 0 : rd32(hdr + 44) != 0)) {
+    bool wrong = redux ? (is_rdx2(hdr) ? memcmp(hdr + 24, redux_reference, 20) != 0
+                                       : memcmp(hdr + 24, redux_ips, 20) || memcmp(hdr + 44, "RDX1", 4))
+                       : memcmp(hdr + 24, earthbound_us, 20) || rd32(hdr + 44) != 0;
+    if (wrong) {
         set_err(err, err_size, "pack does not match this game");
         return ASSET_PACK_WRONG_GAME;
     }
@@ -89,6 +130,16 @@ static AssetPackStatus check_header(const uint8_t *hdr, size_t size, GameVariant
     return ASSET_PACK_OK;
 }
 
+bool asset_pack_is_native_redux(const char *path) {
+    uint8_t hdr[ASSET_PACK_HEADER_SIZE];
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return false;
+    bool native = fread(hdr, 1, sizeof(hdr), f) == sizeof(hdr) && !memcmp(hdr, ASSET_PACK_MAGIC, 8) && is_rdx2(hdr);
+    fclose(f);
+    return native;
+}
+
 AssetPackStatus asset_pack_probe(const char *path, GameVariant variant) {
     FILE *f = fopen(path, "rb");
     if (!f)
@@ -97,10 +148,11 @@ AssetPackStatus asset_pack_probe(const char *path, GameVariant variant) {
     size_t n = fread(hdr, 1, sizeof(hdr), f);
     AssetPackStatus status = check_header(hdr, n, variant, NULL, 0);
     if (status == ASSET_PACK_OK && variant == GAME_REDUX) {
-        uint8_t *data = malloc(REDUX_PREVIEW_BYTES);
-        if (!data || fseek(f, 0, SEEK_SET) != 0 ||
-            fread(data, 1, REDUX_PREVIEW_BYTES, f) != REDUX_PREVIEW_BYTES ||
-            fgetc(f) != EOF || ferror(f) || !preview_matches(data, REDUX_PREVIEW_BYTES))
+        long end = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+        size_t size = end > 0 && end <= 64L * 1024 * 1024 ? (size_t)end : 0;
+        uint8_t *data = size ? malloc(size) : NULL;
+        if (!data || fseek(f, 0, SEEK_SET) != 0 || fread(data, 1, size, f) != size ||
+            ferror(f) || !redux_contents_ok(data, size))
             status = ASSET_PACK_INVALID;
         free(data);
     }
@@ -136,8 +188,9 @@ AssetPackStatus asset_pack_load(const char *path, char *err, size_t err_size) {
     AssetPackStatus st = check_header(buf, size, game_variant, err, err_size);
     /* Accept only the exact known preview layout. Check before publishing
      * pointers. The CRC detects accidental corruption, not authenticity. */
-    if (st == ASSET_PACK_OK && game_variant == GAME_REDUX && !preview_matches(buf, size)) {
-        set_err(err, err_size, "unrecognized Redux preview contents");
+    if (st == ASSET_PACK_OK && game_variant == GAME_REDUX && !redux_contents_ok(buf, size)) {
+        set_err(err, err_size, is_rdx2(buf) ? "Redux pack is damaged or from a newer version"
+                                            : "unrecognized Redux preview contents");
         st = ASSET_PACK_INVALID;
     }
     if (st != ASSET_PACK_OK) {

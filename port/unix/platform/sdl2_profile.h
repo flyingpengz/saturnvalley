@@ -15,6 +15,8 @@ extern GameProfile profile;
 bool profile_locate(GameProfile *result, GameVariant variant);
 bool profile_init(GameVariant variant);
 bool profile_redux_ready(void);
+/* The installed Redux pack is the native port, not the preview. */
+bool profile_redux_native(void);
 typedef enum { START_LEGACY, START_ASK, START_EARTHBOUND, START_REDUX } StartupChoice;
 StartupChoice profile_choice(void);
 void profile_remember(GameVariant game, bool remember);

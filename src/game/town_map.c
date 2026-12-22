@@ -12,6 +12,7 @@
  *   CYCLE_MAP_ICON_PALETTE (asm/system/palette/cycle_map_icon_palette.asm)
  */
 #include "game/town_map.h"
+#include "game/variant.h"
 #include "game/map_loader.h"
 #include "game/overworld.h"
 #include "game/game_state.h"
@@ -38,6 +39,8 @@
 
 /* TOWN_MAP_LABEL_GFX_SIZE for US retail (include/config.asm line 149) */
 #define TOWN_MAP_LABEL_GFX_SIZE 0x2400
+/* CoilSnake's town maps have 768 tiles; the US ones have 512. */
+#define TOWN_MAP_REDUX_GFX_SIZE 0x6000
 
 /* Number of town maps */
 #define TOWN_MAP_COUNT 6
@@ -116,7 +119,9 @@ static void load_town_map_begin(uint16_t map_index) {
     size_t gfx_size = ASSET_SIZE(ASSET_TOWN_MAPS(map_index));
     const uint8_t *gfx_data = ASSET_DATA(ASSET_TOWN_MAPS(map_index));
 
-    if (gfx_data) {
+    /* Redux's maps have 0x6000 bytes of tiles and don't fit the buffer;
+     * load_town_map_finish() decompresses them. */
+    if (gfx_data && game_variant != GAME_REDUX) {
         decomp(gfx_data, gfx_size, buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
     }
 }
@@ -159,7 +164,23 @@ static void town_map_extend_border(void) {
 }
 
 static void load_town_map_finish(uint16_t map_index) {
-    (void)map_index;
+    bool redux = game_variant == GAME_REDUX;
+    if (redux) {
+        /* The screen is dark, so VRAM can hold the whole map: decompress it
+         * there, stage the palettes and tilemap, then move the tiles down. The
+         * tilemap upload below covers the end of the moved data. */
+        const uint8_t *gfx_data = ASSET_DATA(ASSET_TOWN_MAPS(map_index));
+        if (gfx_data) {
+            memset(ppu.vram, 0, BUF_TOWN_MAP_GFX + TOWN_MAP_REDUX_GFX_SIZE);
+            decomp(gfx_data, ASSET_SIZE(ASSET_TOWN_MAPS(map_index)), ppu.vram,
+                   BUF_TOWN_MAP_GFX + TOWN_MAP_REDUX_GFX_SIZE);
+            memcpy(BUF_REGION(BUF_TOWN_MAP_PALETTE, 0, BUF_TOWN_MAP_PALETTE_SIZE), ppu.vram,
+                   BUF_TOWN_MAP_PALETTE_SIZE);
+            memcpy(BUF_REGION(BUF_TOWN_MAP_TILEMAP, 0, BUF_TOWN_MAP_TILEMAP_SIZE),
+                   &ppu.vram[BUF_TOWN_MAP_TILEMAP], BUF_TOWN_MAP_TILEMAP_SIZE);
+            memmove(ppu.vram, &ppu.vram[BUF_TOWN_MAP_GFX], TOWN_MAP_REDUX_GFX_SIZE);
+        }
+    }
     /* Copy first 2 ert.palettes (64 bytes) from BUFFER to PALETTES */
     memcpy(ert.palettes, BUF_REGION(BUF_TOWN_MAP_PALETTE, 0, BUF_TOWN_MAP_PALETTE_SIZE),
            BUF_TOWN_MAP_PALETTE_SIZE);
@@ -192,8 +213,9 @@ static void load_town_map_finish(uint16_t map_index) {
            BUF_TOWN_MAP_TILEMAP_SIZE);
 
     /* Upload tile data: BUFFER+$840 → VRAM $0000, $4000 bytes */
-    memcpy(&ppu.vram[0x0000], BUF_REGION(BUF_TOWN_MAP_GFX, 0, BUF_TOWN_MAP_GFX_SIZE),
-           BUF_TOWN_MAP_GFX_SIZE);
+    if (!redux)
+        memcpy(&ppu.vram[0x0000], BUF_REGION(BUF_TOWN_MAP_GFX, 0, BUF_TOWN_MAP_GFX_SIZE),
+               BUF_TOWN_MAP_GFX_SIZE);
 
     /* Decompress label GFX directly to VRAM $6000 */
     size_t label_size = ASSET_SIZE(ASSET_TOWN_MAPS_LABEL_GFX_LZHAL);
@@ -553,13 +575,19 @@ uint16_t display_town_map_prepare(ModeState *init) {
     return map_id;
 }
 
+/* Redux keyitems.ccs stores the borrowed map in FLG_ITEM_MAP (511)
+ * instead of Goods when FLG_KEY_ITEMS (781) is enabled. */
+bool town_map_in_key_items(void) {
+    return game_variant == GAME_REDUX && event_flag_get(781) && event_flag_get(511);
+}
+
 /* show_town_map() + display_town_map()'s front half, split for the overworld root
  * mode (GAME_MODE_OVERWORLD). Returns true (with *init = the TOWN_MAP display push)
  * if there is a map to show; the caller re-enables entities after it pops. Returns
  * false if there is no Town Map item or no map at this location (the disable/enable
  * bracket is balanced here for the no-map case, matching show_town_map()). */
 bool show_town_map_prepare(ModeState *init) {
-    if (find_item_in_inventory2(CHAR_ID_ANY, ITEM_TOWN_MAP) == 0)
+    if (!town_map_in_key_items() && find_item_in_inventory2(CHAR_ID_ANY, ITEM_TOWN_MAP) == 0)
         return false;
 
     disable_all_entities();

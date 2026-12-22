@@ -1,0 +1,47 @@
+# Save 31, before the trip to the Onett library. The test hands over the
+# Shyness book (164) first and picks the Goods owner. Stage the elder.
+flag 154
+flag 155
+flag 11 1
+digest
+teleport 464 348 0
+wait 12
+state elder
+press X
+wait 61
+press A
+wait 40
+note owner
+press A
+wait 30
+press UP
+wait 25
+press RIGHT
+wait 25
+text
+press A
+wait 35
+text
+press A
+# The photographer asks to confirm the player's name. Keep it.
+until in:TEXT_INPUT 6000 advance
+wait 60
+press START
+wait 60
+until in:SELECTION_MENU 1200 advance
+wait 25
+text
+press A
+until in:SELECTION_MENU 1200 advance
+wait 25
+text
+press A
+until idle 3000 advance
+state traded
+flag 155
+flag 92
+flag 728
+digest
+16 DOWN
+until idle 600 advance
+state free

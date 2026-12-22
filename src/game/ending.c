@@ -26,6 +26,7 @@
 #include "include/constants.h"
 #include "data/event_script_data.h"
 #include "include/binary.h"
+#include "game/variant.h"
 #include <string.h>
 
 /* =====================================================================
@@ -281,7 +282,7 @@ static void center_vwf_for_string(const uint8_t *str, uint16_t width_tiles,
     uint16_t total_width = 0;
     for (const uint8_t *p = str; *p != 0; p++) {
         uint8_t idx = *p - 0x50;
-        if (idx < FONT_CHAR_COUNT) {
+        if (idx < font_get_count(fid)) {
             total_width += font_get_width(fid, idx) + character_padding;
         }
     }
@@ -326,7 +327,7 @@ static void render_cast_name_text(const uint8_t *str_addr, uint16_t tile_count,
     for (const uint8_t *p = str_addr; *p != 0; p++) {
         uint8_t eb_char = *p;
         uint8_t idx = eb_char - 0x50;
-        if (idx >= FONT_CHAR_COUNT) continue;
+        if (idx >= font_get_count(FONT_ID_NORMAL)) continue;
 
         /* Get glyph data and width */
         const uint8_t *glyph = font_get_glyph(FONT_ID_NORMAL, idx);
@@ -376,6 +377,8 @@ static void render_cast_name_text(const uint8_t *str_addr, uint16_t tile_count,
  *  US version: renders 4 party member names at PARTY_MEMBER_CAST_TILE_IDS,
  *  pet name at tile 448, and 3 guardian texts (Paula's dad, mom, Poo's Master).
  * ===================================================================== */
+#define US_GUARDIAN_TEXT_SIZE 24
+
 static void prepare_dynamic_cast_name_text(void) {
     if (!party_cast_tile_ids_data) return;
 
@@ -384,8 +387,7 @@ static void prepare_dynamic_cast_name_text(void) {
     /* Render 4 party member names */
     for (int i = 0; i < 4; i++) {
         memset(name_buf, 0, 16);
-        /* Copy 5-byte name from party characters */
-        memcpy(name_buf, party_characters[i].name, 5);
+        character_name(i, name_buf);
 
         uint16_t tile_id = read_u16_le(&party_cast_tile_ids_data[i * 2]);
         render_cast_name_text(name_buf, 6, tile_id);
@@ -398,6 +400,22 @@ static void prepare_dynamic_cast_name_text(void) {
 
     if (!cast_seq_formatting_data || !guardian_text_data) return;
 
+    /* The US texts follow the names of Paula and Poo ("'s dad"). Redux has
+     * three whole names instead (Paul Jones, Ms. Jones, Yi-Su-Chi). */
+    size_t guardian_size = ASSET_SIZE(ASSET_ENDING_GUARDIAN_TEXT_BIN);
+    bool whole_names = game_variant == GAME_REDUX && guardian_size != US_GUARDIAN_TEXT_SIZE;
+    const uint8_t *guardian[3] = {&guardian_text_data[0], &guardian_text_data[7], &guardian_text_data[14]};
+    if (whole_names) {
+        const uint8_t *next = guardian_text_data;
+        const uint8_t *end = guardian_text_data + guardian_size;
+        for (int i = 0; i < 3; i++) {
+            const uint8_t *stop = next < end ? memchr(next, 0, (size_t)(end - next)) : NULL;
+            if (!stop) return;
+            guardian[i] = next;
+            next = stop + 1;
+        }
+    }
+
     /* Guardian text entries use CAST_SEQUENCE_FORMATTING offsets 39, 36, 108
      * for Paula's dad, Paula's mom, Poo's Master respectively.
      * Each formatting entry is 3 bytes: 2-byte tile position + 1-byte width. */
@@ -406,11 +424,11 @@ static void prepare_dynamic_cast_name_text(void) {
     {
         memset(name_buf, 0, 16);
         /* Copy Paula's name (party member 1, offset 0 = name) */
-        memcpy(name_buf, party_characters[1].name, 5);
+        if (!whole_names) character_name(1, name_buf);
         /* Append "'s dad" from guardian_text_data[0..6] */
         int len = 0;
-        while (name_buf[len] != 0 && len < 5) len++;
-        const uint8_t *gt1 = &guardian_text_data[0]; /* CHARACTER_GUARDIAN_TEXT_1 */
+        while (name_buf[len] != 0 && len < CHARACTER_NAME_SIZE) len++;
+        const uint8_t *gt1 = guardian[0]; /* CHARACTER_GUARDIAN_TEXT_1 */
         for (int j = 0; gt1[j] != 0 && len + j < 15; j++) {
             name_buf[len + j] = gt1[j];
         }
@@ -423,10 +441,10 @@ static void prepare_dynamic_cast_name_text(void) {
     /* Paula's mom: CAST_SEQUENCE_FORMATTING[12] (offset 36) */
     {
         memset(name_buf, 0, 16);
-        memcpy(name_buf, party_characters[1].name, 5);
+        if (!whole_names) character_name(1, name_buf);
         int len = 0;
-        while (name_buf[len] != 0 && len < 5) len++;
-        const uint8_t *gt2 = &guardian_text_data[7]; /* CHARACTER_GUARDIAN_TEXT_2 */
+        while (name_buf[len] != 0 && len < CHARACTER_NAME_SIZE) len++;
+        const uint8_t *gt2 = guardian[1]; /* CHARACTER_GUARDIAN_TEXT_2 */
         for (int j = 0; gt2[j] != 0 && len + j < 15; j++) {
             name_buf[len + j] = gt2[j];
         }
@@ -440,10 +458,10 @@ static void prepare_dynamic_cast_name_text(void) {
     {
         memset(name_buf, 0, 16);
         /* Copy Poo's name (party member 3) */
-        memcpy(name_buf, party_characters[3].name, 5);
+        if (!whole_names) character_name(3, name_buf);
         int len = 0;
-        while (name_buf[len] != 0 && len < 5) len++;
-        const uint8_t *gt3 = &guardian_text_data[14]; /* CHARACTER_GUARDIAN_TEXT_3 */
+        while (name_buf[len] != 0 && len < CHARACTER_NAME_SIZE) len++;
+        const uint8_t *gt3 = guardian[2]; /* CHARACTER_GUARDIAN_TEXT_3 */
         for (int j = 0; gt3[j] != 0 && len + j < 15; j++) {
             name_buf[len + j] = gt3[j];
         }
@@ -1119,7 +1137,13 @@ static void load_cast_scene(void) {
     /* Load cast BG palette (CAST_BG_PALETTE) */
     {
         const uint8_t *pal = ASSET_DATA(ASSET_ENDING_CAST_BG_PALETTE_PAL);
-        if (pal) {
+        if (pal && game_variant == GAME_REDUX) {
+            /* cast_coloured_text.ccs: the cast colors start at the second 2bpp
+             * palette, and the first keeps two window colors between blacks. */
+            memcpy(&ert.palettes[4], pal, BPP2PALETTE_SIZE * 4);
+            ert.palettes[0] = 0;
+            ert.palettes[3] = 0;
+        } else if (pal) {
             memcpy(ert.palettes, pal, BPP2PALETTE_SIZE * 4);
         }
     }

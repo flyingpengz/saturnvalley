@@ -17,6 +17,7 @@
 #include "game/overworld.h"
 #include "game/overworld_internal.h"
 #include "game/position_buffer.h"
+#include "game/text.h"
 #include "game/window.h"
 #include "game/fade.h"
 #include "game/ending.h"
@@ -228,6 +229,8 @@ int16_t cr_update_entity_animation(int16_t ent, int16_t scr,
     /* Check var7 bit 13 (FORCE_STATIC): reset frame to 0 if needed.
      * Assembly lines 19-25. */
     if (entities.var[7][ent] & 0x2000) {
+        if (redux_menus())
+            entities.var[4][ent] = 0;
         if (entities.animation_frame[ent] != 0) {
             entities.animation_frame[ent] = 0;
             render_entity_sprite_8dir(ent);
@@ -245,6 +248,9 @@ int16_t cr_update_entity_animation(int16_t ent, int16_t scr,
     if (entities.var[2][ent] <= 0) {
         entities.var[2][ent] = entities.var[3][ent];  /* reload period */
         entities.animation_frame[ent] ^= 2;           /* toggle frame 0↔2 */
+        /* four_frames_run.ccs: var4 picks the sprite of each half of the walk. */
+        if (redux_menus() && entities.animation_frame[ent] == 0)
+            entities.var[4][ent] = !entities.var[4][ent];
 
         /* Render unconditionally after frame toggle (assembly calls RENDER_ENTITY_SPRITE_8DIR
          * regardless of whether new frame is 0 or 2; BNE only skips the footstep sound). */
@@ -272,7 +278,7 @@ check_intangibility:
      * Assembly lines 52-73. Toggles bit 15 of spritemap_ptr_hi. */
     if (ow.psi_teleport_destination != 0)
         return 0;
-    if (ow.player_intangibility_frames == 0)
+    if (ow.player_intangibility_frames == 0 || redux_bicycle_hides(ent))
         return 0;
 
     if (ow.player_intangibility_frames >= 0x2D) {

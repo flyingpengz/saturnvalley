@@ -1,0 +1,28 @@
+# Debug save 10: in the Twoson hotel after the Runaway Brothers were freed.
+state loaded
+flag 309
+flag 747
+flag 781
+flag 211
+teleport 2224 6608 0
+wait 20
+20 UP
+state nice
+press A
+wait 36
+until in:SELECTION_MENU 2400 advance
+wait 20
+text
+press A
+until idle 2000 advance
+state board
+# The bus waits for Ness at its door.
+until x<2184 120 LEFT
+8 UP
+wait 30
+until idle 9000 advance
+state ride
+flag 747
+flag 781
+flag 309
+flag 211

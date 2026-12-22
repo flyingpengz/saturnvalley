@@ -1,0 +1,51 @@
+# After Stonehenge Base. Enter the Onett library by its front door.
+flag 11 1
+flag 126
+flag 89
+flag 102
+digest
+teleport 2210 929 0
+wait 12
+12 DOWN
+53 LEFT
+90 UP
+until idle 500 advance
+6 LEFT
+until in:DOOR_TRANSITION 55 UP
+until idle 600 advance
+state foyer
+# The quiet man now talks and points to the bookcases.
+teleport 7776 472 6
+wait 12
+state man
+press L
+until idle 1500 advance
+state hint
+flag 102
+# Skip the stairs. Walk along the shelves to the left bookcase.
+teleport 7016 1352 6
+wait 12
+until x<6988 600 LEFT
+4 UP
+wait 3
+state shelf
+press L
+until idle 1500 advance
+state found
+flag 89
+flag 766
+flag 51
+digest
+press L
+until idle 1500 advance
+state again
+digest
+teleport 8104 488 6
+wait 12
+87 LEFT
+23 UP
+wait 3
+state desk
+press L
+until idle 1500 advance
+state asked

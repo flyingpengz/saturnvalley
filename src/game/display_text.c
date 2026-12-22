@@ -525,6 +525,18 @@ void set_battle_target_name(const char *src, uint16_t length) {
     dt.target_enemy_id = -1;
 }
 
+void set_battle_attacker_character(int index) {
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    character_name(index, name);
+    set_battle_attacker_name((const char *)name, (uint16_t)character_name_max());
+}
+
+void set_battle_target_character(int index) {
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    character_name(index, name);
+    set_battle_target_name((const char *)name, (uint16_t)character_name_max());
+}
+
 void set_attacker_enemy_id(int16_t id) { dt.attacker_enemy_id = id; }
 void set_target_enemy_id(int16_t id) { dt.target_enemy_id = id; }
 void set_print_attacker_article(uint8_t val) { dt.print_attacker_article = val; }
@@ -569,14 +581,79 @@ static bool redux_alias_lookup(uint32_t addr, uint32_t *out) {
 }
 
 static const uint8_t *resolve_redux_text(uint32_t addr, TextBlock **out_block) {
-    if (!layout.region_size || addr < REDUX_TEXT_BASE ||
-        (size_t)(addr - REDUX_TEXT_BASE) >= layout.region_size)
+    if (!layout.region_size || addr < layout.region_base ||
+        (size_t)(addr - layout.region_base) >= layout.region_size)
         return NULL;
     static TextBlock redux_block = {0};
     redux_block.data = dialogue_blob;
     redux_block.size = layout.script_end;
     if (out_block) *out_block = &redux_block;
-    return dialogue_blob + layout.base_end + (size_t)(addr - REDUX_TEXT_BASE);
+    return dialogue_blob + layout.base_end + (size_t)(addr - layout.region_base);
+}
+
+/* Pinned Redux ee106660 keyitems.ccs Key_Items_Prep. Only expose the
+ * replacement command with FLG_KEY_ITEMS and the relocated script bank. */
+uint32_t redux_key_items_script(void) {
+    const uint32_t entry = 0xFA14C2u;
+    if (game_variant != GAME_REDUX || !event_flag_get(781))
+        return 0;
+    return resolve_redux_text(entry, NULL) ? entry : 0;
+}
+
+/* Pinned Redux ee106660 tools.ccs Tools_Prep_Overworld. */
+uint32_t redux_tools_script(void) {
+    const uint32_t entry = 0xFADFA7u;
+    return game_variant == GAME_REDUX && resolve_redux_text(entry, NULL) ? entry : 0;
+}
+
+/* The menu needs its labels, which start with Goods (EarthBound's with Talk
+ * to), and the relocated scripts. Older packs keep the previous menu. */
+bool redux_menus(void) {
+    return redux_tools_script() && ASSET_DATA(ASSET_US_DATA_COMMAND_WINDOW_TEXT_BIN)[0] == 0x77;
+}
+
+/* Pinned Redux ee106660 new_stats_equipment.ccs OffenseEquip_Text to
+ * Resistances_Text, which follow each other in the script region. */
+const uint8_t *redux_equip_labels(void) {
+    static const uint8_t first[] = {0x7F, 0x96, 0x96, 0x95, 0x9E, 0xA3, 0x95, 0x6A, 0x00}; /* Offense: */
+    if (!redux_menus()) return NULL;
+    const uint8_t *text = resolve_redux_text(0xFA9719u, NULL);
+    return text && !memcmp(text, first, sizeof(first)) ? text : NULL;
+}
+
+/* Pinned Redux ee106660 naming_screen_table.ccs: the four key layouts and the
+ * two button layouts, in the order of its pointer table at EF:A6D3. Returns 0
+ * without Redux's keyboard, so the caller prints EarthBound's. */
+uint32_t redux_naming_layout(int index) {
+    static const uint32_t layouts[6] = {
+        0xFBDB57u, 0xFBDBF4u, 0xFBDC91u, 0xFBDD2Eu, 0xFBDE1Fu, 0xFBDE5Au,
+    };
+    /* The keys need the 128-glyph fonts of pack revision 16. */
+    if (game_variant != GAME_REDUX || index < 0 || index >= 6 ||
+        font_get_count(FONT_ID_NORMAL) < 128)
+        return 0;
+    const uint8_t *text = resolve_redux_text(layouts[index], NULL);
+    return text && text[0] == 0x18 && text[1] == 0x05 ? layouts[index] : 0;
+}
+
+/* Redux ee106660 item_determiners.ccs. The compiled table is part of
+ * the RDX2 script region. Older previews lack this bank, so default to
+ * the original article. The calling script supplies case and spacing. */
+uint8_t redux_item_determiner(uint32_t item) {
+    if (item >= 254) return 1;
+    const uint8_t *entry = resolve_redux_text(0xFBFE51u + item, NULL);
+    return entry && *entry >= 1 && *entry <= 5 ? *entry : 1;
+}
+
+/* Redux scripts number teleport destinations by the row of its own table
+ * (psi_teleport_dest_table.yml), as the PSI menu does: 6 is Saturn Valley.
+ * RDX1 previews run EarthBound's scripts, which use the native IDs. */
+uint8_t redux_script_destination(uint8_t destination) {
+    PsiDestination route;
+    if (game_variant == GAME_REDUX && layout.region_size &&
+        psi_menu_destination(destination, &route))
+        return route.id;
+    return destination;
 }
 
 static const uint8_t *resolve_text_addr(uint32_t addr, TextBlock **out_block) {
@@ -586,8 +663,13 @@ static const uint8_t *resolve_text_addr(uint32_t addr, TextBlock **out_block) {
     if (layout.region_size) {
         uint32_t mapped = 0;
         const uint8_t *ptr = resolve_redux_text(addr, out_block);
-        if (!ptr && redux_alias_lookup(addr, &mapped))
+        if (!ptr && redux_alias_lookup(addr, &mapped)) {
             ptr = resolve_redux_text(mapped, out_block);
+            /* A US label's SNES address maps to its flat blob offset, which
+             * reads on below (and takes Redux's jump if it was relocated). */
+            if (!ptr && mapped >= DIALOGUE_BLOB_BASE && mapped < 0xC00000u)
+                addr = mapped;
+        }
         if (ptr)
             return ptr;
     }
@@ -614,6 +696,13 @@ static const uint8_t *resolve_text_addr(uint32_t addr, TextBlock **out_block) {
     return NULL;
 }
 
+/* Redux names its attack PSI "PK". Follow the name table of the pack, so an
+ * older pack doesn't mix the two. */
+bool redux_pk_names(void) {
+    return game_variant == GAME_REDUX && psi_name_data_size >= 2 * PSI_NAME_SIZE &&
+           psi_name_data[PSI_NAME_SIZE + 1] == 0x7B;
+}
+
 /* Print a PSI name given a PSI name ID.
  * Port of GET_PSI_NAME (asm/text/get_psi_name.asm).
  * psi_name_id==1 (ROCKIN) → uses favourite_thing from game_state.
@@ -622,7 +711,17 @@ static const uint8_t *resolve_text_addr(uint32_t addr, TextBlock **out_block) {
  * the rest of the line moves whole to the next (indented) line. */
 void print_psi_name(uint16_t psi_name_id) {
 
-    if (psi_name_id == 1) {
+    if (psi_name_id == 1 && redux_pk_names()) {
+        /* redux_changes.ccs stores "PPK " before the name and prints from the
+         * second letter. Print PK for saves that hold EarthBound's "PSI " too. */
+        uint8_t name[sizeof(game_state.favourite_thing)] = { 0x80, 0x7B, 0x50 };
+        int len = 3;
+        while (len < (int)sizeof(name) - 1 && game_state.favourite_thing[len + 1] != 0x00) {
+            name[len] = game_state.favourite_thing[len + 1];
+            len++;
+        }
+        print_string_with_wordwrap(name, (int16_t)len);
+    } else if (psi_name_id == 1) {
         /* PSI Rockin — print favourite_thing (EB-encoded in game_state, null-terminated) */
         int len = 0;
         while (len < (int)sizeof(game_state.favourite_thing) && game_state.favourite_thing[len] != 0x00) len++;
@@ -786,8 +885,10 @@ void redux_window_title(ScriptReader *r, uint8_t sub) {
     char name[WINDOW_TITLE_SIZE] = {0}, label[WINDOW_TITLE_SIZE] = {0};
     if (has_name) {
         if (!id || id > 5) return;
-        const uint8_t *saved = id == 5 ? game_state.pet_name : party_characters[id - 1].name;
-        size_t available = id == 5 ? sizeof(game_state.pet_name) : sizeof(party_characters[0].name);
+        uint8_t party_name[CHARACTER_NAME_SIZE + 1];
+        const uint8_t *saved = id == 5 ? game_state.pet_name : party_name;
+        size_t available = id == 5 ? sizeof(game_state.pet_name) : CHARACTER_NAME_SIZE;
+        if (id != 5) character_name(id - 1, party_name);
         eb_to_ascii_buf(saved, (int)(length < available ? length : available), name);
     }
     if (has_label) {
@@ -985,12 +1086,9 @@ void display_status_window(uint16_t char_id) {
 
     /* Assembly lines 27-40: set window title to character name */
     {
-        char name_buf[6];
-        int i;
-        for (i = 0; i < 5 && c->name[i] != 0x00; i++)
-            name_buf[i] = eb_char_to_ascii(c->name[i]);
-        name_buf[i] = '\0';
-        set_window_title(WINDOW_STATUS_MENU, name_buf, 5);
+        char name_buf[CHARACTER_NAME_SIZE + 1];
+        character_name_ascii((int)(c - party_characters), name_buf);
+        set_window_title(WINDOW_STATUS_MENU, name_buf, CHARACTER_NAME_SIZE);
     }
 
     dt.force_left_text_alignment = 1;
@@ -1135,6 +1233,12 @@ int eb_to_ascii_buf(const uint8_t *src, int max_len, char *dst) {
     return j;
 }
 
+int character_name_ascii(int index, char dst[]) {
+    uint8_t name[CHARACTER_NAME_SIZE + 1];
+    character_name(index, name);
+    return eb_to_ascii_buf(name, CHARACTER_NAME_SIZE, dst);
+}
+
 /*
  * Overworld party-member selection — the former party_character_selector mode==1
  * branch (asm/text/party_character_selector.asm lines 34-111). Builds the selection
@@ -1170,10 +1274,10 @@ uint32_t party_selector_overworld_prepare(uint16_t allow_cancel, ModeState *out_
 
         char name_buf[7];
         if (member_id >= 1 && member_id <= 4) {
-            eb_to_ascii_buf(party_characters[member_id - 1].name, 5, name_buf);
+            character_name_ascii(member_id - 1, name_buf);
         } else if (member_id == PARTY_MEMBER_KING) {
             eb_to_ascii_buf(game_state.pet_name, 6, name_buf);
-            name_buf[5] = '\0';
+            name_buf[character_name_max()] = '\0';
         } else {
             name_buf[0] = '\0';
         }
@@ -1323,10 +1427,14 @@ uintptr_t resolve_cc_table_data(uint16_t index, int *out_type, int *out_str_len)
             *out_type = CC_TABLE_TYPE_STRING;
             *out_str_len = (int)sizeof(game_state.pet_name);
             return (uintptr_t)game_state.pet_name;
-        case 4:
+        case 4: {
             *out_type = CC_TABLE_TYPE_STRING;
-            *out_str_len = (int)sizeof(game_state.favourite_food);
-            return (uintptr_t)game_state.favourite_food;
+            /* The callers read it before the next lookup */
+            static uint8_t food[FAVORITE_FOOD_SIZE + 1];
+            favorite_food(food);
+            *out_str_len = favorite_food_max();
+            return (uintptr_t)food;
+        }
         case 5:
             *out_type = CC_TABLE_TYPE_STRING;
             *out_str_len = (int)sizeof(game_state.favourite_thing);
@@ -1348,10 +1456,14 @@ uintptr_t resolve_cc_table_data(uint16_t index, int *out_type, int *out_str_len)
         CharStruct *c = &party_characters[char_index];
 
         switch ((CcCharField)field) {
-        case CC_CHAR_NAME:
+        case CC_CHAR_NAME: {
             *out_type = CC_TABLE_TYPE_STRING;
-            *out_str_len = (int)sizeof(c->name);
-            return (uintptr_t)c->name;
+            /* The callers read it before the next lookup */
+            static uint8_t name[CHARACTER_NAME_SIZE + 1];
+            character_name(char_index, name);
+            *out_str_len = character_name_max();
+            return (uintptr_t)name;
+        }
         case CC_CHAR_LEVEL:       return c->level;
         case CC_CHAR_EXP:         return c->exp;
         case CC_CHAR_CURRENT_HP:  return c->current_hp;
@@ -1393,7 +1505,7 @@ uint8_t get_cc_table_entry_size(uint16_t index) {
         case 1: return (uint8_t)sizeof(game_state.mother2_playername);
         case 2: return (uint8_t)sizeof(game_state.earthbound_playername);
         case 3: return (uint8_t)sizeof(game_state.pet_name);
-        case 4: return (uint8_t)sizeof(game_state.favourite_food);
+        case 4: return (uint8_t)favorite_food_max();
         case 5: return (uint8_t)sizeof(game_state.favourite_thing);
         case 6: return (uint8_t)sizeof(game_state.money_carried);
         case 7: return (uint8_t)sizeof(game_state.bank_balance);
@@ -1404,7 +1516,7 @@ uint8_t get_cc_table_entry_size(uint16_t index) {
     if (index >= CC_GLOBAL_COUNT && index < CC_TABLE_TOTAL) {
         uint16_t field = (index - CC_GLOBAL_COUNT) % CC_CHAR_FIELD_COUNT;
         switch ((CcCharField)field) {
-        case CC_CHAR_NAME:        return (uint8_t)sizeof(((CharStruct *)0)->name);
+        case CC_CHAR_NAME:        return (uint8_t)character_name_max();
         case CC_CHAR_LEVEL:       return 1;
         case CC_CHAR_EXP:         return 4;
         case CC_CHAR_CURRENT_HP:  return 2;
@@ -2028,10 +2140,39 @@ static void dt_cc_start_new_line(void) {
     }
 }
 
+/* Redux wraps every legacy item script in "if flag FLG_KEY_ITEMS" (781),
+ * compiled as [07 flag][1B 02 else] or, for "if not", [07 flag][0B 00]
+ * [1B 02 else]. The test overwrites working memory, which the legacy branch
+ * still needs: it holds the item's owner, or the gift in a chest. New Redux
+ * games always set the flag, so only EarthBound saves reach that branch.
+ * There, take it without touching working memory. All 130 tests in the pinned
+ * image have one of these two shapes; anything else runs normally. */
+static bool redux_key_items_off_branch(ScriptReader *r, uint16_t flag) {
+    if (game_variant != GAME_REDUX || flag != 781 || event_flag_get(781))
+        return false;
+    ScriptReader ahead = *r;
+    uint8_t op = script_read_byte(&ahead);
+    bool inverted = op == 0x0B;
+    if (inverted) {
+        if (script_read_byte(&ahead) != 0x00)
+            return false;
+        op = script_read_byte(&ahead);
+    }
+    if (op != 0x1B || script_read_byte(&ahead) != 0x02)
+        return false;
+    uint32_t otherwise = script_read_dword(&ahead);
+    *r = ahead;
+    if (!inverted)
+        resolve_text_jump(r, otherwise);
+    return true;
+}
+
 /* CHECK_EVENT_FLAG: 2 args (word) → store flag value to working memory.
  * Port of CC_07 (asm/text/ccs/get_event_flag.asm). */
 static void dt_cc_check_event_flag(ScriptReader *r) {
     uint16_t flag = script_read_word(r);
+    if (redux_key_items_off_branch(r, flag))
+        return;
     int16_t val = event_flag_get(flag);
     set_working_memory((uint32_t)(int32_t)val);
 }

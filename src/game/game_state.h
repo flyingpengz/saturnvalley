@@ -54,8 +54,11 @@ typedef struct {
     uint8_t  boosted_vitality;  /* 89 */
     uint8_t  boosted_iq;        /* 90 */
     uint8_t  boosted_luck;      /* 91 */
-    uint8_t  unused_92;         /* 92: write-only dead storage (never read) */
-    uint8_t  unused_93;         /* 93: write-only dead storage (never read) */
+    uint8_t  unused_92;         /* 92: dead storage in EarthBound. In Redux, the sixth
+                                 * letter of a full name (0 or 0xFF = none) */
+    uint8_t  unused_93;         /* 93: write-only dead storage in EarthBound. In Redux,
+                                 * letters 7-10 of the favorite food, one in each of the
+                                 * first four characters (0 or 0xFF = none) */
     uint8_t  unknown94;         /* 94 */
 } CharStruct;
 END_PACKED_STRUCT
@@ -162,13 +165,18 @@ typedef struct {
     GameState  game_state;                    /* 32: 473 bytes */
     CharStruct party_characters[TOTAL_PARTY_COUNT]; /* 505: 570 bytes */
     uint8_t    event_flags[EVENT_FLAG_COUNT / 8];   /* 1075: 128 bytes */
-    uint8_t    padding[1280 - 32 - 473 - 95*6 - 128]; /* remaining padding */
+    uint8_t    padding[1280 - 32 - 473 - 95*6 - 128]; /* 1203: Redux keeps names here */
 } SaveBlock;
 END_PACKED_STRUCT
 ASSERT_STRUCT_SIZE(SaveBlock, 1280);
 
 /* Save file: 3 slots x 2 copies = 6 blocks x 1280 bytes = 7680 bytes */
 #define SAVE_FILE_SIZE (SAVE_COUNT * SAVE_COPY_COUNT * sizeof(SaveBlock))
+
+/* Redux ee106660 six_letters.ccs: its save keeps the four names in the padding
+ * ($B630 of the save data at $B600), 7 bytes each with the terminator. */
+#define REDUX_SAVE_NAMES 0x30
+#define REDUX_SAVE_NAME_SIZE 7
 
 /* Global game state */
 extern GameState game_state;
@@ -177,6 +185,21 @@ extern uint8_t event_flags[EVENT_FLAG_COUNT / 8];
 
 /* Initialize game state to defaults */
 void game_state_init(void);
+
+/* Party names, by 0-based character index: five letters, or six in Redux. Read
+ * and write them through these, since the sixth letter is stored apart.
+ * character_name() terminates out and returns the length. */
+#define CHARACTER_NAME_SIZE 6
+int character_name_max(void);
+int character_name(int index, uint8_t out[CHARACTER_NAME_SIZE + 1]);
+void set_character_name(int index, const uint8_t *name);
+
+/* The favorite food: six letters, or ten in Redux, used the same way. Upstream
+ * lets letters 7-10 run into favourite_thing, whose prefix then replaces them. */
+#define FAVORITE_FOOD_SIZE 10
+int favorite_food_max(void);
+int favorite_food(uint8_t out[FAVORITE_FOOD_SIZE + 1]);
+void set_favorite_food(const uint8_t *name);
 
 /* Event flag manipulation */
 bool event_flag_get(uint16_t flag);

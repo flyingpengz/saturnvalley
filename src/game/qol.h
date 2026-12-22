@@ -15,7 +15,8 @@ extern bool qol_run_held;
 /* Faster text: print dialogue text at once instead of letter by letter. */
 extern bool qol_faster_text;
 
-/* A talks or checks nearby targets. Otherwise it opens the menu. Y always opens the menu. */
+/* A talks or checks nearby targets. Otherwise it opens the menu. Y always
+ * opens the menu, X in Redux, where Y runs. */
 extern bool qol_context_action;
 
 /* Skip Dad's two-hour break reminder. Story calls and calls you make still work. */

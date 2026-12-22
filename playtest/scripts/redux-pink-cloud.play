@@ -1,0 +1,44 @@
+# Save 26 already has the statues cleared. Enter through the real door.
+flag 652
+flag 195
+flag 187
+teleport 4328 4200 0
+wait 18
+until in:DOOR_TRANSITION 80 UP
+until idle 1500 advance
+state entered
+# Skip the cave walk. Use Auto Fight without modifying either side.
+teleport 2083 5521 0
+wait 26
+state boss
+press L
+until in:BATTLE_MENU 3000 advance
+state battle
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 22000 advance
+state victory
+flag 195
+flag 187
+20 UP
+until in:DOOR_TRANSITION 120 LEFT
+until idle 1600 advance
+state beyond
+# Movement stops at the sanctuary trigger.
+60 LEFT
+until idle 4000 advance
+state melody
+flag 187
+hpt
+# Show the rolling counters before checking final HP and PP.
+press X
+until in:SELECTION_MENU 120
+wait 30
+press B
+until idle 500 advance
+state healed

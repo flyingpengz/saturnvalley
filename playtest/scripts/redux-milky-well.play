@@ -1,0 +1,34 @@
+# Save 33 still lacks Milky Well. Earn it as the seventh melody.
+flag 11 1
+flag 193
+flag 185
+flag 384
+# Skip the walk to Milky Well. Use Auto Fight without modifying either side.
+teleport 7344 2324 0
+wait 12
+6 UP
+wait 3
+state sprout
+press L
+until in:BATTLE_MENU 3000 advance
+state sproutfight
+wait 35
+press RIGHT
+wait 25
+press RIGHT
+wait 25
+text
+press A
+until idle 22000 advance
+state cleared
+flag 193
+until in:DOOR_TRANSITION 120 UP
+until idle 800 advance
+state well
+until in:PROCESS_INTERACTION 900 RIGHT
+state wellvision
+until idle 9000 advance
+state wellmelody
+hpt
+flag 185
+flag 384

@@ -841,6 +841,10 @@ uint16_t opcode_dispatch(uint8_t opcode, int16_t script_offset,
             ert.wait_for_naming_screen_actionscript = (uint16_t)value;
         } else if (addr == WRAM_TITLE_SCREEN_QUICK_MODE) {
             ert.title_screen_quick_mode = (uint16_t)value;
+        } else if (addr == WRAM_ACTIONSCRIPT_STATE) {
+            /* Redux scripts unlock text by storing 1 here instead of calling
+             * SET_ACTIONSCRIPT_STATE_RUNNING. EarthBound scripts never do. */
+            ert.actionscript_state = (uint16_t)value;
         } else if (addr == WRAM_POST_TELEPORT_CALLBACK_LO) {
             post_teleport_callback_wram_lo = (uint16_t)value;
         } else if (addr == WRAM_POST_TELEPORT_CALLBACK_HI) {

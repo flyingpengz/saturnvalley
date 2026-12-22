@@ -1,0 +1,141 @@
+# Save 20. Give Jeff's Skip sandwich to the first monkey and Ness's Picnic lunch to the second.
+flag 451
+flag 452
+digest
+teleport 6256 5456 0
+wait 15
+8 UP
+state first
+press A
+wait 41
+until in:SELECTION_MENU 2600 advance
+wait 25
+text
+press A
+wait 45
+until in:CHAR_SELECT 1800 advance
+wait 30
+press RIGHT
+wait 25
+press A
+wait 35
+press UP
+wait 20
+press RIGHT
+wait 25
+text
+press A
+until idle 1800 advance
+state sandwich
+flag 451
+digest
+teleport 6192 5456 0
+wait 15
+8 UP
+state second
+press A
+wait 41
+until in:SELECTION_MENU 2600 advance
+wait 25
+text
+press A
+wait 45
+until in:CHAR_SELECT 1800 advance
+wait 30
+press A
+wait 35
+press UP
+wait 20
+press RIGHT
+wait 25
+text
+press A
+until idle 1800 advance
+state lunch
+flag 452
+digest
+flag 516
+flag 554
+# Skip intermediate trades. Use the Pencil eraser from Goods.
+teleport 7980 5704 0
+wait 15
+state pencil
+press X
+wait 66
+press A
+wait 35
+text
+press A
+wait 35
+press UP
+wait 20
+text
+press A
+wait 35
+press A
+until idle 2000 advance
+state erased
+flag 516
+until in:DOOR_TRANSITION 70 UP
+until idle 1200 advance
+state rama
+# Check Talah Rama and accept the lesson.
+12 DOWN
+21 LEFT
+state sage
+press A
+wait 103
+until in:SELECTION_MENU 3500 advance
+wait 25
+text
+press A
+until idle 2200 advance
+state gift
+flag 554
+digest
+# The monkey wanders. Stand clear of the chest and try until it answers.
+teleport 7536 6816 4
+wait 15
+state teacher
+until in:DISPLAY_TEXT 900 DOWN|A*
+wait 41
+until idle 2200 advance
+state lesson
+flag 613
+flag 614
+flag 764
+flag 275
+# Leave through the door to clear temporary dialogue flags.
+teleport 7584 6785 4
+wait 20
+6 DOWN
+until in:DOOR_TRANSITION 100 RIGHT
+until idle 1200 advance
+state exit
+flag 2
+# Skip the return tunnels. Disable random encounters and follow the teacher.
+flag 11 1
+teleport 1497 9696 6
+wait 18
+state outside
+press A
+wait 41
+until idle 2600 advance
+124 DOWN+LEFT
+140 DOWN
+102 LEFT
+wait 120
+state road
+flag 614
+flag 615
+50 DOWN
+state demo
+press A
+wait 41
+until idle 5500 advance
+wait 120
+until idle 2300 advance
+state learned
+flag 275
+flag 615
+flag 613

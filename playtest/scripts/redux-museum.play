@@ -1,0 +1,94 @@
+# Save 24. Enter from the street and pay for four visitors at the desk.
+teleport 6000 2736 0
+wait 15
+until in:DOOR_TRANSITION 70 UP
+until idle 900 advance
+state lobby
+flag 768
+teleport 7024 9568 0
+wait 8
+press L
+until in:SELECTION_MENU 1300 advance
+wait 15
+text
+press A
+wait 25
+until in:SELECTION_MENU 1500 advance
+wait 20
+press A
+until idle 1600 advance
+state admitted
+flag 768
+flag 16
+flag 346
+flag 148
+flag 343
+flag 687
+digest
+# Skip the stairs to Omar. The alternate test chooses No here.
+teleport 7528 9544 0
+wait 8
+state omar
+press L
+until in:SELECTION_MENU 1600 advance
+wait 20
+text
+press A
+until idle 2200 advance
+state paid
+flag 346
+digest
+until in:DOOR_TRANSITION 60 UP
+until idle 1500 advance
+state exhibit
+flag 601
+flag 602
+# Trigger both fights by moving. Shorten only after each battle menu opens.
+75 RIGHT
+until in:BATTLE_MENU 2300 advance
+state battle
+rng 123 456
+ehp 0 1 1
+until idle 9000 A|-
+state won
+flag 601
+flag 602
+wait 130
+20 RIGHT
+until in:BATTLE_MENU 2300 advance
+state second
+rng 123 456
+ehp 0 1 1
+until idle 9000 A|-
+state cleared
+flag 601
+flag 602
+wait 120
+state room
+digest
+# Read the tablet and cross the reward trigger on the way back.
+8 LEFT
+10 UP
+state tablet
+press L
+until idle 6000 advance
+state read
+flag 148
+10 DOWN
+60 LEFT
+until idle 4000 advance
+state copy
+flag 343
+flag 687
+digest
+until in:DOOR_TRANSITION 85 LEFT
+until idle 1800 advance
+state outside
+# Skip back to the lobby phone after leaving the exhibit.
+teleport 7056 9568 0
+wait 12
+state phone
+press L
+until idle 3000 advance
+state called
+flag 687
