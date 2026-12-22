@@ -389,6 +389,73 @@ def check_battle_sprites(project, pack):
     print(f"battle sprites: {checked} enemies match their PNG ({extra} from the extra sprites), {count} sprites, {palettes} palettes")
 
 
+def check_animations(project, pack):
+    """Full-screen animations against the upstream pictures, pixel for pixel."""
+    from PIL import Image
+
+    from ebtools.hallz.decompress import decompress
+    from ebtools.redux_pack import ANIMATION_FRAMES
+
+    assets = pack_assets(bytearray(pack))
+    for key, (entry, frames, _delay) in ANIMATION_FRAMES.items():
+        data = decompress(bytes(assets[key]))
+        size = len(data) - 8 - frames * 1792
+        tiles = [
+            [[data[16 * t + 2 * y] >> (7 - x) & 1 | (data[16 * t + 2 * y + 1] >> (7 - x) & 1) << 1 for x in range(8)]
+             for y in range(8)]
+            for t in range(size // 16)
+        ]
+        for frame in range(frames):
+            cells = struct.unpack_from("<896H", data, size + 8 + frame * 1792)
+            picture = Image.open(project / f"Animations/{entry - 1}/{frame:03}.png").convert("RGB").load()
+            colors = {}
+            for y in range(224):
+                for x in range(256):
+                    cell = cells[y // 8 * 32 + x // 8]
+                    tx, ty = x % 8 ^ (7 if cell & 0x4000 else 0), y % 8 ^ (7 if cell & 0x8000 else 0)
+                    value = tiles[cell & 0x3FF][ty][tx]
+                    if colors.setdefault(value, picture[x, y]) != picture[x, y]:
+                        raise ValueError(f"animation {entry} frame {frame} differs at {x},{y}")
+    print("Verified 28 animation frames against the upstream pictures")
+
+    # Game Over, for Ness and for Jeff. Its tile numbers are 10 bits.
+    tiles = decompress(bytes(assets["E1CFAF.gfx.lzhal"]))
+    cells = struct.unpack_from("<1024H", decompress(bytes(assets["E1D5E8.arr.lzhal"])))
+    for start, name in ((0, "Ness"), (0x8000, "Jeff")):
+        picture = Image.open(project / f"Logos/DeathScreen_{name}.png").convert("RGB").load()
+        colors = {}
+        for y in range(224):
+            for x in range(256):
+                cell = cells[y // 8 * 32 + x // 8]
+                tx, ty = x % 8 ^ (7 if cell & 0x4000 else 0), y % 8 ^ (7 if cell & 0x8000 else 0)
+                at = start + (cell & 0x3FF) * 32 + 2 * ty
+                planes = (tiles[at], tiles[at + 1], tiles[at + 16], tiles[at + 17])
+                value = sum((plane >> (7 - tx) & 1) << bit for bit, plane in enumerate(planes)), cell >> 10 & 7
+                if colors.setdefault(value, picture[x, y]) != picture[x, y]:
+                    raise ValueError(f"Game Over for {name} differs at {x},{y}")
+
+    # Battle swirls: upstream draws the inside of each frame's windows in black.
+    pictures = sorted((project / "Swirls").rglob("*.png"), key=lambda p: (int(p.parent.name), int(p.stem)))
+    for i, path in enumerate(pictures):
+        data, pos = bytes(assets[f"swirls/{i}.swirl"]), 1
+        size, lines = (4 if data[0] & 7 == 4 else 2), []
+        while data[pos] and len(lines) < 224:
+            each, count = data[pos] & 0x80, data[pos] & 0x7F or 128
+            pos += 1
+            for _ in range(count):
+                lines.append(data[pos : pos + size])
+                pos += size if each else 0
+            pos += 0 if each else size
+        lines += [b"\xff\0"] * (224 - len(lines))
+        picture = Image.open(path).convert("L").load()
+        for y, line in enumerate(lines[:224]):
+            for x in range(256):
+                inside = any(line[k] <= x <= line[k + 1] for k in range(0, len(line), 2))
+                if inside == (picture[x, y] > 127):
+                    raise ValueError(f"swirl frame {i} differs at {x},{y}")
+    print(f"Verified the Game Over pictures and {len(pictures)} swirl frames")
+
+
 def check_screens(image, project, pack):
     """Town map icons, cast names and PSI arrangements follow the Project."""
     from ebtools.hallz.decompress import decompress
@@ -773,6 +840,7 @@ def main():
     check_shops(project, pack)
     check_sprites(project, pack)
     check_battle_sprites(project, pack)
+    check_animations(project, pack)
     check_screens(image, project, pack)
     check_event_scripts(rom, image, project, pack)
     check_text_loads(rom, image)

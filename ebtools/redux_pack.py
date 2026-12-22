@@ -34,7 +34,7 @@ PATCH_NAME = "MaternalBound-Redux.bps"
 FOOTER_MAGIC = b"SVRDX2\0\0"
 FOOTER_SIZE = 16
 # Increase when the imported data changes for the same reference image.
-DATA_REVISION = 25  # battle action text
+DATA_REVISION = 26  # ending and Starman Jr. animations, swirls, Game Over
 # CCScript compiles at $F31000 (upstream Makefile). Relocated text and the
 # tables that follow it run to the end of the 4 MiB image.
 TEXT_REGION = (0xF31000, 0x1000000)
@@ -354,6 +354,10 @@ SCREEN_GRAPHICS = {
     "US/intro/title_screen.arr.lzhal": 0x00EC1D,
     "US/intro/title_screen_letters.gfx.lzhal": 0x00EC49,
     "US/intro/title_screen.pal.lzhal": 0x00ECC6,
+    # Game Over: tiles for Ness and Jeff, arrangement, palette
+    "E1CFAF.gfx.lzhal": 0x04C32F,
+    "E1D5E8.arr.lzhal": 0x04C388,
+    "E1D4F4.pal.lzhal": 0x04C3C3,
     "US/E1AE7C.bin.lzhal": 0x03F492,
     "US/E1AE83.bin.lzhal": 0x00EC83,
     "US/E1AEFD.bin.lzhal": 0x00EC9D,
@@ -362,6 +366,16 @@ SCREEN_GRAPHICS = {
     "US/ending/credits_font.gfx.lzhal": 0x04F1A7,
 }
 GAS_STATION = {"US/intro/gas_station.gfx.lzhal": 0x2C0000, "US/intro/gas_station.arr.lzhal": 0x2BB70D}
+SWIRL_TABLE, SWIRLS = 0x1EE182, 126  # 32-bit pointers to HDMA window tables
+ANIMATION_LOAD = 0x047AB0  # LOADPTR of ANIMATION_SEQUENCE_POINTERS, 8 bytes per entry
+ANIMATION_FRAMES = {
+    "graphics/animations/lightning_reflect.anim.lzhal": (1, 6, 3),
+    "graphics/animations/lightning_strike.anim.lzhal": (2, 7, 16),
+    "graphics/animations/starman_jr_teleport.anim.lzhal": (3, 8, 8),
+    "graphics/animations/boom.anim.lzhal": (4, 2, 16),
+    "graphics/animations/zombies.anim.lzhal": (5, 3, 8),
+    "US/graphics/animations/the_end.anim.lzhal": (6, 2, 8),
+}  # entry, frames, delay: the native player has these built in
 TOWN_MAP_TABLE = 0x202190
 TOWN_MAPS = 6
 ICON_PLACEMENT_LOAD = 0x04D464  # LOADPTR of six pointers to $FF-terminated lists
@@ -484,6 +498,17 @@ def extra_psi_animations(image: bytes) -> bytes:
     return bytes(records + blob)
 
 
+def swirl_table(image: bytes, start: int) -> bytes:
+    """One battle swirl frame: the transfer mode, then an HDMA table up to its 0."""
+    size, pos = (4 if image[start] & 7 == 4 else 2), start + 1
+    while image[pos]:
+        count = image[pos]
+        pos += 1 + size * ((count & 0x7F or 128) if count & 0x80 else 1)
+        if pos - start > 1024:
+            raise ValueError(f"invalid swirl at {start:06X}")
+    return image[start : pos + 1]
+
+
 def import_screens(rom: bytes, image: bytes, assets) -> tuple[dict[str, bytes], dict]:
     """Import the title screens, town maps, PSI arrangements and ending art."""
     from ebtools.hallz.decompress import decompress, get_compressed_data
@@ -500,6 +525,18 @@ def import_screens(rom: bytes, image: bytes, assets) -> tuple[dict[str, bytes], 
 
     out = {key: packed(_load_ptr(image, load)) for key, load in SCREEN_GRAPHICS.items()}
     out.update({key: packed(offset) for key, offset in GAS_STATION.items()})
+    for i in range(SWIRLS):
+        out[f"swirls/{i}.swirl"] = swirl_table(image, pointer(SWIRL_TABLE + 4 * i))
+
+    table = _load_ptr(image, ANIMATION_LOAD)
+    for key, (i, frames, delay) in ANIMATION_FRAMES.items():
+        entry = table + 8 * i
+        tiles, count, wait = struct.unpack_from("<HBB", image, entry + 4)
+        data = packed(pointer(entry))
+        # The native player works out the tile size from the decompressed size.
+        if (count, wait) != (frames, delay) or len(decompress(data)) != tiles + 8 + frames * 1792:
+            raise ValueError(f"unexpected layout of animation {i}")
+        out[key] = data
     for i in range(TOWN_MAPS):
         key = f"town_maps/{i}.bin.lzhal"
         out[key if key in assets else "US/" + key] = packed(pointer(TOWN_MAP_TABLE + 4 * i))

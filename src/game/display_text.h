@@ -65,6 +65,9 @@ void display_text_inline(const uint8_t *script, size_t script_size);
 /* A Redux routine a movement script calls by its native id (bank $00, see
  * ebtools/redux_pack.py ASM_ROUTINES). False when the id is not one. */
 bool redux_script_routine(uint32_t id);
+void redux_letterbox_open(void);
+void redux_letterbox_close(void);
+void redux_letterbox_update(void);
 /* movscr_codes.ccs _ASM_refreshgraphics; handled in callroutine.c, which has
  * the entity. */
 #define REDUX_ROUTINE_REFRESH_GRAPHICS 18u

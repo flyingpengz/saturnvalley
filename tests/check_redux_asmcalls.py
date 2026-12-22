@@ -40,7 +40,7 @@ NO = ["press RIGHT", "wait 30"] + YES
 PICKUP = (
     ["give 90"] + SETUP + CALL + presses("DOWN", "DOWN") + YES + CHOOSE
     + ["press A", "wait 35", "until idle 1600 advance", "flag 645"]
-    + ["until in:SELECTION_MENU 1800 advance", "wait 30"] + YES
+    + ["until in:SELECTION_MENU 1800 advance", "wait 30", "state pickup"] + YES
     + ["until in:SELECTION_MENU 1200 advance", "wait 30"]
     + NO + CHOOSE + NO + CHOOSE + YES
     + ["until idle 1600 advance", "flag 645", "digest", "state stored", "wait 240", "20 UP", "wait 20"]
@@ -58,7 +58,8 @@ def pizza(large):
             + ["press DOWN 2", "wait 20"] * large + ["press A", "wait 40", "until idle 2500 advance", "flag 180", "flag 179"])
 
 
-HANDOFF = ["until in:SELECTION_MENU 14000 advance", "wait 25", "text"] + YES + FINISH + ["flag 180", "flag 179", "digest"]
+HANDOFF = ["until in:SELECTION_MENU 14000 advance", "wait 25", "text", "state charge"] + YES + [
+    FINISH[0], "wait 20", "state finished", "flag 180", "flag 179", "digest"]
 
 # Approach the same Monotoli double door with and without the Fourside flag.
 LOBBY = ["teleport 5656 5984 0", "40 UP", "state entering", "until idle 2000 advance"]
@@ -108,7 +109,7 @@ CASES = {
         ["Ness dug around in the trash", "There is a Broken gadget", "Ness takes it."],
     ),
     "courier": (
-        PICKUP + ORDER + ["until in:SELECTION_MENU 2400 advance", "wait 25", "text"] + YES + RECEIPT,
+        PICKUP + ORDER + ["until in:SELECTION_MENU 2400 advance", "wait 25", "text", "state charge"] + YES + RECEIPT,
         ["[Stored Goods(1)]| Hamburger", "I'm here to deliver your", "Your charge is $18."],
     ),
     # A solid tile forces the real courier to exhaust its route attempts.
@@ -332,6 +333,10 @@ def main():
                 assert text in trace, (name, text)
             if "state finished" in steps:
                 assert len(re.findall(r"STATE finished .*idle=yes", trace)) == steps.count("state finished"), name
+            # data_19.ccs Escargo_Letterbox: bars while the courier talks, then gone.
+            assert not re.search(r"STATE finished .* bars=", trace), name
+            if name == "courier":
+                assert re.search(r"STATE pickup .* bars=39", trace) and re.search(r"STATE charge .* bars=39", trace)
             if name in ("magikraken", "cop"):
                 xp = 79267 if name == "magikraken" else 492
                 assert f"Ness gained {xp} exp." in trace

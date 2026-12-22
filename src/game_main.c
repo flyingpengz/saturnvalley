@@ -375,6 +375,7 @@ void host_process_frame(void) {
      * Assembly updates INIDISP_MIRROR from fade parameters every vblank.
      * Must run before ppu_render_frame so the renderer sees the new brightness. */
     fade_update();
+    redux_letterbox_update();
 
     /* NMI handler: sync palette mirror to CGRAM if upload pending.
      * On the SNES, the NMI handler always checks PALETTE_UPLOAD_MODE

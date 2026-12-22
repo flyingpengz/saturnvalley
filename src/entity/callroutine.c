@@ -134,6 +134,32 @@ static const uint8_t anim_seq_meta[][4] = {
     {0x20, 0x01, 0x02, 0x08},  /* 6: the_end (USA) */
 };
 
+static const AssetId anim_seq_assets[] = {
+    0,  /* NULL placeholder */
+    ASSET_GRAPHICS_ANIMATIONS_LIGHTNING_REFLECT_ANIM_LZHAL,
+    ASSET_GRAPHICS_ANIMATIONS_LIGHTNING_STRIKE_ANIM_LZHAL,
+    ASSET_GRAPHICS_ANIMATIONS_STARMAN_JR_TELEPORT_ANIM_LZHAL,
+    ASSET_GRAPHICS_ANIMATIONS_BOOM_ANIM_LZHAL,
+    ASSET_GRAPHICS_ANIMATIONS_ZOMBIES_ANIM_LZHAL,
+    ASSET_GRAPHICS_ANIMATIONS_THE_END_ANIM_LZHAL,
+};
+
+/* Tile size of each sequence, 0 until it is first decompressed. Redux redraws
+ * 3 and 6 with other sizes, so take it from the data: tiles, 8 bytes of
+ * palette, then the frames. */
+static uint16_t anim_seq_tile_size[7];
+
+/* Decompress a sequence to the scratch buffer. Returns its size, 0 on failure. */
+static size_t anim_seq_decompress(uint16_t id) {
+    const uint8_t *comp = ASSET_DATA(anim_seq_assets[id]);
+    if (!comp) return 0;
+    size_t size = decomp(comp, ASSET_SIZE(anim_seq_assets[id]),
+                         buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
+    size_t rest = BPP2PALETTE_SIZE + (size_t)anim_seq_meta[id][2] * 1792;
+    anim_seq_tile_size[id] = size > rest ? (uint16_t)(size - rest) : read_u16_le(anim_seq_meta[id]);
+    return size;
+}
+
 
 /* PHOTOGRAPHER_CFG_TABLE — loaded from ending/photographer_cfg.bin.
  * Used by SET_PHOTOGRAPHER_POSITION to place the photographer entity. */
@@ -1656,6 +1682,10 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
          * plays bicycle music or updates map music. */
         *out_pc = pc;
         ow.pending_interactions = 0;
+        /* Upstream's pizza and customer texts never close the delivery bars,
+         * which would stay up. The Escargo texts have closed them already. */
+        if (game_variant == GAME_REDUX)
+            redux_letterbox_close();
         ow.overworld_status_suppression = event_flag_get(EVENT_FLAG_WIN_GIEGU) ? 1 : 0;
         if (game_state.walking_style == WALKING_STYLE_BICYCLE) {
             change_music(82);  /* MUSIC::BICYCLE */
@@ -1890,6 +1920,8 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
         ow.pending_interactions = 1;
         disable_other_entity_callbacks();
         change_music(89);  /* MUSIC::DELIVERY */
+        if (game_variant == GAME_REDUX)
+            redux_letterbox_open();  /* data_19.ccs Escargo_Letterbox */
         dismount_bicycle();
         return 0;
     }
@@ -2628,16 +2660,6 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
          *   3=starman_jr_teleport, 4=boom, 5=zombies, 6=the_end */
         *out_pc = pc;
 
-        static const AssetId lasf_anim_assets[] = {
-            0,  /* NULL placeholder */
-            ASSET_GRAPHICS_ANIMATIONS_LIGHTNING_REFLECT_ANIM_LZHAL,
-            ASSET_GRAPHICS_ANIMATIONS_LIGHTNING_STRIKE_ANIM_LZHAL,
-            ASSET_GRAPHICS_ANIMATIONS_STARMAN_JR_TELEPORT_ANIM_LZHAL,
-            ASSET_GRAPHICS_ANIMATIONS_BOOM_ANIM_LZHAL,
-            ASSET_GRAPHICS_ANIMATIONS_ZOMBIES_ANIM_LZHAL,
-            ASSET_GRAPHICS_ANIMATIONS_THE_END_ANIM_LZHAL,
-        };
-
         int16_t lasf_ent = ENT(ert.current_entity_slot);
         uint16_t lasf_id = (uint16_t)entities.var[0][lasf_ent];
 
@@ -2646,19 +2668,14 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
             return 0;
         }
 
-        size_t lasf_comp_sz = ASSET_SIZE(lasf_anim_assets[lasf_id]);
-        const uint8_t *lasf_comp = ASSET_DATA(lasf_anim_assets[lasf_id]);
-        if (!lasf_comp) return 0;
-
-        size_t lasf_dec_sz = decomp(lasf_comp, lasf_comp_sz,
-                                    buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
+        size_t lasf_dec_sz = anim_seq_decompress(lasf_id);
         if (lasf_dec_sz == 0) return 0;
 
-        /* Decompressed data layout (no header — tile_size from metadata table):
+        /* Decompressed data layout (no header, see anim_seq_decompress):
          * [0 .. tile_size-1]: tile graphics
          * [tile_size .. tile_size+7]: palette (BPP2PALETTE_SIZE = 8 bytes, 4 colors)
          * [tile_size+8 ..]: frame tilemap data (1792 bytes per frame) */
-        uint16_t lasf_tile_size = read_u16_le(anim_seq_meta[lasf_id]);
+        uint16_t lasf_tile_size = anim_seq_tile_size[lasf_id];
 
         /* Upload tile graphics to VRAM::TEXT_LAYER_TILES */
         if (lasf_tile_size > 0 && (uint32_t)lasf_tile_size <= lasf_dec_sz) {
@@ -2710,8 +2727,9 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
 
         if (dasf_id == 0 || dasf_id > 6) return 0;
 
-        /* Tile data size from metadata table */
-        uint16_t dasf_tile_size = read_u16_le(anim_seq_meta[dasf_id]);
+        /* Unknown in a fresh process that loaded a state mid-animation */
+        if (!anim_seq_tile_size[dasf_id]) anim_seq_decompress(dasf_id);
+        uint16_t dasf_tile_size = anim_seq_tile_size[dasf_id];
 
         /* Frame tilemap data offset: after tiles + palette (BPP2PALETTE_SIZE=8).
          * Assembly multiplies frame by 1792 to get frame-specific tilemap. */

@@ -34,9 +34,9 @@ Tested on an Android 15 virtual device at both Galaxy Z Fold7 display sizes
 with a virtual Xbox-style gamepad. Physical device testing is still pending.
 [Android build instructions](port/android/README.md)
 
-### Windows v0.4.0
+### Windows v0.4.1
 
-Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.4.0/SaturnValley-Windows-x64.zip)
+Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.4.1/SaturnValley-Windows-x64.zip)
 and launch `SaturnValley.exe`. Windows includes MaternalBound Redux.
 
 **Upgrading on Windows?** Save in game, close SaturnValley and back up
@@ -96,7 +96,8 @@ by scene. A full playthrough is still to come.
 Versions before 0.4.0 had a preview with EarthBound's story and maps. An
 installed preview keeps working and says (Preview) on the selector. **F1 >
 States > Setup & Repair** in EarthBound replaces it with the new version and keeps
-the old data and save as `assets-preview.svpack` and `redux-preview.srm`.
+the old data and save as `assets-preview.svpack` and `redux-preview.srm`. After
+upgrading from 0.4.0, run it once to add the Redux art new in 0.4.1.
 
 Player setup prepares both EarthBound and Redux from the original EarthBound
 ROM and the bundled upstream Redux patch. Windows

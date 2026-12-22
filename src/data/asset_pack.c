@@ -56,7 +56,7 @@ static bool preview_matches(const uint8_t *buf, size_t size) {
  * revision, CRC32 of every earlier byte. Unlike the preview, any data
  * revision up to the supported one loads. */
 #define REDUX_FOOTER_SIZE 16u
-#define REDUX_DATA_REVISION 25u
+#define REDUX_DATA_REVISION 26u
 static const uint8_t redux_reference[20] = {
     0x3a, 0x14, 0x09, 0x0a, 0x38, 0xbb, 0xbd, 0x9c, 0x71, 0x33,
     0xd7, 0x76, 0xa0, 0xbd, 0x51, 0xcd, 0xde, 0x06, 0x51, 0xe5

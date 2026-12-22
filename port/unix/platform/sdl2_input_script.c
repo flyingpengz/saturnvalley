@@ -664,6 +664,8 @@ static void print_state(const char *label) {
     /* Post-battle invulnerability: the party sprites blink every other frame */
     if (ow.player_intangibility_frames)
         printf(" blink=%u", ow.player_intangibility_frames);
+    if (ppu.tm_hdma_active)
+        printf(" bars=%u", bt.letterbox_top_end);
     print_surface(game_state.trodden_tile_type);
     if (game_state.walking_style)
         printf(" walk=%u", game_state.walking_style);

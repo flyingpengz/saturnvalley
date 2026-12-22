@@ -2426,7 +2426,7 @@ void update_battle_screen_effects(void) {
     update_battle_sprite_palette_anim();
 
     /* -- Letterbox ending (post-battle letterbox shrink) -- */
-    if (bt.letterbox_effect_ending && bt.letterbox_top_end) {
+    if (bt.letterbox_effect_ending == 1 && bt.letterbox_top_end) {
         if (bt.letterbox_effect_ending_top < 0x03BB) {
             /* Letterbox fully open */
             bt.letterbox_effect_ending_top = 0;

@@ -2500,14 +2500,60 @@ static void redux_letterbox(uint16_t top, uint16_t bottom) {
     apply_letterbox_to_ppu();
 }
 
+/* Redux moves each bar 3 lines a frame. bt.letterbox_effect_ending holds the
+ * direction: a battle's own bars use 1, and a battle load clears it. */
+enum { LETTERBOX_OPENING = 2, LETTERBOX_CLOSING = 3 };
+#define REDUX_LETTERBOX_HEIGHT 39
+
+void redux_letterbox_open(void) {
+    redux_letterbox(0, SNES_HEIGHT);
+    bt.letterbox_effect_ending = LETTERBOX_OPENING;
+}
+
+void redux_letterbox_close(void) {
+    if (!ppu.tm_hdma_active || !bt.letterbox_top_end) {
+        redux_letterbox(0, SNES_HEIGHT);
+        bt.letterbox_effect_ending = 0;
+        return;
+    }
+    bt.letterbox_effect_ending = LETTERBOX_CLOSING;
+}
+
+static void redux_letterbox_instant(void) {
+    redux_letterbox(40, SNES_HEIGHT - 40);
+    bt.letterbox_effect_ending = 0;
+}
+
+/* Once per frame, from host_process_frame. */
+void redux_letterbox_update(void) {
+    uint16_t top = bt.letterbox_top_end;
+    if (bt.letterbox_effect_ending == LETTERBOX_OPENING) {
+        if (top && !ppu.tm_hdma_active) {  /* a scene change turned the bars off */
+            bt.letterbox_effect_ending = 0;
+            return;
+        }
+        top += 3;
+        if (top >= REDUX_LETTERBOX_HEIGHT) {
+            top = REDUX_LETTERBOX_HEIGHT;
+            bt.letterbox_effect_ending = 0;
+        }
+    } else if (bt.letterbox_effect_ending == LETTERBOX_CLOSING) {
+        top = top > 3 ? top - 3 : 0;
+        if (!top) bt.letterbox_effect_ending = 0;
+    } else {
+        return;
+    }
+    redux_letterbox(top, SNES_HEIGHT - top);
+}
+
 /* A Redux routine called from a movement script (callroutine $42) by the
  * native id the pack builder gave it. The letterbox routines' one-frame
  * waits are left to the script. */
 bool redux_script_routine(uint32_t id) {
     switch (id) {
-    case REDUX_ASM_LETTERBOX_OPEN:    redux_letterbox(39, SNES_HEIGHT - 39); return true;
-    case REDUX_ASM_LETTERBOX_INSTANT: redux_letterbox(40, SNES_HEIGHT - 40); return true;
-    case REDUX_ASM_LETTERBOX_CLOSE:   redux_letterbox(0, SNES_HEIGHT); return true;
+    case REDUX_ASM_LETTERBOX_OPEN:    redux_letterbox_open(); return true;
+    case REDUX_ASM_LETTERBOX_INSTANT: redux_letterbox_instant(); return true;
+    case REDUX_ASM_LETTERBOX_CLOSE:   redux_letterbox_close(); return true;
     default: return false;
     }
 }
@@ -2557,17 +2603,15 @@ static bool redux_asmcall(ScriptReader *r, ModeState *out_init, GameMode *out_mo
     uint16_t frames;
     switch (target) {
     case REDUX_ASM_LETTERBOX_OPEN:
-        /* The original grows the bars 3 lines a frame for 14 frames. The
-         * native version shows the final size and keeps the timing. */
-        redux_letterbox(39, SNES_HEIGHT - 39);
+        redux_letterbox_open();
         frames = 14;
         break;
     case REDUX_ASM_LETTERBOX_INSTANT:
-        redux_letterbox(40, SNES_HEIGHT - 40);
+        redux_letterbox_instant();
         frames = 1;
         break;
     case REDUX_ASM_LETTERBOX_CLOSE:
-        redux_letterbox(0, SNES_HEIGHT);
+        redux_letterbox_close();
         frames = 13;
         break;
     case REDUX_ASM_STAMINA_RESET:
