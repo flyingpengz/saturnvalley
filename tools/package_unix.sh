@@ -11,6 +11,12 @@ set -euo pipefail
 
 version=${1:?usage: tools/package_unix.sh VERSION [OUT_DIR]}
 root=$(cd "$(dirname "$0")/.." && pwd)
+# The game compares its version with the latest release, so the two must agree
+source_version=$(sed -n 's/^#define SV_VERSION "\(.*\)"$/\1/p' "$root/port/unix/platform/sdl2_version.h")
+[ "$version" = "$source_version" ] || {
+    echo "This source is version $source_version. Set SV_VERSION in sdl2_version.h to package $version." >&2
+    exit 1
+}
 system=$(uname -s)
 machine=$(uname -m)
 # MAC_ARCH=x86_64 builds for Intel on an Apple silicon Mac. The setup tool then

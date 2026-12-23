@@ -25,6 +25,9 @@ extern "C" {
 #include "sdl2_audio.h"
 #include "sdl2_portrait.h"
 #include "sdl2_museum.h"
+#include "sdl2_backups.h"
+#include "sdl2_update.h"
+#include "sdl2_version.h"
 extern "C" {
 #include "game_main.h"
 }
@@ -68,6 +71,8 @@ static bool picking_item, focus_picker, focus_give_row; /* Cheats > Give item */
 static void item_picker_close(void);
 static bool choosing_effects, focus_effects, focus_effects_row; /* Video > Screen effects */
 static void effects_page_close(void);
+static bool picking_backup, focus_backups, focus_backups_row; /* States > Backups */
+static void backups_close(void);
 
 /* ---- EarthBound window colours ----
  * The menu uses the colours of the game's text windows for the current
@@ -704,6 +709,7 @@ void menu_set_open(bool want) {
 #endif
     focus_on_open = want;
     picking_item = focus_give_row = false;
+    picking_backup = focus_backups_row = false;
     choosing_effects = focus_effects_row = false;
     /* The pad press that opened the menu (Home, or a held trigger such as
      * fast-forward) must not also move it: no pad navigation until every
@@ -805,6 +811,12 @@ bool menu_handle_event(const SDL_Event *event) {
     if (menu_open && picking_item && event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         if (!event->key.repeat)
             item_picker_close();
+        return true;
+    }
+    if (menu_open && picking_backup && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+        event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            backups_close();
         return true;
     }
     if (menu_open && choosing_effects && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
@@ -1501,7 +1513,9 @@ void menu_root_boundary(void) {
 }
 
 static void draw_states(void) {
-    ImGui::TextWrapped("Save or restore your progress. Loading replaces your current session.");
+    /* The smallest window has no room for it */
+    if (ImGui::GetMainViewport()->Size.y >= ImGui::GetFontSize() * 15)
+        ImGui::TextWrapped("Save or restore your progress. Loading replaces your current session.");
     for (int i = 1; i <= 4; ++i) {
         char prefix[1024], path[1030], label[32] = "Empty";
         if (!slot_name(prefix, sizeof(prefix), i)) {
@@ -1565,6 +1579,124 @@ static void draw_states(void) {
         }
         ImGui::EndDisabled();
         ImGui::PopID();
+    }
+}
+
+/* ---- States > Backups ----
+ * Dated copies of the in-game save (sdl2_backups.h). */
+static SaveBackup backups[BACKUPS_MAX];
+static int backup_count, backup_chosen;
+
+static void backups_close(void) {
+    picking_backup = false;
+    focus_backups_row = true;
+}
+
+/* A row that opens something: a label, and what it is now beside it */
+static bool link_row(const char *label, const char *value) {
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool pressed = ImGui::InvisibleButton(label, ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->AddText(p, ImGui::GetColorU32(ImGuiCol_Text), label);
+    dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), ImGui::GetColorU32(ImGuiCol_Text), value);
+    return pressed;
+}
+
+static void backups_row(void) {
+    if (link_row("Save backups", "Choose...")) {
+        backup_count = backups_list(backups, BACKUPS_MAX);
+        picking_backup = focus_backups = true;
+    }
+    if (focus_backups_row) {
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_backups_row = false;
+    }
+    item_cursor();
+}
+
+static void restore_popup(void) {
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopup("Restore?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
+    ImGui::Text("Go back to %s?", backups[backup_chosen].when);
+    ImGui::TextUnformatted("All three files change. The game restarts.");
+    ImGui::TextUnformatted("Your current save stays in this list.");
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    focus_default_button();
+    item_cursor();
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::Button("Go back")) {
+        ImGui::CloseCurrentPopup();
+        if (backups_restore(backups[backup_chosen].file)) {
+            restart_requested = true;
+            platform_request_quit();
+        } else {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
+                                     "Could not restore that backup. Your save has not changed.", menu_window);
+        }
+    }
+    item_cursor();
+    ImGui::EndPopup();
+}
+
+static void draw_backups(void) {
+    ImGui::TextWrapped("%s", backup_count ? "Your in-game saves from before. Pick one to go back to it."
+                                          : "Nothing here yet. Each time you save in the game, the save before it is kept here.");
+    if (!backup_count)
+        return;
+    const float row = ImGui::GetFrameHeightWithSpacing(), fs = ImGui::GetFontSize();
+    const float room = ImGui::GetMainViewport()->Size.y - ImGui::GetCursorPosY() - 3 * row;
+    bool open = false;
+    ImGui::BeginChild("backups", ImVec2(0, SDL_max(row, SDL_min(room, SDL_min(backup_count, 7) * row))),
+                      ImGuiChildFlags_NavFlattened);
+    for (int i = 0; i < backup_count; ++i) {
+        ImGui::PushID(i);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("backup", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight()),
+                                   ImGuiButtonFlags_EnableNav)) {
+            backup_chosen = i;
+            open = true;
+        }
+        if (focus_backups) {
+            ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+            focus_backups = false;
+        }
+        p = ImVec2(p.x + 0.6f * fs, p.y + ImGui::GetStyle().FramePadding.y);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        dl->AddText(p, ImGui::GetColorU32(ImGuiCol_Text), backups[i].when);
+        dl->AddText(ImVec2(p.x + 8.5f * fs, p.y), ImGui::GetColorU32(ImGuiCol_TextDisabled), backups[i].label);
+        item_cursor(true);
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if (open)
+        ImGui::OpenPopup("Restore?");
+    restore_popup();
+}
+
+/* The version, and a new one if there is one */
+static void update_rows(void) {
+    if (!update_supported())
+        return;
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool pressed = ImGui::InvisibleButton("updates", ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
+    const int step = row_direction();
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImGui::GetWindowDrawList()->AddText(p, ImGui::GetColorU32(ImGuiCol_Text), "Check for updates");
+    update_set_checks(on_off(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), update_checks(), pressed, step));
+    item_cursor();
+    if (const char *version = update_available()) {
+        char text[48];
+        SDL_snprintf(text, sizeof(text), "%s is out", version);
+        if (link_row("Get the new version", text))
+            update_open_page();
+        item_cursor();
     }
 }
 
@@ -1691,6 +1823,8 @@ static void draw_menu(void) {
             if (ImGui::IsKeyPressed(pad_back, false)) {
                 if (picking_item)
                     item_picker_close();
+                else if (picking_backup)
+                    backups_close();
                 else
                     close_requested = true;
             }
@@ -1723,10 +1857,18 @@ static void draw_menu(void) {
         int shown = 0;
         const bool states = SDL_strcmp(tab, "States") == 0;
         if (states) {
-            draw_states();
+            if (picking_backup) {
+                draw_backups();
+            } else {
+                draw_states();
+                if (backups_enabled())
+                    backups_row();
+                update_rows();
+            }
             shown++;
         } else {
             confirm_slot = 0;
+            picking_backup = focus_backups_row = false;
         }
         for (int i = 0; i < SETTING_COUNT; i++) {
             const SettingInfo *info = settings_info((SettingId)i);
@@ -1798,6 +1940,17 @@ static void draw_menu(void) {
                 item_picker_close();
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
+        } else if (picking_backup) {
+            if (ImGui::Button("Back"))
+                backups_close();
+            item_cursor();
+            ImGui::SameLine(0, ImGui::GetFontSize());
+#ifndef __ANDROID__
+            if (ImGui::Button("Open folder"))
+                backups_open_folder();
+            item_cursor();
+            ImGui::SameLine(0, ImGui::GetFontSize());
+#endif
         } else if (!states) {
             if (ImGui::Button("Reset settings")) {
                 for (int i = 0; i < SETTING_COUNT; i++) {
@@ -1813,7 +1966,7 @@ static void draw_menu(void) {
             restart_button(true);
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
-        if (states && allow_setup) {
+        if (states && allow_setup && !picking_backup) {
             restart_button(false, true);
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
@@ -1882,6 +2035,17 @@ static void poll_notice(void) {
         SDL_strlcpy(notice_text, text, sizeof(notice_text));
     }
     notice_until = SDL_GetTicks() + 2500;
+}
+
+/* Once per launch, for players who skip the main menu */
+static void poll_update(void) {
+    static bool told;
+    const char *version = told ? nullptr : update_available();
+    if (!version || notice_until || hint_until || menu_open)
+        return;
+    told = true;
+    SDL_snprintf(notice_text, sizeof(notice_text), "SaturnValley %s is out. Get it in settings, States", version);
+    notice_until = SDL_GetTicks() + 6000;
 }
 
 static void draw_notice(void) {
@@ -1976,6 +2140,7 @@ void menu_render(void) {
         settings_set(SETTING_MENU_HINT_SHOWN, 1);
     }
     poll_notice();
+    poll_update();
     bool notice = notice_until != 0;
     if (notice && SDL_TICKS_PASSED(SDL_GetTicks(), notice_until)) {
         notice_until = 0;

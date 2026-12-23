@@ -78,6 +78,12 @@ the game, it runs `ebtools build-pack` from your `PATH` instead (install it with
 Install the Xcode command line tools and `brew install cmake ninja pkgconf sdl2`,
 then run the same `cmake` commands.
 
+## Set the version
+
+Before packaging a release, change `SV_VERSION` in
+`port/unix/platform/sdl2_version.h`. The game compares it with the latest release on
+GitHub to tell players about a new one, so tag the release `v` plus that number.
+
 ## Package for Linux or macOS
 
     tools/package_unix.sh 0.6.0 out

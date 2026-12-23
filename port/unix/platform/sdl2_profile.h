@@ -1,6 +1,7 @@
 #ifndef SDL2_PROFILE_H
 #define SDL2_PROFILE_H
 
+#include <SDL_rwops.h>
 #include <stdbool.h>
 #include "game/variant.h"
 
@@ -14,6 +15,10 @@ typedef struct {
 extern GameProfile profile;
 bool profile_locate(GameProfile *result, GameVariant variant);
 bool profile_init(GameVariant variant);
+/* A release, not a build from the source */
+bool profile_packaged(void);
+/* A file in the folder both games share */
+SDL_RWops *profile_shared_file(const char *name, const char *mode);
 bool profile_redux_ready(void);
 /* The installed Redux pack is the native port, not the preview. */
 bool profile_redux_native(void);

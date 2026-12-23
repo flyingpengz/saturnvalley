@@ -34,6 +34,7 @@ first time you start. No ROM is included.
 - **Keyboard, mouse and controller.** Rebind everything, and see button prompts
   for Xbox, PlayStation, Switch or keyboard.
 - **Save states.** Four slots and a quick save, alongside the game's own saves.
+- **Save backups.** Dated copies of your in-game saves, and a menu to go back to one.
 - **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
 - **Museum.** Browse the characters, objects and battle art of both games, and
   play their music.

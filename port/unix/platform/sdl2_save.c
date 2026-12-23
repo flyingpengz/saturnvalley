@@ -13,6 +13,9 @@
  * for its ping-pong slots.
  */
 #include "platform/platform.h"
+#include "sdl2_backups.h"
+#include "sdl2_profile.h"
+#include <SDL_timer.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,22 +53,15 @@ size_t platform_save_read(void *dst, size_t offset, size_t size) {
     return read;
 }
 
-/* "<save_file_path>.tmp" -- staged next to the real file so the final
- * rename() is same-directory (required for it to be atomic). */
-static bool make_tmp_path(char *out, size_t out_size) {
-    int n = snprintf(out, out_size, "%s.tmp", save_file_path);
-    return n > 0 && (size_t)n < out_size;
-}
-
 #ifndef _WIN32
-/* Best-effort: fsync the directory holding save_file_path so the rename
+/* Best-effort: fsync the directory holding `path` so the rename
  * itself is durable, not just the file contents. A failure here doesn't
  * undo the write -- the rename already landed on disk by this point,
  * this only protects the directory entry against a second, immediately
  * following crash. */
-static void fsync_containing_dir(void) {
+static void fsync_containing_dir(const char *path) {
     char dir[1024];
-    strncpy(dir, save_file_path, sizeof(dir) - 1);
+    strncpy(dir, path, sizeof(dir) - 1);
     dir[sizeof(dir) - 1] = '\0';
 
     char *slash = strrchr(dir, '/');
@@ -83,8 +79,62 @@ static void fsync_containing_dir(void) {
 }
 #endif
 
-/* Before the first save of a session, keep the file as it was when the
- * game started in "<save>.bak", so a bad session can be undone by hand. */
+/* Write a whole file through "<path>.tmp" beside it. The rename is in one
+ * directory, so it is atomic. */
+bool save_replace_file(const char *path, const void *data, size_t size) {
+    char tmp_path[1200];
+    int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
+    if (n < 0 || (size_t)n >= sizeof(tmp_path))
+        return false;
+
+    FILE *wf = fopen(tmp_path, "wb");
+    if (!wf)
+        return false;
+    size_t written = fwrite(data, 1, size, wf);
+
+    bool ok = (written == size) && (fflush(wf) == 0);
+#ifdef _WIN32
+    if (ok && _commit(_fileno(wf)) != 0) /* durability: the new file must hit stable storage */
+        ok = false;
+#else
+    if (ok && fsync(fileno(wf)) != 0) /* durability: the new file must hit stable storage */
+        ok = false;
+#endif
+    if (fclose(wf) != 0)
+        ok = false;
+    if (!ok) {
+        remove(tmp_path);
+        return false;
+    }
+
+#ifdef _WIN32
+    /* The C runtime's rename() will not replace an existing file on
+     * Windows. MoveFileExW replaces it in one step, so there is no moment
+     * with neither the old save nor the new one on disk. */
+    wchar_t wtmp[1024], wdst[1024];
+    bool moved = MultiByteToWideChar(CP_UTF8, 0, tmp_path, -1, wtmp, 1024) > 0 &&
+                 MultiByteToWideChar(CP_UTF8, 0, path, -1, wdst, 1024) > 0 &&
+                 MoveFileExW(wtmp, wdst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (!moved) {
+        remove(tmp_path);
+        return false;
+    }
+#else
+    if (rename(tmp_path, path) != 0) {
+        remove(tmp_path);
+        return false;
+    }
+#endif
+
+#ifndef _WIN32
+    fsync_containing_dir(path);
+#endif
+    return true;
+}
+
+/* The player's own save gets dated copies (sdl2_backups.h). With a custom path
+ * or a headless run, the file as it was when the game started is kept in
+ * "<save>.bak" before the first save. */
 static bool backed_up;
 
 static void backup_once(void) {
@@ -109,8 +159,35 @@ static void backup_once(void) {
     fclose(in);
 }
 
+static void backup_before_write(void) {
+    /* One save writes several blocks. Copy the file before the first of them,
+     * not halfway through. */
+    static Uint32 last_write;
+    static bool written;
+    Uint32 now = SDL_GetTicks();
+    bool same_save = written && now - last_write < 1000;
+    last_write = now;
+    written = true;
+    if (!backups_enabled())
+        backup_once();
+    else if (!same_save && !backups_keep_current())
+        fprintf(stderr, "Could not back up %s\n", save_file_path);
+}
+
+bool save_uses_profile(void) {
+    return strcmp(save_file_path, profile.save) == 0;
+}
+
+static bool locked; /* a backup was put back: this run's progress must not replace it */
+
+void save_lock(void) {
+    locked = true;
+}
+
 bool platform_save_write(const void *src, size_t offset, size_t size) {
-    backup_once();
+    if (locked)
+        return false;
+    backup_before_write();
     /* Read whatever's on disk now so a write that only touches one
      * SaveBlock copy (or the 2-byte version word) doesn't lose the rest
      * of the file -- callers always write a sub-range, never the whole
@@ -140,57 +217,7 @@ bool platform_save_write(const void *src, size_t offset, size_t size) {
         }
     }
     memcpy(buf + offset, src, size);
-
-    char tmp_path[1024];
-    if (!make_tmp_path(tmp_path, sizeof(tmp_path))) {
-        free(buf);
-        return false;
-    }
-
-    FILE *wf = fopen(tmp_path, "wb");
-    if (!wf) {
-        free(buf);
-        return false;
-    }
-    size_t written = fwrite(buf, 1, buf_size, wf);
+    bool ok = save_replace_file(save_file_path, buf, buf_size);
     free(buf);
-
-    bool ok = (written == buf_size) && (fflush(wf) == 0);
-#ifdef _WIN32
-    if (ok && _commit(_fileno(wf)) != 0) /* durability: the new file must hit stable storage */
-        ok = false;
-#else
-    if (ok && fsync(fileno(wf)) != 0) /* durability: the new file must hit stable storage */
-        ok = false;
-#endif
-    if (fclose(wf) != 0)
-        ok = false;
-    if (!ok) {
-        remove(tmp_path);
-        return false;
-    }
-
-#ifdef _WIN32
-    /* The C runtime's rename() will not replace an existing file on
-     * Windows. MoveFileExW replaces it in one step, so there is no moment
-     * with neither the old save nor the new one on disk. */
-    wchar_t wtmp[1024], wdst[1024];
-    bool moved = MultiByteToWideChar(CP_UTF8, 0, tmp_path, -1, wtmp, 1024) > 0 &&
-                 MultiByteToWideChar(CP_UTF8, 0, save_file_path, -1, wdst, 1024) > 0 &&
-                 MoveFileExW(wtmp, wdst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-    if (!moved) {
-        remove(tmp_path);
-        return false;
-    }
-#else
-    if (rename(tmp_path, save_file_path) != 0) {
-        remove(tmp_path);
-        return false;
-    }
-#endif
-
-#ifndef _WIN32
-    fsync_containing_dir();
-#endif
-    return true;
+    return ok;
 }

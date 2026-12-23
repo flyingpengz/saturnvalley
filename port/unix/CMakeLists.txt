@@ -87,6 +87,9 @@ if(APPLE)
 endif()
 
 target_link_libraries(earthbound earthbound_game)
+if(WIN32)
+    target_link_libraries(earthbound winhttp) # update checks
+endif()
 if(WIN32 AND EB_RUNTIME_ASSETS)
     target_link_libraries(earthbound comdlg32 shell32 gdi32)
 endif()

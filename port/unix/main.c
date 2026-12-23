@@ -8,6 +8,8 @@
 #include "platform/sdl2_menu.h"
 #include "data/asset_pack.h"
 #include "platform/sdl2_profile.h"
+#include "platform/sdl2_backups.h"
+#include "platform/sdl2_update.h"
 #include "platform/sdl2_redux.h"
 #include "platform/sdl2_audio.h"
 #ifdef _WIN32
@@ -360,6 +362,16 @@ int main(int argc, char *argv[]) {
     game_variant = variant;
     platform_save_set_path(save_override ? save_override : profile.save);
     platform_savestate_set_path(NULL);
+#ifdef _WIN32
+    if (variant == GAME_EARTHBOUND && backups_enabled() && profile_packaged()) {
+        char *game_dir = SDL_GetBasePath();
+        if (game_dir)
+            backups_carry_over(game_dir);
+        SDL_free(game_dir);
+    }
+#endif
+    if (!platform_headless)
+        update_start();
 
     if ((video_path || audio_path) && !platform_headless) {
         fprintf(stderr, "--record-video/--record-audio need --headless\n");

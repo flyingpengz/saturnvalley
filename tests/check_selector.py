@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = Path(os.environ.get("EB_BIN") or ROOT / "port/unix/build/isolated/earthbound.exe")
-EARTHBOUND, REDUX, COMPARE, MUSEUM, OPTIONS, QUIT = range(6)
+EARTHBOUND, REDUX, COMPARE, MUSEUM, OPTIONS, QUIT, UPDATE = range(7)
 SIZES = ["256 224", "800 448", "768 672", "1280 720", "1920 1080", "2340 1080", "1080 1920"]
 
 
@@ -164,6 +164,21 @@ CASES = {
         (key("Return"), "museum", 0),
         ([*key("Up"), *key("Return")], "main", MUSEUM),
     ],
+    # A new version adds a row under the bar
+    "update": [
+        (["wait 30", *key("Down")], "main", COMPARE),
+        (key("Down"), "main", UPDATE),
+        (key("Down"), "main", UPDATE),
+        (key("Right"), "main", UPDATE),
+        (key("Up"), "main", COMPARE),
+        (key("Up"), "main", EARTHBOUND),
+        (["size 768 672", "wait 3", f"mouse {3 * 128} {3 * 195}", "wait 3"], "main", UPDATE),
+        ([f"mouse {3 * 229} {3 * 154}", "wait 3"], "main", QUIT),
+        (key("Down"), "main", UPDATE),
+        (key("Escape"), "main", QUIT),
+        ([*key("Left"), *key("Return")], "options", 0),
+        (key("Up"), "options", 5),
+    ],
     "pad-xbox": pad("xbox", "a", "b"),
     "pad-ps5": pad("ps5", "a", "b"),
     "pad-switch2": pad("switch2", "b", "a"),
@@ -182,6 +197,11 @@ def run(name, lines, folder):
         "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1",
     }
     env.pop("SATURNVALLEY_ACTIVE", None)
+    env.pop("SATURNVALLEY_UPDATE_REPLY", None)
+    if name.startswith("update"):
+        reply = folder / "reply.json"
+        reply.write_text('{"tag_name": "v99.0.0"}')
+        env["SATURNVALLEY_UPDATE_REPLY"] = str(reply)
     proc = subprocess.run([str(EXE)], cwd=folder, env=env, capture_output=True, text=True, timeout=60)  # noqa: S603
     assert proc.returncode == 0, f"{name}: exit {proc.returncode}\n{proc.stderr[-1000:]}"
     return [line for line in proc.stdout.splitlines() if line.startswith("SELECTOR")]
@@ -215,6 +235,7 @@ def main():
                 lines += [f"size {size}", "wait 5", f"shot {out.as_posix()}/{size.replace(' ', 'x')}.bmp", "wait 2"]
             shots = run("shots", lines, folder)
             assert sum(" shot ok " in line for line in shots) == len(SIZES), shots
+            run("update-shot", ["size 768 672", "wait 30", f"shot {out.as_posix()}/update.bmp", "wait 2"], folder)
     print(f"{total} navigation checks in {len(CASES)} runs")
     print("selector check passed")
 

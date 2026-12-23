@@ -13,7 +13,8 @@ constexpr SettingId selector_options[] = {
     SETTING_STARTUP_JINGLE, SETTING_SELECTOR_SOUNDS
 };
 
-enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_MUSEUM, ROW_OPTIONS, ROW_QUIT, ROW_COUNT };
+enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_MUSEUM, ROW_OPTIONS, ROW_QUIT,
+       ROW_UPDATE, /* only when there is a new version */ };
 /* Options opens with Remember my choice, then selector_options and Back */
 enum { OPTION_REMEMBER, OPTION_FIRST };
 enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC };
@@ -60,7 +61,7 @@ struct SelectorLayout {
     SelectorLayout(float w, float h, SelectorPage page) : page(page) {
         rows = page == PAGE_OPTIONS ? OPTION_FIRST + IM_ARRAYSIZE(selector_options) + 1 : page == PAGE_COMPARE ? 1 :
                page == PAGE_MUSEUM ? MUSEUM_ROW_GAME + 1 + museum.both : page == PAGE_SPRITES ? museum_columns() * museum_lines() + 1 :
-               page == PAGE_MUSIC ? SONG_ROWS + 1 : (int)ROW_COUNT;
+               page == PAGE_MUSIC ? SONG_ROWS + 1 : ROW_QUIT + 1 + (update_available() != nullptr);
         scale = SDL_min(w / 256.f, h / 224.f);
         if (scale >= 1) scale = SDL_floorf(scale);
         /* The Museum is a step smaller where the window has room to spare */
@@ -90,6 +91,7 @@ struct SelectorLayout {
         case ROW_COMPARE: return {12, 145, 111, 18};
         case ROW_MUSEUM: return {123, 145, 48, 18};
         case ROW_OPTIONS: return {171, 145, 43, 18};
+        case ROW_UPDATE: return {48, 188, 160, 16};
         default: return {214, 145, 30, 18};
         }
     }
@@ -540,10 +542,20 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         status = row == ROW_COMPARE ? "Compare EarthBound and Redux" :
                  row == ROW_MUSEUM ? "Look at sprites and play the music" :
                  row == ROW_OPTIONS ? "Startup, sound and accessibility" :
-                 row == ROW_QUIT ? "Close SaturnValley" : details[row];
+                 row == ROW_QUIT ? "Close SaturnValley" :
+                 row == ROW_UPDATE ? "Opens the download page" : details[row];
+        if (const char *version = update_available()) {
+            char text[48];
+            SDL_snprintf(text, sizeof(text), "Version %s is out. Get it", version);
+            const SDL_Rect r = l.item(ROW_UPDATE);
+            const bool on = row == ROW_UPDATE;
+            highlight(r, 0, on ? fill : contrast ? IM_COL32_BLACK : IM_COL32(18,12,46,215));
+            label(text, r.x + r.w/2.f, r.y, 16, on ? picked : ink);
+        }
     }
-    label(status, 128, page == PAGE_OPTIONS ? 182 : 175, 16, contrast ? IM_COL32_WHITE : gold);
+    label(status, 128, page == PAGE_OPTIONS ? 182 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
 
+    const int foot = l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
     /* Prompts use the same key caps and buttons as F1 */
     if (compare) {
         /* Back is the only item, so it needs no prompt */
@@ -552,7 +564,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
         label("Back", r.x + r.w/2.f, r.y+2, 16, row == l.rows-1 || contrast ? picked : ink);
     } else if (prompt == PROMPT_CLICK || prompt == PROMPT_TAP) {
-        label(prompt == PROMPT_TAP ? "Tap to select" : "Click to select", 128, 203, 16, IM_COL32_WHITE);
+        label(prompt == PROMPT_TAP ? "Tap to select" : "Click to select", 128, foot, 16, IM_COL32_WHITE);
     } else {
         ImGui::PushFont(ImGui::GetFont(), 16*u);
         const bool keys = prompt == PROMPT_KEYS;
@@ -567,7 +579,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             pen.x += (keys ? draw_key_glyph(dl, at, key) : draw_pad_glyph(dl, at, input, pad)).x + 4*u;
         };
         for (int pass = 0; pass < 2; ++pass) {
-            pen = pass ? ImVec2(SDL_roundf(size.x/2 - pen.x/2), l.at(0,viewer ? 201 : 203).y) : ImVec2(0,0);
+            pen = pass ? ImVec2(SDL_roundf(size.x/2 - pen.x/2), l.at(0,viewer ? 201 : foot).y) : ImVec2(0,0);
             if (keys) {
                 button("Arrows", 0, pass);
                 word(viewer ? "Browse" : "Move", pass);
@@ -851,7 +863,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             } else if (!click && (move || slide)) {
                 /* Left and right walk along the cards or the bar; up and down switch between them */
                 const bool bar = row >= ROW_COMPARE;
-                if (move) row = bar ? (row == ROW_COMPARE ? ROW_EARTHBOUND : ROW_REDUX)
+                if (row == ROW_UPDATE) row = move < 0 ? (int)ROW_COMPARE : row;
+                else if (move > 0 && bar && count > ROW_UPDATE) row = ROW_UPDATE;
+                else if (move) row = bar ? (row == ROW_COMPARE ? ROW_EARTHBOUND : ROW_REDUX)
                                     : (row == ROW_EARTHBOUND ? ROW_COMPARE : ROW_MUSEUM);
                 else row = SDL_clamp(row + slide, bar ? (int)ROW_COMPARE : (int)ROW_EARTHBOUND,
                                      bar ? (int)ROW_QUIT : (int)ROW_REDUX);
@@ -863,6 +877,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 continue;
             }
             if (confirm && page == PAGE_MAIN && row == ROW_QUIT) return false;
+            if (confirm && page == PAGE_MAIN && row == ROW_UPDATE) {
+                update_open_page();
+                cue = 1;
+                continue;
+            }
             if (row != ROW_REDUX || page != PAGE_MAIN) rejected = false;
             if (page == PAGE_MUSEUM) {
                 const bool turn = museum.both && row == MUSEUM_ROW_GAME && (confirm || slide);

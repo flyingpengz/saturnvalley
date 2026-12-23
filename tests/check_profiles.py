@@ -57,7 +57,7 @@ platform = root / "port/unix/platform"
 cc = os.environ.get("CC", "gcc")
 flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "sdl2"], text=True))  # noqa: S607
 test = scratch / ("profiles.exe" if os.name == "nt" else "profiles")
-sources = [platform / f"sdl2_{part}.c" for part in ("profile", "save", "savestate", "settings")]
+sources = [platform / f"sdl2_{part}.c" for part in ("backups", "profile", "save", "savestate", "settings")]
 sources.extend([root / "src/data/asset_pack.c", root / "src/game/variant.c"])
 subprocess.run(  # noqa: S603
     [

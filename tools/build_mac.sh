@@ -11,6 +11,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+version=${1:-$(sed -n 's/^#define SV_VERSION "\(.*\)"$/\1/p' "$root/port/unix/platform/sdl2_version.h")}
 tools=$root/build/package/tools
 log=$root/build/mac-build.log
 out=$root/build/mac
@@ -63,7 +64,7 @@ trap 'echo; echo "The build stopped. Everything it printed is in $log" >&2' ERR
     fi
     for arch in "${archs[@]}"; do
         echo "=== $arch"
-        PATH=$tools/bin:$PATH MAC_ARCH=$arch bash "$root/tools/package_unix.sh" "${1:-0.6.1}" "$out"
+        PATH=$tools/bin:$PATH MAC_ARCH=$arch bash "$root/tools/package_unix.sh" "$version" "$out"
         work=$root/build/package
         [ "$arch" = arm64 ] || work+=-$arch
         # A first start without a window, to catch a missing library or a bad signature

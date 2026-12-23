@@ -17,15 +17,17 @@ GUIDE = r"""SATURNVALLEY   /   Windows x64
 
 Use arrows or WASD to move, X to confirm, Z to cancel, Enter to pause and
 F1 for settings and mods. Controllers work too.
-Save in game before restarting. Back up earthbound.srm in your launch
-folder before updating. Extract upgrades to a new folder and copy your
-save there. Keep your original ROM backup.
+Save in game before restarting. To update, extract the new version to a
+new folder beside the old one. It finds your EarthBound save there. If
+it doesn't, copy earthbound.srm from the old folder next to
+SaturnValley.exe. Keep your original ROM backup.
 
 Setup prepares both games. Existing players can reselect their original
 ROM to repair missing Redux data or cancel to continue with EarthBound.
 Under %APPDATA%\SaturnValley, EarthBound uses SaturnValley and Redux uses
-MaternalBoundRedux. Each has its own settings, assets and mods. Redux saves
-are in its profile. No ROM or save is included.
+MaternalBoundRedux. Each has its own save, settings, assets and mods.
+F1, States, Save backups goes back to an earlier save. No ROM or save is
+included.
 """
 
 
@@ -100,6 +102,12 @@ def main():
         )
     if b"Redux patch: bundled" not in probe.stderr:
         parser.error(f"Setup helper has no Redux patch. Rebuild {helper} with tools/setup_tool/build.py --redux-bps")
+    # The game compares this with the latest release, so a forgotten change
+    # would tell every player to update to what they have.
+    header = (ROOT / "port/unix/platform/sdl2_version.h").read_text()
+    version = header.split('SV_VERSION "')[1].split('"')[0]
+    if version.encode() not in files["SaturnValley.exe"].read_bytes():
+        parser.error(f"The game was not built from this source: it is not version {version}")
     args.zip.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(args.zip, "x", ZIP_DEFLATED) as archive:
         for name, source in files.items():
@@ -111,7 +119,7 @@ def main():
         if args.play:
             args.play.mkdir(parents=True)
             archive.extractall(args.play)
-    print(f"Verified {args.zip} ({args.zip.stat().st_size:,} bytes)")
+    print(f"Verified {args.zip}, version {version} ({args.zip.stat().st_size:,} bytes)")
 
 
 if __name__ == "__main__":

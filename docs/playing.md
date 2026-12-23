@@ -4,11 +4,49 @@ The full guide to setup, saves, controls, settings and mods. For the short versi
 
 ## Upgrading
 
-Save in game, close SaturnValley and back up
-`earthbound.srm` from your launch folder. Extract the ZIP into a new folder
-and copy your save there. The first in-game save of each session
-keeps the previous save as `earthbound.srm.bak`. Manual and quick states can be
-incompatible across versions.
+Save in game and close SaturnValley first. Save states can be incompatible across
+versions, so use an in-game save.
+
+- **Windows, to a version after 0.6.1:** extract the ZIP into a new folder beside
+  the old one and start it. Your EarthBound save is copied from the old folder to
+  the settings folder, where it stays from then on. If your save isn't there, close
+  the game, copy `earthbound.srm` from the old folder next to `SaturnValley.exe`
+  and start it again. The old folder is left as it was.
+- **Windows, to 0.6.1 or earlier:** copy `earthbound.srm` from the old folder to
+  the new one yourself.
+- **Mac and Linux:** replace the old app or AppImage. Nothing else moves.
+
+Your Redux save, settings and mods are always kept.
+
+After 0.6.1, SaturnValley tells you when there is a new version, on the main menu
+and in **F1 > States**. Choosing it opens the download page. It asks GitHub at most
+once a day, sends nothing about you and installs nothing. Turn off **Check for
+updates** in **F1 > States** to stop it. Copies built from the source don't check.
+
+## Where your saves are
+
+| | EarthBound and settings | Redux |
+|---|---|---|
+| Windows | `%APPDATA%\SaturnValley\SaturnValley` | `%APPDATA%\SaturnValley\MaternalBoundRedux` |
+| Mac | `~/Library/Application Support/SaturnValley/SaturnValley` | `~/Library/Application Support/SaturnValley/MaternalBoundRedux` |
+| Linux | `~/.local/share/SaturnValley/SaturnValley` | `~/.local/share/SaturnValley/MaternalBoundRedux` |
+
+The saves are `earthbound.srm` and `redux.srm`. Windows versions up to 0.6.1, and
+copies built from the source, keep `earthbound.srm` in the folder they start from.
+
+## Save backups
+
+Each time you save in the game, the save before it goes into a `backups` folder
+beside it, with its date. The last five are kept, and the last one of each of the
+ten latest days you saved.
+
+To go back to one, open **F1 > States > Save backups** and pick it. This brings back
+all three files from the file select screen and restarts the game. Your current save
+joins the list first, so you can undo it. **Open folder** shows the files, to copy
+them somewhere safe.
+
+With `--save FILE` there is one copy instead, `FILE.bak`, from before the first save
+of each session.
 
 ## Setup and repair
 

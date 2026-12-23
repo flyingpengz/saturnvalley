@@ -8,6 +8,11 @@
 #ifdef __ANDROID__
 #include <sys/stat.h>
 #endif
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wchar.h>
+#endif
 
 GameProfile profile;
 
@@ -25,7 +30,8 @@ bool profile_paths(GameProfile *out, GameVariant variant, const char *pref_dir) 
     snprintf(out->settings, sizeof(out->settings), "%ssettings.ini", pref_dir);
     snprintf(out->pack, sizeof(out->pack), "%sassets.svpack", pref_dir);
     snprintf(out->mods, sizeof(out->mods), "%smods", pref_dir);
-    /* Existing EarthBound installs keep working-directory saves and states. */
+    /* EarthBound's stay in the working directory, except in a release
+     * (profile_init). */
     snprintf(out->save, sizeof(out->save), "%s%s", redux ? pref_dir : "",
              redux ? "redux.srm" : "earthbound.srm");
     snprintf(out->states, sizeof(out->states), "%ssavestate.bin", redux ? pref_dir : "");
@@ -58,10 +64,18 @@ bool profile_locate(GameProfile *result, GameVariant variant) {
     return ok;
 }
 
-/* A macOS app or an AppImage: one read-only file that a desktop starts from
- * any folder, so saves can't stay in the working directory. */
-static bool packaged_app(void) {
+/* A release rather than a build from the source. A macOS app and an AppImage are
+ * one read-only file that a desktop starts from any folder, and each Windows
+ * release goes into a new folder, so saves can't stay in the working directory. */
+bool profile_packaged(void) {
     bool packaged = false;
+#ifdef _WIN32
+    /* tools/package_windows.py names it SaturnValley.exe. Players may rename that. */
+    wchar_t exe[4096];
+    DWORD len = GetModuleFileNameW(NULL, exe, SDL_arraysize(exe));
+    const wchar_t *name = len && len < SDL_arraysize(exe) ? wcsrchr(exe, L'\\') : NULL;
+    packaged = name && _wcsicmp(name + 1, L"earthbound.exe") != 0;
+#endif
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
     char *base = SDL_GetBasePath();
 #ifdef __APPLE__
@@ -80,7 +94,7 @@ static bool packaged_app(void) {
 bool profile_init(GameVariant variant) {
     if (!profile_locate(&profile, variant))
         return false;
-    if (variant == GAME_EARTHBOUND && packaged_app()) {
+    if (variant == GAME_EARTHBOUND && profile_packaged()) {
         /* profile_paths() left room for these names */
         size_t len = strlen(profile.dir);
         const struct { char *path; const char *name; } files[] = {
@@ -112,14 +126,18 @@ bool profile_redux_native(void) {
 #endif
 }
 
-/* Only the launch destination is shared. Never open the other game's INI. */
-static SDL_RWops *choice_file(const char *mode) {
+/* The launch destination and update checks are shared. Never open the other game's INI. */
+SDL_RWops *profile_shared_file(const char *name, const char *mode) {
     char *dir = SDL_GetPrefPath(PROFILE_ORG, "Launcher");
     if (!dir) return NULL;
     char path[1024];
-    int n = snprintf(path, sizeof(path), "%sstartup.game", dir);
+    int n = snprintf(path, sizeof(path), "%s%s", dir, name);
     SDL_free(dir);
     return n > 0 && (size_t)n < sizeof(path) ? SDL_RWFromFile(path, mode) : NULL;
+}
+
+static SDL_RWops *choice_file(const char *mode) {
+    return profile_shared_file("startup.game", mode);
 }
 
 StartupChoice profile_choice(void) {
