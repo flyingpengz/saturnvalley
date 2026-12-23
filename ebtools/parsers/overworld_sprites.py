@@ -411,7 +411,7 @@ def export_all_sprites(
         # Export JSON
         json_data = sg.to_json_dict(name)
         json_path = out_dir / f"{name}.json"
-        json_path.write_text(json.dumps(json_data, indent=2) + "\n")
+        json_path.write_text(json.dumps(json_data, indent=2) + "\n", encoding="utf-8")
 
         count += 1
 
@@ -492,7 +492,7 @@ def pack_sprites(
             continue
 
         try:
-            raw = json.loads(json_path.read_text())
+            raw = json.loads(json_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as e:
             errors.append(f"{json_path.name}: invalid JSON: {e}")
             continue

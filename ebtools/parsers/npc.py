@@ -98,7 +98,7 @@ def export_npcs_json(
 
     config = NpcConfig(npcs=npcs)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write(config.model_dump_json(indent=2))
         f.write("\n")
 
@@ -182,7 +182,7 @@ def parse_npc_config(
     """Parse NPC configuration (17-byte records) to assembly."""
     filename = f"{base_name}.{extension}"
 
-    with (dir / filename).open("w") as out:
+    with (dir / filename).open("w", encoding="utf-8") as out:
         for i in range(0, len(source), RECORD_SIZE):
             entry = source[i : i + RECORD_SIZE]
             if len(entry) < RECORD_SIZE:

@@ -24,7 +24,7 @@ CHARACTERS = ["Ness", "Paula", "Jeff", "Poo"]
 
 def _write_json(path: Path, obj: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w") as f:
+    with path.open("w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2)
         f.write("\n")
 

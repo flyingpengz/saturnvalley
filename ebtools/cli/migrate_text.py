@@ -426,7 +426,7 @@ def export_dialogue_yaml(
         if messages:
             yaml_content = serialize_dialogue_file(messages)
             out_path = dialogue_dir / f"{block_name}.yml"
-            out_path.write_text(yaml_content)
+            out_path.write_text(yaml_content, encoding="utf-8")
             dialogue_count += 1
 
     print(f"Generated {dialogue_count} dialogue YAML files in {dialogue_dir}")
@@ -545,7 +545,7 @@ def _migrate_items(
     compressed_text: dict[int, str] | None,
 ) -> None:
     """Migrate help_text_pointer fields in items.json to inline text."""
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     modified = 0
 
     for item in data.get("items", []):
@@ -560,7 +560,7 @@ def _migrate_items(
         ):
             modified += 1
 
-    json_path.write_text(json.dumps(data, indent=2) + "\n")
+    json_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"  Migrated {modified} item text fields in {json_path}")
 
 
@@ -571,7 +571,7 @@ def _migrate_enemies(
     compressed_text: dict[int, str] | None,
 ) -> None:
     """Migrate text_pointer_1/2 fields in enemies.json to inline text."""
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     modified = 0
 
     for enemy in data.get("enemies", []):
@@ -596,7 +596,7 @@ def _migrate_enemies(
         ):
             modified += 1
 
-    json_path.write_text(json.dumps(data, indent=2) + "\n")
+    json_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"  Migrated {modified} enemy text fields in {json_path}")
 
 
@@ -607,7 +607,7 @@ def _migrate_psi(
     compressed_text: dict[int, str] | None,
 ) -> None:
     """Migrate text_pointer fields in psi_abilities.json to inline text."""
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     modified = 0
 
     for ability in data.get("abilities", []):
@@ -622,7 +622,7 @@ def _migrate_psi(
         ):
             modified += 1
 
-    json_path.write_text(json.dumps(data, indent=2) + "\n")
+    json_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"  Migrated {modified} PSI ability text fields in {json_path}")
 
 
@@ -633,7 +633,7 @@ def _migrate_battle_actions(
     compressed_text: dict[int, str] | None,
 ) -> None:
     """Migrate description_pointer fields in battle_actions.json to inline text."""
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     modified = 0
 
     for action in data.get("actions", []):
@@ -648,7 +648,7 @@ def _migrate_battle_actions(
         ):
             modified += 1
 
-    json_path.write_text(json.dumps(data, indent=2) + "\n")
+    json_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"  Migrated {modified} battle action text fields in {json_path}")
 
 
@@ -661,7 +661,7 @@ def _migrate_npcs(
     NPC text is always complex (event script dialogue), so we replace
     text_pointer with a dialogue_ref label name.
     """
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     modified = 0
 
     for npc in data.get("npcs", []):
@@ -682,5 +682,5 @@ def _migrate_npcs(
             npc["dialogue_ref"] = label
             modified += 1
 
-    json_path.write_text(json.dumps(data, indent=2) + "\n")
+    json_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"  Migrated {modified} NPC dialogue refs in {json_path}")

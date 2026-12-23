@@ -67,7 +67,7 @@ def _dialogue_labels(resources: Path | None = None) -> dict[str, tuple[int, int]
     doc = load_dump_doc(root / "earthbound.yml")
     original = _original_dialogue_label_addrs(doc)
     flat: dict[str, int] = {}
-    for line in (root / "src/data/text_refs.h").read_text().splitlines():
+    for line in (root / "src/data/text_refs.h").read_text(encoding="utf-8").splitlines():
         parts = line.split()
         if line.startswith("#define ") and len(parts) >= 3:
             flat[parts[1]] = int(parts[2].rstrip("u"), 16)

@@ -297,7 +297,7 @@ def export_all_battle_sprites(
             palette_index=pal_idx,
         )
         json_path = out_dir / f"{name}.json"
-        json_path.write_text(meta.model_dump_json(indent=2) + "\n")
+        json_path.write_text(meta.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
         count += 1
 

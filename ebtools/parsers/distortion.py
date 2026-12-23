@@ -29,7 +29,7 @@ def parse_distortion(
     """Parse distortion effect configuration (17-byte records)."""
     filename = f"{base_name}.{extension}"
 
-    with (dir / filename).open("w") as out:
+    with (dir / filename).open("w", encoding="utf-8") as out:
         for i in range(0, len(source), 17):
             entry = source[i : i + 17]
             if len(entry) < 17:

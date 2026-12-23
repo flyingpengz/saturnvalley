@@ -168,7 +168,7 @@ def extract(
 
         # Write manifest of binary asset files for the C port's embedded asset pipeline
         manifest_path = out_path / "assets.manifest"
-        manifest_path.write_text("\n".join(sorted(binary_assets)) + "\n")
+        manifest_path.write_text("\n".join(sorted(binary_assets)) + "\n", encoding="utf-8")
         print(f"Wrote {manifest_path} ({len(binary_assets)} binary assets)")
 
     # Export developer-friendly PNG spritesheets (after temp dir is closed)

@@ -52,7 +52,7 @@ def export_swirls_json(bin_dir: Path, output_path: Path) -> int:
 
     config = SwirlConfig(swirls=swirls)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(config.model_dump_json(indent=2) + "\n")
+    output_path.write_text(config.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return len(swirls)
 
 

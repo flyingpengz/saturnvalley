@@ -44,7 +44,7 @@ def parse_staff_text(
                     tmpbuff += f"[{arg:02X}]"
         return tmpbuff
 
-    with (dir / filename).open("w") as out:
+    with (dir / filename).open("w", encoding="utf-8") as out:
         while pos < len(source):
             first = next_byte()
 

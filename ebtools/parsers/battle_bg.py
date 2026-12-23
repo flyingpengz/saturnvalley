@@ -145,7 +145,7 @@ def export_battle_bgs(
             palette_index=pal_idx,
             bits_per_pixel=bpp,
         )
-        (bgs_dir / f"{prefix}.json").write_text(meta.model_dump_json(indent=2) + "\n")
+        (bgs_dir / f"{prefix}.json").write_text(meta.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
         rendered.add(key)
         count += 1
@@ -169,7 +169,7 @@ def pack_battle_bg(
 
     from PIL import Image
 
-    meta = BattleBackgroundMetadata(**json.loads(metadata_json.read_text()))
+    meta = BattleBackgroundMetadata(**json.loads(metadata_json.read_text(encoding="utf-8")))
 
     # Read palette
     colors = load_jasc_pal(pal_path)

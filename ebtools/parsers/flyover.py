@@ -40,8 +40,8 @@ def parse_flyover(
         return val
 
     with (
-        (dir / filename).open("w") as out_file,
-        (dir / symbol_filename).open("w") as symbol_file,
+        (dir / filename).open("w", encoding="utf-8") as out_file,
+        (dir / symbol_filename).open("w", encoding="utf-8") as symbol_file,
     ):
 
         def print_label() -> None:

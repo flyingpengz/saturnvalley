@@ -164,7 +164,7 @@ def verify_dialogue_round_trip(
 
     all_messages: list[tuple[Path, dict[str, list[dict]]]] = []
     for yaml_file in yaml_files:
-        messages = deserialize_dialogue_file(yaml_file.read_text())
+        messages = deserialize_dialogue_file(yaml_file.read_text(encoding="utf-8"))
         all_messages.append((yaml_file, messages))
 
     # Build flat label offsets for dialogue labels, seeded with any

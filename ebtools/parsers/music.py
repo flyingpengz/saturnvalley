@@ -24,7 +24,7 @@ def export_music_json(
     """
     # Parse track names from assembly enum
     track_names: dict[int, tuple[str, str]] = {}
-    with asm_path.open() as f:
+    with asm_path.open(encoding="utf-8") as f:
         in_enum = False
         for line in f:
             stripped = line.strip()
@@ -63,7 +63,7 @@ def export_music_json(
         }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         json.dump(tracks, f, indent=4)
         f.write("\n")
 
@@ -75,7 +75,7 @@ def pack_music_dataset(json_path: Path, output_path: Path) -> None:
 
     Writes 3 bytes per track: primary_sample_pack, secondary_sample_pack, sequence_pack.
     """
-    with json_path.open() as f:
+    with json_path.open(encoding="utf-8") as f:
         tracks = json.load(f)
 
     max_id = max(int(k) for k in tracks)
@@ -98,7 +98,7 @@ def generate_music_header(json_path: Path, header_path: Path) -> None:
     Produces #defines for each track and a static MUSIC_TRACK_NAMES array
     (gated by MUSIC_INCLUDE_NAMES) for gen_struct_info.
     """
-    with json_path.open() as f:
+    with json_path.open(encoding="utf-8") as f:
         tracks = json.load(f)
 
     # Find max key to size the array
@@ -170,7 +170,7 @@ def _snake_to_display(name: str) -> str:
 def bootstrap_music_json(asm_path: Path, output_path: Path) -> None:
     """Deprecated: use export_music_json instead."""
     track_names: dict[int, tuple[str, str]] = {}
-    with asm_path.open() as f:
+    with asm_path.open(encoding="utf-8") as f:
         in_enum = False
         for line in f:
             stripped = line.strip()
@@ -193,7 +193,7 @@ def bootstrap_music_json(asm_path: Path, output_path: Path) -> None:
         tracks[str(value)] = {"name": name, "display": display}
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         json.dump(tracks, f, indent=4)
         f.write("\n")
     print(f"Wrote {len(tracks)} music tracks to {output_path}")

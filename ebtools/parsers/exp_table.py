@@ -33,7 +33,7 @@ def export_exp_table_json(data: bytes, output_path: Path) -> None:
 
     config = ExpTable(characters=characters)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write(config.model_dump_json(indent=2))
         f.write("\n")
 

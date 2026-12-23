@@ -72,7 +72,7 @@ def parse_movement(
     def next_le24() -> int:
         return next_byte() | (next_byte() << 8) | (next_byte() << 16)
 
-    with (dir / filename).open("w") as out:
+    with (dir / filename).open("w", encoding="utf-8") as out:
         while pos < len(source):
             cc = next_byte()
 

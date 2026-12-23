@@ -55,7 +55,7 @@ def export_battle_actions_json(data: bytes, output_path: Path) -> None:
 
     config = BattleActionTable(actions=actions)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write(config.model_dump_json(indent=2))
         f.write("\n")
 

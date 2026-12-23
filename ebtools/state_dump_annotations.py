@@ -64,7 +64,7 @@ def _parse_asm_enum(path: Path, enum_name: str) -> dict[int, str]:
     """
     result: dict[int, str] = {}
     inside = False
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped == f".ENUM {enum_name}":
             inside = True

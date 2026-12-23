@@ -20,7 +20,7 @@ def parse_compressed_text(
     """Parse compressed text (null-delimited strings)."""
     filename = f"{base_name}.{extension}"
 
-    with (dir / filename).open("w") as out_file:
+    with (dir / filename).open("w", encoding="utf-8") as out_file:
         for c in source:
             if c == 0x00:
                 out_file.write("\n")

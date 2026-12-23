@@ -49,11 +49,11 @@ def parse_text_data(
     symbol_filename = f"{base_name}.symbols.asm"
 
     stack = ExitStack()
-    out_file = stack.enter_context((dir / filename).open("w"))
+    out_file = stack.enter_context((dir / filename).open("w", encoding="utf-8"))
     out_file_c = None
     if not jp_text:
-        out_file_c = stack.enter_context((dir / uncompressed_filename).open("w"))
-    symbol_file = stack.enter_context((dir / symbol_filename).open("w"))
+        out_file_c = stack.enter_context((dir / uncompressed_filename).open("w", encoding="utf-8"))
+    symbol_file = stack.enter_context((dir / symbol_filename).open("w", encoding="utf-8"))
 
     # State
     pos = 0

@@ -257,12 +257,12 @@ def write_jasc_pal(colors: list[tuple[int, int, int]], path: Path) -> None:
     lines = ["JASC-PAL", "0100", str(len(colors))]
     for r, g, b in colors:
         lines.append(f"{r} {g} {b}")
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def load_jasc_pal(path: Path) -> list[tuple[int, int, int]]:
     """Read a JASC-PAL palette file and return a list of RGB tuples."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     lines = text.strip().splitlines()
     if len(lines) < 3 or lines[0].strip() != "JASC-PAL":
         raise ValueError(f"Not a valid JASC-PAL file: {path}")
@@ -353,7 +353,7 @@ def write_arrangement_json(
     }
     if tile_count is not None:
         data["tile_count"] = tile_count
-    path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    path.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 def read_arrangement_json(path: Path) -> tuple[int, int, list[int], int, int | None]:
@@ -362,7 +362,7 @@ def read_arrangement_json(path: Path) -> tuple[int, int, list[int], int, int | N
     Returns (width, height, entries, tiles_per_row, tile_count).
     tile_count is None if not present.
     """
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     return (
         data["width"],
         data["height"],

@@ -862,7 +862,7 @@ def _pack_dialogue(
     global_byte_pos = 0
 
     for yaml_file in yaml_files:
-        messages = deserialize_dialogue_file(yaml_file.read_text())
+        messages = deserialize_dialogue_file(yaml_file.read_text(encoding="utf-8"))
         all_dialogue.append((yaml_file, messages))
 
         # Dummy offsets for size measurement (LABEL args always compile to 4 bytes)
@@ -972,8 +972,8 @@ def _compute_door_data_entry_offsets(assets_dir: Path) -> set[int] | None:
     if not ptr_path.exists() or not cfg_path.exists():
         return None
 
-    ptr_data = bytes(json.loads(ptr_path.read_text()))
-    cfg_data = bytes(json.loads(cfg_path.read_text()))
+    ptr_data = bytes(json.loads(ptr_path.read_text(encoding="utf-8")))
+    cfg_data = bytes(json.loads(cfg_path.read_text(encoding="utf-8")))
     door_config_base_addr = 0xCF264F
     # door type -> byte offset (within the entry) of the 4-byte text_ptr
     # field, for the door types actually read as text via
@@ -1069,7 +1069,7 @@ def _pack_binary_with_addr_remap(
     """
     import json
 
-    data = bytearray(json.loads(json_path.read_text()))
+    data = bytearray(json.loads(json_path.read_text(encoding="utf-8")))
     patched = 0
     if entry_offsets is not None:
         for i in sorted(entry_offsets):
@@ -1139,7 +1139,7 @@ def _pack_event_script(
     """Pack a single event script byte array with text address remapping."""
     import json
 
-    data = bytearray(json.loads(json_path.read_text()))
+    data = bytearray(json.loads(json_path.read_text(encoding="utf-8")))
     patched = _remap_event_script_text_addrs(data, addr_remap)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_bytes(bytes(data))
@@ -1164,7 +1164,7 @@ def _pack_event_script_combined(
     early_patched = _remap_event_script_text_addrs(early, addr_remap)
 
     # Load main scripts from JSON
-    main = bytearray(json.loads(main_json_path.read_text()))
+    main = bytearray(json.loads(main_json_path.read_text(encoding="utf-8")))
     main_patched = _remap_event_script_text_addrs(main, addr_remap)
 
     combined = early + main

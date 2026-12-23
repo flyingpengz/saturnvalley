@@ -62,7 +62,7 @@ def _matches(text: str, query: str, case_sensitive: bool) -> bool:
 
 def _search_dialogue_yaml(yml_path: Path, query: str, case_sensitive: bool) -> list[str]:
     """Search a dialogue YAML file for text matches, printing results with context."""
-    lines = yml_path.read_text().splitlines()
+    lines = yml_path.read_text(encoding="utf-8").splitlines()
     matches = []
 
     # Find all text lines that match
@@ -186,7 +186,7 @@ def verify(
 
 def _search_items_json(json_path: Path, query: str, case_sensitive: bool) -> list[str]:
     """Search items.json help_text fields."""
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     matches = []
 
     for item in data.get("items", []):
@@ -206,7 +206,7 @@ def _search_items_json(json_path: Path, query: str, case_sensitive: bool) -> lis
 
 def _search_battle_actions_json(json_path: Path, query: str, case_sensitive: bool) -> list[str]:
     """Search battle_actions.json description fields."""
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     matches = []
 
     for action in data.get("actions", []):

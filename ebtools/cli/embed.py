@@ -35,7 +35,7 @@ def _collect_assets(manifest_path: Path, bin_dir: Path, custom_dir: Path) -> dic
     """Collect binary asset files listed in the manifest, with custom_dir overrides."""
     assets: dict[str, Path] = {}
 
-    for line in manifest_path.read_text().splitlines():
+    for line in manifest_path.read_text(encoding="utf-8").splitlines():
         rel_path = line.strip()
         if not rel_path:
             continue
@@ -406,7 +406,7 @@ def embed_registry(
     # --- embedded_assets.inc.c (INCBIN definitions) ---
     inc_path = output_dir / "embedded_assets.inc.c"
     incbin_lines = [f'INCBIN({_path_to_identifier(p)}, "{assets[p].as_posix()}");' for p in sorted_paths]
-    inc_path.write_text(header + "\n" + "\n".join(incbin_lines) + "\n")
+    inc_path.write_text(header + "\n" + "\n".join(incbin_lines) + "\n", encoding="utf-8")
 
     # --- embedded_assets_decl.h (extern declarations for INCBIN symbols) ---
     decl_path = output_dir / "embedded_assets_decl.h"
@@ -416,7 +416,7 @@ def embed_registry(
         decl_lines.append(f"extern const unsigned char {ident}Data[];")
         decl_lines.append(f"extern const unsigned int {ident}Size;")
     decl_lines.extend(["", "#endif /* EMBEDDED_ASSETS_DECL_H */", ""])
-    decl_path.write_text("\n".join(decl_lines))
+    decl_path.write_text("\n".join(decl_lines), encoding="utf-8")
 
     # ===================================================================
     # Direct-access asset system: no global array, zero indirection
@@ -580,7 +580,7 @@ def embed_registry(
     ids_lines.extend(["", "#endif /* ASSET_IDS_H */", ""])
 
     ids_path = output_dir / "asset_ids.h"
-    ids_path.write_text("\n".join(ids_lines))
+    ids_path.write_text("\n".join(ids_lines), encoding="utf-8")
 
     # ===================================================================
     # Generate embedded_assets_array.c (INCBIN definitions + family arrays)
@@ -632,7 +632,7 @@ def embed_registry(
         array_lines.append("")
 
     array_path = output_dir / "embedded_assets_array.c"
-    array_path.write_text("\n".join(array_lines))
+    array_path.write_text("\n".join(array_lines), encoding="utf-8")
 
     # ===================================================================
     # Generate embedded_assets.h (declares AssetEntry + global array)
@@ -657,7 +657,8 @@ def embed_registry(
         extern const AssetEntry embedded_assets[ASSET_COUNT];
 
         #endif /* EMBEDDED_ASSETS_H */
-    """)
+    """),
+        encoding="utf-8",
     )
 
     print(

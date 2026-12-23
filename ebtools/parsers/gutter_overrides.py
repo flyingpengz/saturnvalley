@@ -53,7 +53,7 @@ def pack_gutter_overrides(json_path: Path, out_path: Path) -> int:
     int
         Number of override entries packed.
     """
-    doc = json.loads(json_path.read_text())
+    doc = json.loads(json_path.read_text(encoding="utf-8"))
     entries = doc["overrides"]
     out = bytearray(struct.pack("<H", len(entries)))
     for entry in entries:

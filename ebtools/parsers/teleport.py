@@ -79,7 +79,7 @@ def export_teleport_json(
 
     config = TeleportDestinationTable(destinations=destinations)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write(config.model_dump_json(indent=2))
         f.write("\n")
 
@@ -126,7 +126,7 @@ def export_psi_teleport_json(
 
     config = PsiTeleportDestinationTable(destinations=destinations)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write(config.model_dump_json(indent=2))
         f.write("\n")
 

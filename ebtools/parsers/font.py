@@ -90,7 +90,7 @@ def export_font_png(
         widths=list(width_data[:GLYPH_COUNT]),
     )
     json_path = output_dir / f"{font_name}.json"
-    json_path.write_text(metadata.model_dump_json(indent=2) + "\n")
+    json_path.write_text(metadata.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
 
 def export_all_fonts(bin_dir: Path, output_dir: Path) -> int:

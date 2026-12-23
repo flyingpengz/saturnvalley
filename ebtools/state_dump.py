@@ -111,7 +111,7 @@ def load_struct_info(path: Path | None) -> dict | None:
 
     for p in candidates:
         if p.is_file():
-            with p.open() as f:
+            with p.open(encoding="utf-8") as f:
                 return json.load(f)
 
     return None

@@ -232,7 +232,7 @@ def export_enemies_json(
     config = EnemyConfig(enemies=enemies)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write(config.model_dump_json(indent=2))
         f.write("\n")
 
@@ -285,7 +285,7 @@ def generate_enemies_header(enemies_json_path: Path, header_path: Path) -> None:
     lines.append("")
 
     header_path.parent.mkdir(parents=True, exist_ok=True)
-    header_path.write_text("\n".join(lines))
+    header_path.write_text("\n".join(lines), encoding="utf-8")
 
 
 def pack_enemies(
@@ -418,7 +418,7 @@ def parse_enemy_config(
     """Parse enemy configuration (94-byte records) to assembly."""
     filename = f"{base_name}.{extension}"
 
-    with (dir / filename).open("w") as out:
+    with (dir / filename).open("w", encoding="utf-8") as out:
         for i in range(0, len(source), RECORD_SIZE):
             entry = source[i : i + RECORD_SIZE]
             if len(entry) < RECORD_SIZE:
