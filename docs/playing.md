@@ -1,0 +1,182 @@
+# Playing SaturnValley
+
+The full guide to setup, saves, controls, settings and mods. For the short version, see the [README](../README.md).
+
+## Upgrading
+
+Save in game, close SaturnValley and back up
+`earthbound.srm` from your launch folder. Extract the ZIP into a new folder
+and copy your save there. The first in-game save of each session
+keeps the previous save as `earthbound.srm.bak`. Manual and quick states can be
+incompatible across versions.
+
+## Setup and repair
+
+Choose **Select EarthBound ROM** to browse for your unmodified US .sfc or
+.smc file.
+You can also drop the file onto the setup window.
+Keep the app open while it prepares the game locally. Setup runs automatically
+when required and skips future launches once the data is ready.
+
+To rebuild game data manually, save in game first. Open **F1 > States >
+Setup & Repair** and confirm leaving the game. If your existing data is
+usable, press Esc to keep it.
+Setup leaves your ROM and saves unchanged.
+
+## Choose your game at startup
+
+Choose **EarthBound** or **MaternalBound Redux**. MaternalBound Redux is a built-in game: setup prepares both games
+automatically from your original EarthBound ROM, with no Redux download or
+patch import. Move with the arrow keys and press
+Enter, use the controller D-pad or stick and A, or click an entry.
+
+**What's the difference?** under the two games compares them. **Museum** shows the
+characters, objects and battle art of both games and plays their music.
+
+Open **Options** on the selector to reduce motion, enable high contrast,
+or turn menu music and navigation sounds on or off. These settings
+save immediately. The selector uses the theme from Ness's house and sound effects
+from your game data. F1 > Audio also controls these sounds and master volume.
+
+**Remember my choice** skips the selector on future launches. Save your game
+before using **F1 > Video > Change Game**. Confirm Restart to return to the
+selector once, even with a remembered choice. Cancel keeps the game running.
+To see the selector on every launch, turn off Skip game selector in F1 > Video.
+
+### Built-in Redux setup
+
+This native port of [MaternalBound Redux](https://github.com/ShadowOne333/MaternalBound-Redux)
+has its story, maps, graphics, music and gameplay changes. It was checked scene
+by scene. A full playthrough is still to come.
+
+Versions before 0.4.0 had a preview with EarthBound's story and maps. An
+installed preview keeps working and says (Preview) on the selector. **F1 >
+States > Setup & Repair** in EarthBound replaces it with the new version and keeps
+the old data and save as `assets-preview.svpack` and `redux-preview.srm`. After
+upgrading from 0.4.0, run it once to add the Redux art new in 0.4.1.
+
+Player setup prepares both EarthBound and Redux from the original EarthBound
+ROM and the bundled upstream Redux patch. Windows
+players upgrading an existing installation can select the same ROM to repair
+missing or outdated Redux data. Cancel to continue with EarthBound.
+No separate download or patch selection is needed. The internal builder
+(`ebtools.redux_preview`) remains for development and accuracy tests only.
+
+Each game has independent settings, mods, saves, snapshots, quick states and
+game data. Only the launch destination is shared. Start normally to use the
+selector, or use `--game redux` for direct testing. Custom save, mod, pack and
+ROM paths disable switching to Redux. Headless runs still default to
+EarthBound.
+
+## First launch and game data
+
+You need a ROM of **EarthBound (USA)** dumped from your own cartridge. It must be
+the unmodified US release (SHA-1 `D67A8EF36EF616BC39306AA1B486E1BD3047815A`).
+A copier header is fine.
+
+On Windows, launch `SaturnValley.exe` (`earthbound.exe` in a development build)
+and select your .sfc or .smc file in the first-launch dialog. Cancel to quit
+without setting up the game. For automated setup, pass `--rom FILE`.
+On Linux, put the ROM beside the executable before starting the game.
+
+The first launch takes about a minute while `saturnvalley-setup.exe` builds the
+game data for both EarthBound and MaternalBound Redux from your ROM. It saves
+the EarthBound data to `%APPDATA%\SaturnValley\SaturnValley\assets.svpack` and
+the Redux data to `%APPDATA%\SaturnValley\MaternalBoundRedux\assets.svpack`
+(on Linux, under `~/.local/share/SaturnValley/`). After that the game starts
+straight away. To rebuild the data, delete those files.
+
+## Controls
+
+| Key | Button | What it does |
+|---|---|---|
+| Arrow keys or WASD | D-Pad | Move, navigate menus |
+| X | A | Confirm, talk, open the command menu |
+| Z | B | Cancel, show HP/PP |
+| C | X | Town map |
+| V | Y | Open commands when Context action is enabled. Run in Redux |
+| Q | L | Check / talk |
+| E | R | Bicycle bell |
+| Enter | Start | Start (title screen); pauses and resumes while playing |
+| Right Shift | Select | Same as B |
+| Tab | Right trigger | Toggle fast-forward. |
+| Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
+
+These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
+switches fullscreen. F1 > States offers four manual slots with local save times.
+Choose Save or Load on a slot. Confirm before overwriting a state or loading
+over your current session. F6 and F7 use a separate quick state. F5 turns on debug
+mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
+`debug/`.
+
+## Settings
+
+The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+
+**F1 > Enhancements** has optional conveniences for EarthBound. All but Start
+pauses are off by default, which plays like the original. Changes apply immediately and
+persist under `[gameplay]` in `settings.ini`.
+
+MaternalBound Redux leaves out Run button and Context action, because it has its
+own: hold Y (keyboard V) to run, and A talks and checks.
+
+- **Run button** defaults to Off. Choose Hold or Toggle in F1 > Enhancements.
+  Use Left Shift or the left trigger. Toggle keeps you running
+  until the next press. The game remembers the setting between sessions.
+- **Fast Forward** appears in the upper right while fast-forward is active.
+- **Faster text** shows dialogue at once.
+- **Context action** makes the overworld A action (keyboard X) talk to a
+  person or check an object. With no target it opens the command menu.
+  Y (keyboard V) opens commands directly. L still does a quick check.
+- **Skip reminder calls** skips Dad's periodic two-hour break reminder.
+  Story calls and calls you make are unaffected. A call already in progress
+  finishes normally.
+- **Start pauses** (on by default) freezes the game with a Paused banner;
+  Start again resumes. The SNES game has no use for Start once you are
+  playing, so this changes nothing else.
+
+**F1 > Cheats** works in EarthBound and MaternalBound Redux. Everything there is
+off by default.
+
+- **Infinite HP** and **Infinite PP** keep the party topped up, in and out of battle.
+  Someone already unconscious still needs reviving.
+- **Walk through walls** lets you cross walls, water and people. Doors still work.
+  Step back onto open ground before you turn it off, or you will be stuck in the wall.
+- **No wild enemies** stops roaming enemies from appearing or starting a fight.
+  Story battles still happen.
+- **Battle EXP** gives 2x, 4x or 8x experience.
+- **Add $1,000** puts money in your wallet.
+- **Give item** lists every item in groups such as Weapons, Food and Key items.
+  Left and Right change the group, and typing a name searches them all.
+
+The aspect ratio sets how
+much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),
+16:10 (384x240), 16:9 (400x224, the default) Ultrawide (496x224) or Wide (432x240). A new
+aspect ratio takes effect at the next door or map change. Changes apply at once and are saved to
+`settings.ini` in the same folder as the asset pack
+(`%APPDATA%\SaturnValley\SaturnValley` on Windows). Delete that file to go back
+to the defaults. The menu works with the keyboard (arrows, Enter or Space, Esc),
+the mouse, or a controller (Guide, or Back+Start, opens it).
+
+## Mods
+
+Open F1 and choose Mods. Select a name to view details, then choose Move
+earlier or Move later to change priority. Click On or Off, or use Left and
+Right on a focused row. Choose Restart Game to apply. Save your progress first. The game reopens
+with the same launch options and save path. A ! marks conflicts or skipped files.
+
+Put mod folders in the `mods` folder next to `settings.ini`
+(`%APPDATA%\SaturnValley\SaturnValley\mods` on Windows,
+`~/.local/share/SaturnValley/SaturnValley/mods` on Linux). Each folder is one mod.
+Inside a mod, put an asset file under the same path it has in
+`src/data/runtime/asset_list.txt`. For example,
+`mods/my-mod/US/data/file_select_text_start_new_game.bin` replaces the
+"Start New Game" text. The game uses the mod's file instead of the one from the
+pack. If two mods replace the same file, the mod whose folder name comes later
+in the saved load order wins. New folders load last in case-insensitive
+alphabetical order. Use --no-mods to skip all mods for one launch.
+See [the modding guide](modding.md) for manifests and an example. A file whose path is not an asset path is skipped
+with a message in the console. The files are the compiled files the game loads
+(what `ebtools pack` writes), not the JSON or YAML sources. Use `--mods DIR` to
+use another mods folder. Mods need the runtime asset build (the desktop
+default); a build with embedded assets ignores them.

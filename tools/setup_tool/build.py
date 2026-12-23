@@ -58,7 +58,7 @@ def main() -> int:
     from tools.setup_tool.redux_delta import build_delta
 
     if not args.base_pack.is_file() or not args.redux_pack.is_file():
-        ap.error("Provide verified developer inputs with --base-pack and --redux-pack (see README)")
+        ap.error("Provide verified developer inputs with --base-pack and --redux-pack (see docs/building.md)")
     base = args.base_pack.read_bytes()
     target = args.redux_pack.read_bytes()
     delta = build_delta(base, target)
