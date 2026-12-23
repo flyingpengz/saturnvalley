@@ -79,7 +79,26 @@ def run(folder, game, name, steps, titles=(), *, boot=LOAD, audio=None):
         cwd=folder,
         capture_output=True,
         text=True,
-        timeout=120 if "state ambush" in steps or name in ("lilliput", "pink-cloud", "kraken", "pyramid", "deep-darkness", "lumine", "fire-spring", "milky-well", "boss-loss", "magicant", "meteorite", "giygas", "ending", "book-return") else 45,
+        timeout=120
+        if "state ambush" in steps
+        or name
+        in (
+            "lilliput",
+            "pink-cloud",
+            "kraken",
+            "pyramid",
+            "deep-darkness",
+            "lumine",
+            "fire-spring",
+            "milky-well",
+            "boss-loss",
+            "magicant",
+            "meteorite",
+            "giygas",
+            "ending",
+            "book-return",
+        )
+        else 45,
     )
     trace = proc.stdout + proc.stderr
     script.with_suffix(".log").write_text(trace, encoding="utf-8")
@@ -90,7 +109,9 @@ def run(folder, game, name, steps, titles=(), *, boot=LOAD, audio=None):
         # below check the waypoints.
         head, tail = trace.split("STATE resume", 1)
         checked = head + re.sub(r"UNTIL TIMEOUT after \d+ frames.*", "", tail)
-    assert not proc.returncode and not re.search(r"ERR |TIMEOUT|WARNING|FATAL|WARN: unknown (script ID|callroutine)", checked), script
+    assert not proc.returncode and not re.search(
+        r"ERR |TIMEOUT|WARNING|FATAL|WARN: unknown (script ID|callroutine)", checked
+    ), script
     assert len(re.findall(r"STATE finished .*idle=yes", trace)) == steps.count("state finished"), script
     labels = re.findall(r"WIN w1\*? \[(.*?)\]", trace)
     if "teleport 664 384 0" in steps:
@@ -121,7 +142,7 @@ def opening_route(game, folder, save, first_fight=False, rescue=False):
     # Start at file select with empty SRAM, pick default names and walk
     # through both doors. The first conversation with Mom sends Ness upstairs.
     save.write_bytes(bytes(32768))
-    source = (ROOT / "playtest/autodiff/new-game.play").read_text(encoding="utf-8")
+    source = (ROOT / "playtest/scripts/new-game.play").read_text(encoding="utf-8")
     naming = [
         cmd.strip()
         for line in source.split("---", 1)[1].splitlines()
@@ -153,14 +174,22 @@ def opening_route(game, folder, save, first_fight=False, rescue=False):
         if line.startswith("shot "):
             continue
         opening.append(line)
-        if opening[-len(MENU_TALK):] == MENU_TALK:
-            opening[-len(MENU_TALK):] = [*talk, "wait 75", "text"]
+        if opening[-len(MENU_TALK) :] == MENU_TALK:
+            opening[-len(MENU_TALK) :] = [*talk, "wait 75", "text"]
         if line in ("state pokey", "state woke"):
             opening.append("digest")
     opening += stairs[:6] + ["digest", "31 DOWN+RIGHT", "200 RIGHT", "state knocking", "wait 215", "text"]
     opening += [
-        "until in:SELECTION_MENU 2400 advance", "wait 15", "text", "state choice",
-        "press A", "wait 100", "text", "until idle 3000 advance", "state accepted", "digest",
+        "until in:SELECTION_MENU 2400 advance",
+        "wait 15",
+        "text",
+        "state choice",
+        "press A",
+        "wait 100",
+        "text",
+        "until idle 3000 advance",
+        "state accepted",
+        "digest",
     ]
     titles = ["Mom", "Porky"]
     if first_fight:
@@ -227,8 +256,12 @@ def opening_route(game, folder, save, first_fight=False, rescue=False):
         assert "You look so helpless." in streets and "npc134 " in streets
         assert re.search(r"STATE onett .*idle=yes input=1 .*music=46 .*battle=0 ", streets)
     for stage, pos in (
-        ("bedroom", "8120,1106"), ("finished", "8120,1104"), ("yard", "2656,344"),
-        ("pokey", "2137,252"), ("woke", "8120,1104"), ("accepted", "7759,366"),
+        ("bedroom", "8120,1106"),
+        ("finished", "8120,1104"),
+        ("yard", "2656,344"),
+        ("pokey", "2137,252"),
+        ("woke", "8120,1104"),
+        ("accepted", "7759,366"),
     ):
         assert re.search(rf"STATE {stage} .*idle=yes .*pos=\({pos}\)", trace), (game, stage)
     for stage, pos in (("hall", "7656,1000"), ("stairs", "7472,336")):
@@ -484,7 +517,8 @@ def playtest_saves():
     """The owner's 36 EarthBound playtest saves (git-ignored).
 
     SV_PLAYTEST_SAVES overrides; otherwise playtest/saves in this checkout or,
-    from a worktree, in the main checkout beside the shared .git folder."""
+    from a worktree, in the main checkout beside the shared .git folder.
+    """
     if os.environ.get("SV_PLAYTEST_SAVES"):
         return Path(os.environ["SV_PLAYTEST_SAVES"])
     here = ROOT / "playtest/saves"
@@ -898,7 +932,6 @@ def check_sewer(trace):
         assert "FLAG 904 = 1" in segment and "idle=yes input=1" in segment
         assert scene_inventory(segment) == expected
 
-
     before, gate = reopened.split("STATE rabbits ", 1)
     assert "FLAG 652 = 0" in before
     refusal, rest = gate.split("STATE wrong ", 1)
@@ -984,6 +1017,7 @@ def check_tenda_book(trace, owner, name):
 
 def check_menus(trace):
     """Main menu, Key Items, Tools, the field buttons and all of Jeff's battle tools."""
+
     def part(start, end):
         return trace.split(f"STATE {start} ", 1)[1].split(f"STATE {end} ", 1)[0]
 
@@ -1008,10 +1042,17 @@ def check_menus(trace):
     battle = trace.split("STATE fight ", 1)[1]
     assert "MENU w2| >[Spy kit]" in part("paralyzed", "able") and "Slime" not in part("paralyzed", "able")
     for tool, text in {
-        "Spy kit": "@Jeff spies on", "Slime generator": "the Slime generator!", "Shield killer": "Shield killer!",
-        "Counter-PSI unit": "Counter-PSI unit!", "Neutralizer": "@The effects of PSI on",
-        "Defense shower": "@Poo's defense", "HP-sucker": "@Drained", "Hungry HP-sucker": "Hungry HP-sucker!",
-        "Bazooka": "the Bazooka!", "Heavy bazooka": "the Heavy bazooka!", "Tofu machine": "the Tofu machine!",
+        "Spy kit": "@Jeff spies on",
+        "Slime generator": "the Slime generator!",
+        "Shield killer": "Shield killer!",
+        "Counter-PSI unit": "Counter-PSI unit!",
+        "Neutralizer": "@The effects of PSI on",
+        "Defense shower": "@Poo's defense",
+        "HP-sucker": "@Drained",
+        "Hungry HP-sucker": "Hungry HP-sucker!",
+        "Bazooka": "the Bazooka!",
+        "Heavy bazooka": "the Heavy bazooka!",
+        "Tofu machine": "the Tofu machine!",
     }.items():
         turn = battle.split(f"> {tool}\n", 1)[1].split("STATE turn ", 1)[0]
         assert text in turn, tool
@@ -1092,6 +1133,7 @@ def check_bicycle(folder, boot):
 
 def check_buffs(folder, boot):
     """offense_defense_psi_buff.ccs, expanded_spy_action.ccs and better_condiment_search.ccs."""
+
     def keys(*names):
         return [step for name in names for step in (f"press {name}", "wait 12")]
 
@@ -1126,9 +1168,11 @@ def check_buffs(folder, boot):
 
     # PSI caramel with a salt packet first in the bag: sugar suits it, delisauce suits
     # everything, and without either of them the salt is used.
-    for second, used, taste in ((119, "Sugar packet", "It was pretty good."),
-                                (126, "Jar of delisauce", "It was pretty good."),
-                                (118, "Salt packet", "It didn't taste very good.")):
+    for second, used, taste in (
+        (119, "Sugar packet", "It was pretty good."),
+        (126, "Jar of delisauce", "It was pretty good."),
+        (118, "Salt packet", "It didn't taste very good."),
+    ):
         steps = ["flag 11 1", "teleport 2024 1488 6", "wait 60", "pp 1 20", "give 124 1", f"give {second} 1"]
         steps += ["aux GOODS", "wait 40", "press A", "wait 15", *["press DOWN", "wait 10"] * 2, "press A"]
         steps += ["wait 25", "press A", "wait 30", "press A", "until idle 1500 advance"]
@@ -1138,7 +1182,11 @@ def check_buffs(folder, boot):
     # The last item in the bag: a Lucky sandwich, then the Piggy nose below a truffle.
     last = ["aux GOODS", "wait 40", "press A", "wait 15", *["press DOWN", "wait 10"] * 6, "press A", "wait 25"]
     last += ["press A", "wait 30"]
-    for a, b, effect in ((1107, 2511, r"recovered\s+2\d PP!|recovered\s+1\d PP!"), (13437, 30681, "168 PP!"), (37, 96, "HP")):
+    for a, b, effect in (
+        (1107, 2511, r"recovered\s+2\d PP!|recovered\s+1\d PP!"),
+        (13437, 30681, "168 PP!"),
+        (37, 96, "HP"),
+    ):
         steps = ["flag 11 1", "teleport 2024 1488 6", "wait 60", f"rng {a} {b}", "hp 1 100", "pp 1 20"]
         steps += ["give 226 1", *last, "press A", "until idle 1500 advance"]
         trace = run(folder, "redux", f"sandwich{a}", steps, boot=boot)
@@ -1213,7 +1261,15 @@ def check_music(folder, boot):
     # Battle music starts, and the map's song returns after winning.
     steps = ["flag 11 0", "heal", "teleport 864 8480 4", "wait 60", "note map", "music", "record on"]
     steps += ["egroup 369", "until battle 90 LEFT", "wait 20", "until input 1500", "note fight", "music"]
-    steps += ["ehp 0 1", *["press A", "wait 12"] * 12, "until idle 6000 advance", "wait 240", "note after", "music", "wait 120"]
+    steps += [
+        "ehp 0 1",
+        *["press A", "wait 12"] * 12,
+        "until idle 6000 advance",
+        "wait 240",
+        "note after",
+        "music",
+        "wait 120",
+    ]
     wav = folder / "battle.wav"
     trace = run(folder, "redux", "battle", steps, boot=boot, audio=wav)
     before, fight, after = re.findall(r"^MUSIC (\d+)$", trace, re.M)
@@ -1237,9 +1293,7 @@ def check_running(folder, boot):
     steps += start[1:] + ["setting gameplay.run_button 1", "run on", "60 LEFT", "stamina", "run off"]
     steps += ["setting gameplay.context_action 1", "press Y", "wait 30", "state y", "press X", "wait 50", "state x"]
     trace = run(folder, "redux", "running", steps, boot=boot)
-    seen = [
-        dict(re.findall(r"(\w+)=(\([^)]*\)|\S+)", line)) for line in re.findall(r"^STAMINA (.*)$", trace, re.M)
-    ]
+    seen = [dict(re.findall(r"(\w+)=(\([^)]*\)|\S+)", line)) for line in re.findall(r"^STAMINA (.*)$", trace, re.M)]
     walk, back, ran, tired, held, rested, tired_again, _, ate, tired_last, healed, option = seen
     assert walk["pos"] == "(1942,1488)" and walk["anim"] == "8", walk
     assert ran["pos"] == "(1900,1488)" and ran["anim"] == "5" and ran["gfx"] != walk["gfx"], ran
@@ -1258,6 +1312,7 @@ def check_running(folder, boot):
 
 def check_names(folder, save):
     """Six letters from the keyboard, in the save, and in the menus and battle."""
+
     def keys(*buttons):
         return [step for button in buttons for step in (f"press {button}", "wait 45")]
 
@@ -1303,11 +1358,22 @@ def check_names(folder, save):
         naming += ["press START", "wait 20"]
     trace = run(folder, "redux", "names-new", [], boot=naming + ["wait 300", "state named"])
     shown = re.findall(r"^TEXT w(?:29|3[0-5])\| (.*)$", trace, re.M)
-    assert shown == ["Nestor", "Paulie", "WWWWW", "George", "Rockin", "Favorite food:", "Tortillini", "Coolest thing:", "Rockin"], shown
+    assert shown == [
+        "Nestor",
+        "Paulie",
+        "WWWWW",
+        "George",
+        "Rockin",
+        "Favorite food:",
+        "Tortillini",
+        "Coolest thing:",
+        "Rockin",
+    ], shown
 
 
 def check_equip(trace):
     """The stats match the Status screen, the resistances the item table."""
+
     def note(name):
         part = trace.split(f"> {name}\n", 1)[1]
         return re.split(r"^(?:> |STATE )", part, maxsplit=1, flags=re.M)[0]
@@ -1331,7 +1397,7 @@ def check_equip(trace):
         assert rows(f"equip {char}", 52) == {k: [f"{v}%"] for k, v in zip(kinds, expected)}, char
     # The HP/PP and money windows make room; the list empties the window behind it.
     assert "WIN w10" not in note("equip 1") and "WIN w10" in note("menu") and "WIN w45" not in note("menu")
-    assert "MENU w7| >[\"Night pendant]" in note("worn") and "Weapon:" not in note("worn")
+    assert 'MENU w7| >["Night pendant]' in note("worn") and "Weapon:" not in note("worn")
     assert rows("worn", 45) == rows("equip 1", 45) == rows("kept", 45)
     assert rows("worn", 52) == rows("equip 1", 52) == rows("kept", 52)
     before, bare = rows("worn", 45), rows("bare", 45)
@@ -1362,7 +1428,7 @@ def check_library(trace):
     ready = states["repeat"]
     for flag, value in ((126, 1), (89, 0), (102, 0)):
         assert f"FLAG {flag} = {value}" in ready
-    before = scene_inventory(ready[ready.index("FLAG 102"):])
+    before = scene_inventory(ready[ready.index("FLAG 102") :])
     assert 0 not in before[0] and before[1].index(0) == 13 and all(0xA4 not in items for items in before)
     assert "pos=(8104,488)" in states["foyer"]
     assert "npc100 " in states["man"]
@@ -1381,7 +1447,7 @@ def check_library(trace):
     assert "You found" not in found
     assert "npc98 " in states["desk"] and "Please return our book" in states["desk"]
     # Trade that same book with the elder, then collect the Bag of Dragonite.
-    check_tenda_book(trace[trace.index("STATE asked "):], 1, "Paula")
+    check_tenda_book(trace[trace.index("STATE asked ") :], 1, "Paula")
     gift = states["gift"]
     assert "Since we overcame our" in gift and "Dragonite" in gift and "Null" not in gift
     assert "FLAG 92 = 1" in states["given"]
@@ -1849,8 +1915,16 @@ def check_magicant(trace):
     fight = states["fight"]
     assert "'s Demon hp=1654/1654" in fight and "@Flying Man" in fight and "Demon stopped moving!" in fight
     words = " ".join(re.sub(r"^TEXT w\d+\| ", "", fight, flags=re.M).split())
-    for spot in ("Giant Step", "Lilliput Steps", "Milky Well", "Magnet Hill",
-                 "Rainy Circle", "Pink Cloud", "Lumine Hall", "Fire Spring"):
+    for spot in (
+        "Giant Step",
+        "Lilliput Steps",
+        "Milky Well",
+        "Magnet Hill",
+        "Rainy Circle",
+        "Pink Cloud",
+        "Lumine Hall",
+        "Fire Spring",
+    ):
         assert f"Power of the {spot}!" in words, spot
     assert "@Ness gained 200,000 exp." in words and "the power of Teleport ^." in words
     assert "Go to Saturn Valley now!)" in words and "What's waiting for us there?" in words
@@ -2027,8 +2101,17 @@ def story_scene(scene, folder, save):
         save.write_bytes(bytes(32768))
         boot = name_all(BOOT)
         # Daytime Onett with key items, Sound Stone and Town Map.
-        steps = ["until idle 600", "flag 11 1", "flag 469 1", "flag 531 1", "flag 304 1",
-                 "flag 781 1", "flag 34 1", "flag 511 1", "flag 73 0"]
+        steps = [
+            "until idle 600",
+            "flag 11 1",
+            "flag 469 1",
+            "flag 531 1",
+            "flag 304 1",
+            "flag 781 1",
+            "flag 34 1",
+            "flag 511 1",
+            "flag 73 0",
+        ]
     if scene == "names":
         return check_names(folder, save)
     if scene == "running":
@@ -2059,11 +2142,14 @@ def story_scene(scene, folder, save):
         steps.extend(route.read_text(encoding="ascii").splitlines())
     if scene == "book-return":
         # Skip the credits: branch off once Paula is home.
-        steps = steps[: steps.index("# Mom, the album, the cast and the credits.")] + steps[steps.index("state final") + 1 :]
+        steps = (
+            steps[: steps.index("# Mom, the album, the cast and the credits.")]
+            + steps[steps.index("state final") + 1 :]
+        )
     if scene == "library":
         # The book lands in Paula's bag; pick it from there for the trade.
         at = steps.index("note owner")
-        steps[at:at + 1] = ["press RIGHT", "wait 25"]
+        steps[at : at + 1] = ["press RIGHT", "wait 25"]
     trace = "" if scene == "tenda-book" else run(folder, "redux", scene, steps, SCENE_TITLES[scene], boot=boot)
     if scene == "return-bus":
         return check_return_bus(trace)
@@ -2121,7 +2207,7 @@ def story_scene(scene, folder, save):
             save.write_bytes(source.read_bytes())
             pick = ["press RIGHT", "wait 25"] * owner
             at = steps.index("note owner")
-            trade = [f"give 164 {owner + 1}"] + steps[:at] + pick + steps[at + 1:]
+            trade = [f"give 164 {owner + 1}"] + steps[:at] + pick + steps[at + 1 :]
             check_tenda_book(run(folder, "redux", f"tenda-book-{name}", trade, boot=boot), owner, name)
         return
     if scene == "deep-darkness":
@@ -2136,9 +2222,19 @@ def story_scene(scene, folder, save):
         save.write_bytes(source.read_bytes())
         decline = steps.index("state offer")
         retry = steps.index("state retry")
-        fare = ["money 79"] + steps[:decline] + [
-            "press A", "until idle 1900 advance", "state short", "flag 217", "flag 11", "money 80",
-        ] + steps[retry:steps.index("state boarding_complete")]
+        fare = (
+            ["money 79"]
+            + steps[:decline]
+            + [
+                "press A",
+                "until idle 1900 advance",
+                "state short",
+                "flag 217",
+                "flag 11",
+                "money 80",
+            ]
+            + steps[retry : steps.index("state boarding_complete")]
+        )
         boundary = run(folder, "redux", "kraken-fare", fare, boot=boot)
         denied, rest = boundary.split("STATE short ", 1)
         assert "You have no money?!" in denied
@@ -2153,7 +2249,9 @@ def story_scene(scene, folder, save):
         check_sewer(trace)
         # Replay just the chest with the Redux Key Items menu enabled.
         save.write_bytes(source.read_bytes())
-        key_steps = ["until idle 600", "flag 781 1", "flag 904"] + steps[steps.index("flag 781") + 1:steps.index("flag 652")]
+        key_steps = ["until idle 600", "flag 781 1", "flag 904"] + steps[
+            steps.index("flag 781") + 1 : steps.index("flag 652")
+        ]
         key_trace = run(folder, "redux", "sewer-key", key_steps, boot=boot)
         before, rest = key_trace.split("STATE carrot ", 1)
         received, reopened = rest.split("STATE reopened ", 1)
@@ -2165,7 +2263,7 @@ def story_scene(scene, folder, save):
         check_museum(trace)
         # Both answers consume the ruby. Replay only through the exhibit door.
         save.write_bytes(source.read_bytes())
-        alternate = steps[:steps.index("state exhibit") + 1]
+        alternate = steps[: steps.index("state exhibit") + 1]
         choice = alternate.index("press A", alternate.index("state omar"))
         alternate[choice:choice] = ["press RIGHT", "wait 25", "text"]
         refusal = run(folder, "redux", "museum-no", alternate, boot=boot)
@@ -2302,10 +2400,18 @@ def travel(game, folder, save):
     redux = game == "redux"
     flags = [68, 136, *range(209, 221)]
     cases = [
-        ("happy", [209, 68, 211], "[Happy Happy] [Threek]" if redux else "[Threed]",
-         "3804,7992" if redux else "5540,9008"),
-        ("dust", [209, 136, 217], "[Dusty Dunes] [Scarabia]" if redux else "[Scaraba]",
-         "1284,10008" if redux else "1220,4208"),
+        (
+            "happy",
+            [209, 68, 211],
+            "[Happy Happy] [Threek]" if redux else "[Threed]",
+            "3804,7992" if redux else "5540,9008",
+        ),
+        (
+            "dust",
+            [209, 136, 217],
+            "[Dusty Dunes] [Scarabia]" if redux else "[Scaraba]",
+            "1284,10008" if redux else "1220,4208",
+        ),
         # Redux (revision 12 headers) gives NPC 191 sprite 216, a smaller
         # sign than US sprite 442, so the run-up stops 24 pixels further on.
         ("collision", [209, 210], "[Twoson]", "2024,1425" if redux and REVISION >= 12 else "2024,1449"),
@@ -2335,14 +2441,18 @@ def travel(game, folder, save):
 
 if __name__ == "__main__":
     scene = sys.argv[1].startswith("--") and sys.argv[1][2:] in SCENE_TITLES
-    seed = None if scene or sys.argv[1] in ("--opening", "--travel", "--first-fight", "--picky") else Path(sys.argv[1]).read_bytes()
+    seed = (
+        None
+        if scene or sys.argv[1] in ("--opening", "--travel", "--first-fight", "--picky")
+        else Path(sys.argv[1]).read_bytes()
+    )
     fight = sys.argv[1] in ("--first-fight", "--picky")
     if (fight or scene) and not PACK:
         raise SystemExit("Redux scenes require REDUX_PACK")
     baseline = None
     folder = Path(tempfile.mkdtemp(dir=EXE.parent, prefix="dialogue-"))
     print(folder)
-    for game in (("redux",) if scene else ("earthbound", "redux")):
+    for game in ("redux",) if scene else ("earthbound", "redux"):
         info = subprocess.check_output([EXE, "--game", game, "--profile-info"], cwd=folder, text=True)  # noqa: S603
         paths = dict(line.split("=", 1) for line in info.splitlines())
         if not Path(paths["pack"]).resolve().parent.parent.name.startswith("SaturnValleyQA"):
@@ -2373,7 +2483,10 @@ if __name__ == "__main__":
                 travel(game, folder, save)
                 continue
             flags = opening_route(
-                game, folder, save, first_fight=fight and game == "redux",
+                game,
+                folder,
+                save,
+                first_fight=fight and game == "redux",
                 rescue=sys.argv[1] == "--picky" and game == "redux",
             )
             flags = story_flags(flags, game)

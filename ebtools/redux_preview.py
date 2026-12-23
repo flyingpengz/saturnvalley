@@ -120,8 +120,10 @@ def pack_assets(pack: bytearray) -> dict[str, memoryview]:
 
 
 def import_fonts(image: bytes, assets) -> None:
-    """CoilSnake moves both font planes. Resolve the live pointer table
-    rather than interpreting the old font offsets as graphics."""
+    """Import both font planes, which CoilSnake moves.
+
+    Resolve the live pointer table rather than reading the old offsets as graphics.
+    """
     for i, name in enumerate(("main", "mrsaturn", "battle", "tiny", "large")):
         widths, gfx, stride, height = struct.unpack_from("<IIHH", image, 0x3F054 + i * 12)
         for suffix, address, size in (("bin", widths, 96), ("gfx", gfx, 96 * stride)):

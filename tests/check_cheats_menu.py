@@ -39,24 +39,95 @@ def shot(name):
 
 ROOM = ["flag 11 1", "teleport 2024 1488 4", "wait 60", "until idle 600", "goods", "money 100"]
 # Keyboard: the tab, the money row, then find an item by typing its name.
-KEYBOARD = [*ROOM, *key("F1"), "wait 10", *key("Right", CHEATS_TAB), *shot("cheats"),
-            *key("Down", 6), *key("Return", 2), *shot("money"), *key("Down"), *key("Return"), *shot("items"),
-            *(line for c in "CASEY" for line in key(c)), *shot("search"),
-            *key("Down"), *key("Return"), *shot("given"), *key("Escape"), *shot("back"), *key("Escape"),
-            "wait 10", "money", "goods", "state end"]
+KEYBOARD = [
+    *ROOM,
+    *key("F1"),
+    "wait 10",
+    *key("Right", CHEATS_TAB),
+    *shot("cheats"),
+    *key("Down", 6),
+    *key("Return", 2),
+    *shot("money"),
+    *key("Down"),
+    *key("Return"),
+    *shot("items"),
+    *(line for c in "CASEY" for line in key(c)),
+    *shot("search"),
+    *key("Down"),
+    *key("Return"),
+    *shot("given"),
+    *key("Escape"),
+    *shot("back"),
+    *key("Escape"),
+    "wait 10",
+    "money",
+    "goods",
+    "state end",
+]
 # Controller: Right on an item turns the page to the next group. Back returns to the cheats, then closes.
-PAD = [*ROOM, "vpad add xbox", "wait 5", *tap("guide"), "wait 10", *tap("rightshoulder", CHEATS_TAB),
-       *tap("dpdown", 7), *tap("a"), *tap("dpright", 2), *shot("food"), *tap("dpdown", 3), *shot("food-row"),
-       *tap("a"), *shot("food-given"), *tap("dpright", 5), *shot("other"), *tap("b", 2), "wait 10", "goods", "state end"]
+PAD = [
+    *ROOM,
+    "vpad add xbox",
+    "wait 5",
+    *tap("guide"),
+    "wait 10",
+    *tap("rightshoulder", CHEATS_TAB),
+    *tap("dpdown", 7),
+    *tap("a"),
+    *tap("dpright", 2),
+    *shot("food"),
+    *tap("dpdown", 3),
+    *shot("food-row"),
+    *tap("a"),
+    *shot("food-given"),
+    *tap("dpright", 5),
+    *shot("other"),
+    *tap("b", 2),
+    "wait 10",
+    "goods",
+    "state end",
+]
 # In a battle, items wait and money does not.
-BATTLE = ["flag 11 0", "heal", "teleport 864 8480 4", "wait 30", "egroup 369", "until battle 90 LEFT", "wait 20",
-          "until input 1500", "goods", "money 100", *key("F1"), "wait 10", *key("Right", CHEATS_TAB), *shot("battle"),
-          *key("Down", 6), *key("Return"), *key("Down"), *key("Return"), *key("Escape"), "wait 5", "money", "goods"]
+BATTLE = [
+    "flag 11 0",
+    "heal",
+    "teleport 864 8480 4",
+    "wait 30",
+    "egroup 369",
+    "until battle 90 LEFT",
+    "wait 20",
+    "until input 1500",
+    "goods",
+    "money 100",
+    *key("F1"),
+    "wait 10",
+    *key("Right", CHEATS_TAB),
+    *shot("battle"),
+    *key("Down", 6),
+    *key("Return"),
+    *key("Down"),
+    *key("Return"),
+    *key("Escape"),
+    "wait 5",
+    "money",
+    "goods",
+]
 # Mouse, in the default 1200x672 window: tab, money, the item list, the next group, its first item.
 # The runs share one settings.ini, so SMALL's window can reach the others: ask for the size.
-MOUSE = ["setting video.aspect 3", "setting video.window_scale 3", *ROOM, *key("F1"), "wait 10",
-         *(line for x, y in ((731, 68), (300, 333), (300, 375), (929, 165), (340, 207)) for line in click(x, y)),
-         *shot("mouse"), *key("Escape", 2), "wait 10", "money", "goods", "state end"]
+MOUSE = [
+    "setting video.aspect 3",
+    "setting video.window_scale 3",
+    *ROOM,
+    *key("F1"),
+    "wait 10",
+    *(line for x, y in ((731, 68), (300, 333), (300, 375), (929, 165), (340, 207)) for line in click(x, y)),
+    *shot("mouse"),
+    *key("Escape", 2),
+    "wait 10",
+    "money",
+    "goods",
+    "state end",
+]
 # The smallest window
 SMALL = ["setting video.aspect 1", "setting video.window_scale 1", *KEYBOARD]
 CASES = {"keyboard": KEYBOARD, "pad": PAD, "battle": BATTLE, "mouse": MOUSE, "small": SMALL}
@@ -69,11 +140,19 @@ def run(folder, game, name):
     script = work / "test.play"
     script.write_text("\n".join([*LOAD, *CASES[name], "quit", ""]), encoding="ascii")
     pack = PACK if game == "redux" else os.environ.get("EB_PACK")
-    env = {**os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy",
-           "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1"}
+    env = {
+        **os.environ,
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1",
+    }
     proc = subprocess.run(  # noqa: S603
         [EXE, "--game", game, "--no-mods", *(["--pack", pack] if pack else []), "--input", script],
-        cwd=work, env=env, capture_output=True, text=True, timeout=120,
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
     trace = proc.stdout + proc.stderr
     (work / "test.log").write_text(trace, encoding="utf-8")
@@ -95,7 +174,11 @@ def main():
         lists = re.findall(r"^GOODS 1:(.*)", trace, re.M)
         gained = [x for x in lists[-1].split() if x not in lists[0].split()]
         if name in ("keyboard", "small"):
-            good = money == [100, 2100] and lists[1].split().count(str(CASEY_BAT)) == lists[0].split().count(str(CASEY_BAT)) + 1 and "idle=yes" in trace.split("STATE end")[1]
+            good = (
+                money == [100, 2100]
+                and lists[1].split().count(str(CASEY_BAT)) == lists[0].split().count(str(CASEY_BAT)) + 1
+                and "idle=yes" in trace.split("STATE end")[1]
+            )
         elif name == "pad":
             good = len(gained) == 1 and "idle=yes" in trace.split("STATE end")[1]
         elif name == "mouse":

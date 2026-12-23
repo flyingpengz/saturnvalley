@@ -37,6 +37,8 @@ args=(
     --inline-suppr
     --suppress=missingIncludeSystem
     -i"$root/src/vendor"
+    -i"$root/port/unix/vendor"
+    --suppress="*:*/port/unix/vendor/*"
     -i"$build"
     --template='{id}:{file}:{line}: {message}'
     -j "$(getconf _NPROCESSORS_ONLN)"

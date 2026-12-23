@@ -1,4 +1,4 @@
-# Host-only battle-math unit test (CODE-QUALITY.md L2). Links libgame built
+# Host-only battle-math unit test. Links libgame built
 # with EB_HOST_TEST, which exposes a few static routines to the test.
 #
 #   cmake -S tests/c -B tests/c/build && cmake --build tests/c/build

@@ -44,7 +44,9 @@ def read_stock(project):
     ids = dict(re.findall(r"define\s+(\w+)\s*=\s*(\d+)", (ccs / "definitions/items.ccs").read_text(encoding="utf-8")))
     ids["NONE"] = "0"
     source = (ccs / "expansion/expand_shops.ccs").read_text(encoding="utf-8").split("NewShopTable:", 1)[1]
-    rows = [[int(ids[name.strip()]) for name in row.split(",")] for row in re.findall(r"ShopDefinition\(([^)]*)\)", source)]
+    rows = [
+        [int(ids[name.strip()]) for name in row.split(",")] for row in re.findall(r"ShopDefinition\(([^)]*)\)", source)
+    ]
     items, item = {}, None
     for line in (project / "item_configuration_table.yml").read_text(encoding="utf-8").splitlines():
         if match := re.match(r"(\d+):", line):
@@ -76,7 +78,7 @@ def main():
     try:
         # A new game per batch, because Ness can carry only so much.
         for start in range(0, len(shops), 12):
-            batch = shops[start:start + 12]
+            batch = shops[start : start + 12]
             steps = ["flag 11 1"]
             for shop, kind, address, menu in batch:
                 row = pick_row(rows[menu[0]], items)

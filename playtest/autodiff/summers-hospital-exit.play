@@ -1,8 +1,0 @@
-# save: 24-Museum
-# Summers hospital: out the street door; the street's NPCs and a Tough Guy spawn in the body
-# (the Tough Guy stands past the 60 collision rows LOAD_MAP_AT_POSITION loads and stays put on the
-# hospital's stale collision). The door's SCREEN_TRANSITION takes hotel-door's extra exit-loop wait
-# lag: 133
-teleport 6735 9704 2; wait 10; until idle 300
----
-200 RIGHT; 400 -

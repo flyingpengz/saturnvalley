@@ -146,8 +146,10 @@ def main():
         names = {name.replace("_", " ") for name in re.findall(r"\[\d+\] (.*?) hp=", found[1])}
         # Four kinds of enemies take the fourth palette, so the colors differ there.
         # Group 422 opens a debug menu, and Ness is a robot against Giygas (475).
-        if len(set(groups[group])) < 4 and group not in (422, 475) and not ness_stands(
-            folder / f"ness{group}.png", project / "SpriteGroups/001.png"
+        if (
+            len(set(groups[group])) < 4
+            and group not in (422, 475)
+            and not ness_stands(folder / f"ness{group}.png", project / "SpriteGroups/001.png")
         ):
             hidden.append(group)
         members = [e for e in dict.fromkeys(groups[group]) if enemies[e]["Name"].replace("`", " ") in names]

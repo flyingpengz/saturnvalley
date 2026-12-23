@@ -217,7 +217,7 @@ enum SelectorPrompt { PROMPT_KEYS, PROMPT_PAD, PROMPT_CLICK, PROMPT_TAP };
 /* By MuseumKind */
 constexpr const char *museum_labels[] = {"Party", "People", "Creatures", "Objects", "Battle art", "Music"};
 
-/* What Redux changes, from its README and redux-coverage.md */
+/* What Redux changes, from its README */
 constexpr const char *selector_compare[][3] = {
     {"Story", "Original text", "New script"},
     {"Look", "Original art", "New sprites"},

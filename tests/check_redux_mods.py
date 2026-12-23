@@ -50,7 +50,10 @@ def main():
         script.write_text("\n".join(steps) + "\n", encoding="ascii")
         proc = subprocess.run(  # noqa: S603
             [EXE, "--game", "redux", "--headless", "--pack", PACK, *extra, "--input", script],
-            cwd=folder, capture_output=True, text=True, timeout=60,
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
         trace = proc.stdout + proc.stderr
         script.with_suffix(".log").write_text(trace, encoding="utf-8")
@@ -79,7 +82,18 @@ def main():
         # In play: Ness's PSI list shows the replaced name.
         source = playtest_saves() / SCENE_SAVES["teleport"] / "earthbound.srm"
         save.write_bytes(source.read_bytes())
-        steps = [*LOAD, "until idle 600", "press X", "wait 50", "press DOWN", "wait 15", "press A", "wait 50", "text", "quit"]
+        steps = [
+            *LOAD,
+            "until idle 600",
+            "press X",
+            "wait 50",
+            "press DOWN",
+            "wait 15",
+            "press A",
+            "wait 50",
+            "text",
+            "quit",
+        ]
         trace = play("psi-name", steps=steps)
         assert "Patchy" in trace and "Lifeup" not in trace, trace[-3000:]
     finally:

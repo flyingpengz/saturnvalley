@@ -10,12 +10,12 @@ from pathlib import Path
 from ebtools.redux import SIZE, TABLES
 from ebtools.redux_reference import (
     FONT_POINTERS,
-    WORLD_SPANS,
-    world_report,
     PREVIEW_TEXT_RANGE,
+    WORLD_SPANS,
     build_reference,
     compare_images,
     layout_report,
+    world_report,
 )
 
 
@@ -63,7 +63,7 @@ class ReferenceTests(unittest.TestCase):
         d = rep["dialogue"]
         self.assertEqual((d["relocated"], d["edited_in_place"], d["unchanged"]), (1, 1, 1))
         self.assertEqual(d["lowest_target"], "0xf31000")
-        self.assertEqual(d["outside_preview_range"], 0 if 0xF31000 < PREVIEW_TEXT_RANGE[1] else 1)
+        self.assertEqual(d["outside_preview_range"], 0 if PREVIEW_TEXT_RANGE[1] > 0xF31000 else 1)
         self.assertTrue(all(f["valid"] for f in rep["fonts"].values()))
 
     def test_jump_outside_expanded_banks_is_not_relocation(self):
@@ -85,7 +85,7 @@ class ReferenceTests(unittest.TestCase):
 
     def test_build_rejects_wrong_rom(self):
         with self.assertRaises(ValueError):
-            build_reference(b"\0" * 0x300000, Path("."))
+            build_reference(b"\0" * 0x300000, Path())
 
 
 if __name__ == "__main__":

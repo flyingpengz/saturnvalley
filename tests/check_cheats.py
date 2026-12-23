@@ -39,7 +39,10 @@ def run(folder, game, name, steps):
     pack = PACK if game == "redux" else os.environ.get("EB_PACK")
     proc = subprocess.run(  # noqa: S603
         [EXE, "--game", game, "--headless", "--no-mods", *(["--pack", pack] if pack else []), "--input", script],
-        cwd=work, capture_output=True, text=True, timeout=60,
+        cwd=work,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
     trace = proc.stdout + proc.stderr
     (work / "test.log").write_text(trace, encoding="utf-8")
@@ -50,8 +53,10 @@ def run(folder, game, name, steps):
 def targets(trace):
     """Each hpt line: [(hp, pp) of every member], [exp of every member]."""
     lines = re.findall(r"^HPT (.*) exp (.*) bank", trace, re.M)
-    return [([tuple(map(int, p)) for p in re.findall(r":(\d+)/(\d+)", hp)], list(map(int, exp.split())))
-            for hp, exp in lines]
+    return [
+        ([tuple(map(int, p)) for p in re.findall(r":(\d+)/(\d+)", hp)], list(map(int, exp.split())))
+        for hp, exp in lines
+    ]
 
 
 def positions(trace):
@@ -62,8 +67,19 @@ LOW = [step for c in (1, 2, 3, 4) for step in (f"hp {c} 9", f"pp {c} 1")]
 ROUNDS = ["press A", "wait 20"] * 35
 CASES = {
     # Nearly out of HP and PP, then a member at 0 HP, then rounds of attacks.
-    "hp-on": ["heal", "hpt", *FIGHT, *LOW, *on("infinite_hp", "infinite_pp"), "wait 60", "hpt",
-              "hp 1 0", *ROUNDS, "hpt", "state end"],
+    "hp-on": [
+        "heal",
+        "hpt",
+        *FIGHT,
+        *LOW,
+        *on("infinite_hp", "infinite_pp"),
+        "wait 60",
+        "hpt",
+        "hp 1 0",
+        *ROUNDS,
+        "hpt",
+        "state end",
+    ],
     "hp-off": ["heal", "hpt", *FIGHT, *LOW, "wait 60", "hpt", "heal", "hp 1 0", *ROUNDS, "hpt", "state end"],
     "poison-on": ["flag 11 1", "status 1 1 5", *on("infinite_hp"), "hp 1 5", "wait 600", "hpt", "state end"],
     "poison-off": ["flag 11 1", "status 1 1 5", "hp 1 25", "wait 200", "hpt"],

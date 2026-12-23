@@ -94,8 +94,6 @@ the rules for changing game logic, read the guides in [docs/](.).
   menus, and a software version of the SNES graphics and sound chips.
 - `port/unix/` is the desktop front end, built on SDL.
 - `ebtools/` reads the ROM and turns its data into the files the game loads.
-- `asm/` is a full disassembly of the original game, used as the reference the C
-  code is checked against.
 
 ## Package a Windows release
 
@@ -117,5 +115,6 @@ or launch the game through Steam, which then presents the controller as an
 Xbox-style pad.
 
 Test the extracted SaturnValley.exe with your own US ROM before publishing.
-Keep these builds private pending the [distribution review](../DISTRIBUTION.md).
+Attach the matching Redux source (the upstream checkout at `ee106660`) to any release
+that includes Redux data. Its GPLv3 license requires it.
 Never re-zip a played folder containing saves or game data.

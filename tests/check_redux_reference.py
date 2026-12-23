@@ -63,8 +63,13 @@ def check_npc_layout(rom, image, project, base_pack, pack):
     changed = 0
     for index, row in rows.items():
         expected = struct.pack(
-            "<BHBHHB", types[row["Type"]], row["Sprite"], directions[row["Direction"]],
-            row["Movement"], row["Event Flag"], show[row["Show Sprite"]],
+            "<BHBHHB",
+            types[row["Type"]],
+            row["Sprite"],
+            directions[row["Direction"]],
+            row["Movement"],
+            row["Event Flag"],
+            show[row["Show Sprite"]],
         )
         pos = base + index * stride
         if image[pos : pos + prefix] != expected:
@@ -159,8 +164,9 @@ def check_tilesets(image, project, pack):
     data = assets["maps/tile_event_control_table.bin"]
     changes = 0
     for group in range(20):
+
         def raw(folder, ext):
-            key = f"maps/{folder}/{group}.{ext}.raw"
+            key = f"maps/{folder}/{group}.{ext}.raw"  # noqa: B023
             return assets[key if key in assets else "US/" + key]
 
         offset = struct.unpack_from("<I", image, 0x2F105B + group * 4)[0] - ROM_BASE
@@ -264,8 +270,11 @@ def check_door_layout(rom, image, project, pack):
             if kind == 2:
                 flag, dy, dx, style = struct.unpack_from("<HHHB", data, offset + 4)
                 if (flag, dx, dy & 0x3FFF, dy >> 14, style) != (
-                    row["Event Flag"], row["Destination X"], row["Destination Y"],
-                    directions[row["Direction"]], row["Style"],
+                    row["Event Flag"],
+                    row["Destination X"],
+                    row["Destination Y"],
+                    directions[row["Direction"]],
+                    row["Style"],
                 ):
                     raise ValueError(f"wrong native destination in sector {sector}")
         total += len(expected)
@@ -311,8 +320,12 @@ def check_sprites(project, pack):
     for i, row in rows.items():
         off = struct.unpack_from("<I", table, 4 * i)[0] - 0xEF1A7F
         head = data[off : off + 9]
-        want = (row["North/South Collision Width"], row["North/South Collision Height"],
-                row["East/West Collision Width"], row["East/West Collision Height"])
+        want = (
+            row["North/South Collision Width"],
+            row["North/South Collision Height"],
+            row["East/West Collision Width"],
+            row["East/West Collision Height"],
+        )
         if tuple(head[4:8]) != want:
             raise ValueError(f"sprite group {i}: collision box differs from source")
         if not row["Length"]:
@@ -331,9 +344,7 @@ def check_sprites(project, pack):
 
 def check_battle_sprites(project, pack):
     """Every enemy shows its Project PNG with its palette, and its map sprite and script."""
-    enemies = yaml.safe_load(
-        (project / "enemy_configuration_table.yml").read_text(encoding="utf-8").expandtabs()
-    )
+    enemies = yaml.safe_load((project / "enemy_configuration_table.yml").read_text(encoding="utf-8").expandtabs())
     assets = pack_assets(bytearray(pack))
     config = bytes(assets["data/enemy_configuration_table.bin"])
     art = bytes(assets["data/battle_sprites_pointers.bin"])
@@ -383,10 +394,16 @@ def check_battle_sprites(project, pack):
                         s = 7 - x
                         v = p0 >> s & 1 | (p1 >> s & 1) << 1 | (p2 >> s & 1) << 2 | (p3 >> s & 1) << 3
                         q = image.getpixel((bx + tile % 4 * 8 + x, by + tile // 4 * 8 + y))
-                        if (v == 0) != (q == 0) or v and colors[v] != tuple(c & 0xF8 for c in source[3 * q : 3 * q + 3]):
+                        if (
+                            (v == 0) != (q == 0)
+                            or v
+                            and colors[v] != tuple(c & 0xF8 for c in source[3 * q : 3 * q + 3])
+                        ):
                             raise ValueError(f"enemy {i} ({path.name}): pixel differs from source")
         checked += 1
-    print(f"battle sprites: {checked} enemies match their PNG ({extra} from the extra sprites), {count} sprites, {palettes} palettes")
+    print(
+        f"battle sprites: {checked} enemies match their PNG ({extra} from the extra sprites), {count} sprites, {palettes} palettes"
+    )
 
 
 def check_animations(project, pack):
@@ -401,8 +418,10 @@ def check_animations(project, pack):
         data = decompress(bytes(assets[key]))
         size = len(data) - 8 - frames * 1792
         tiles = [
-            [[data[16 * t + 2 * y] >> (7 - x) & 1 | (data[16 * t + 2 * y + 1] >> (7 - x) & 1) << 1 for x in range(8)]
-             for y in range(8)]
+            [
+                [data[16 * t + 2 * y] >> (7 - x) & 1 | (data[16 * t + 2 * y + 1] >> (7 - x) & 1) << 1 for x in range(8)]
+                for y in range(8)
+            ]
             for t in range(size // 16)
         ]
         for frame in range(frames):
@@ -528,14 +547,27 @@ def check_screens(image, project, pack):
     def text_of(key, start=0):
         return bytes((c - 0x30) & 0xFF for c in bytes(assets[key])[start:].split(b"\0")[0]).decode("ascii")
 
-    battle = {"Bash": 0, "Goods": 1, "Auto Fight": 2, "PSI": 3, "Defend": 4, "Pray": 5,
-              "Shoot": 6, "Spy": 7, "Run Away": 8, "Mirror": 9, "Do Nothing": 10}
+    battle = {
+        "Bash": 0,
+        "Goods": 1,
+        "Auto Fight": 2,
+        "PSI": 3,
+        "Defend": 4,
+        "Pray": 5,
+        "Shoot": 6,
+        "Spy": 7,
+        "Run Away": 8,
+        "Mirror": 9,
+        "Do Nothing": 10,
+    }
     for label, i in battle.items():
         if text_of("US/data/battle_menu_text.bin", 16 * i) != misc["Battle Menu"][label]:
             raise ValueError(f"battle menu label {label} differs from source")
     # text_misc.yml keeps EarthBound's keys; new_controls.ccs reorders the actions.
     menu = [text_of("US/data/command_window_text.bin", 10 * i) for i in range(6)]
-    if menu != ["Goods", "Equip", "PSI", "Status", "Key Items", "Tools"] or sorted(menu) != sorted(misc["Out of Battle Menu"].values()):
+    if menu != ["Goods", "Equip", "PSI", "Status", "Key Items", "Tools"] or sorted(menu) != sorted(
+        misc["Out of Battle Menu"].values()
+    ):
         raise ValueError(f"main menu labels {menu} differ from source")
     if text_of("data/phone_call_text.bin") != misc["Window Titles"]["Phone Window Title"]:
         raise ValueError("phone window title differs from source")
@@ -566,13 +598,38 @@ def check_screens(image, project, pack):
 # Every short text the pinned image loads from code that reads differently from
 # EarthBound's, by the LOADPTR. Imported ones are in ebtools/redux_pack.py.
 IMPORTED_TEXT_LOADS = {
-    0x012EBA, 0x013432, 0x01945B, 0x01AB1A, 0x01C423, 0x01F70F, 0x01F72A, 0x01F745, 0x01F760, 0x01F77B,
-    0x02378B, 0x023808, 0x0454BF, 0x04E915, 0x04E9B7, 0x04EA60,
+    0x012EBA,
+    0x013432,
+    0x01945B,
+    0x01AB1A,
+    0x01C423,
+    0x01F70F,
+    0x01F72A,
+    0x01F745,
+    0x01F760,
+    0x01F77B,
+    0x02378B,
+    0x023808,
+    0x0454BF,
+    0x04E915,
+    0x04E9B7,
+    0x04EA60,
 }
 # Not texts, dialogue imported elsewhere, or the same text followed by another neighbor.
 OTHER_TEXT_LOADS = {
-    0x012FDA, 0x012FEF, 0x01A163, 0x01DBFC, 0x01F189, 0x01F208, 0x01FB05, 0x01FBB7, 0x01FC69,
-    0x02B1F4, 0x02B21C, 0x03E7BB, 0x03E7CE,
+    0x012FDA,
+    0x012FEF,
+    0x01A163,
+    0x01DBFC,
+    0x01F189,
+    0x01F208,
+    0x01FB05,
+    0x01FBB7,
+    0x01FC69,
+    0x02B1F4,
+    0x02B21C,
+    0x03E7BB,
+    0x03E7CE,
 }
 
 
@@ -598,7 +655,7 @@ def check_text_loads(rom, image):
         if a != b and len(a) > 1 and any(t[:3] and all(0x50 <= c < 0xB0 for c in t[:3]) for t in (a, b)):
             changed.add(load)
     unknown = changed - IMPORTED_TEXT_LOADS - OTHER_TEXT_LOADS
-    if unknown or not IMPORTED_TEXT_LOADS <= changed:
+    if unknown or not changed >= IMPORTED_TEXT_LOADS:
         raise ValueError(f"unexpected text loads {sorted(map(hex, unknown))}, missing {IMPORTED_TEXT_LOADS - changed}")
     print(f"short texts: {len(IMPORTED_TEXT_LOADS)} loads imported")
 
@@ -641,8 +698,10 @@ def check_event_scripts(rom, image, project, pack):
     if c3 != image[0x030000 : 0x030000 + len(c3)]:
         raise ValueError("bank C3 scripts differ from the reference")
     changed = sum(a != b for a, b in zip(c3, rom[0x030000:]))
-    print(f"event scripts: {count} ({len(custom)} new from movement_reloc.ccs), banks "
-          f"{', '.join(f'${b:02X}' for b in sorted(banks))}, {changed} bytes of C3 edits")
+    print(
+        f"event scripts: {count} ({len(custom)} new from movement_reloc.ccs), banks "
+        f"{', '.join(f'${b:02X}' for b in sorted(banks))}, {changed} bytes of C3 edits"
+    )
 
 
 def check_shops(project, pack):
@@ -651,12 +710,19 @@ def check_shops(project, pack):
     items = dict(re.findall(r"define\s+(\w+)\s*=\s*(\d+)", (ccs / "definitions/items.ccs").read_text(encoding="utf-8")))
     items["NONE"] = "0"
     source = (ccs / "expansion/expand_shops.ccs").read_text(encoding="utf-8").split("NewShopTable:", 1)[1]
-    rows = [[int(items[name.strip()]) for name in m.split(",")] for m in re.findall(r"ShopDefinition\(([^)]*)\)", source)]
+    rows = [
+        [int(items[name.strip()]) for name in m.split(",")] for m in re.findall(r"ShopDefinition\(([^)]*)\)", source)
+    ]
     custom = (ccs / "expansion/expand_shops.ccs").read_text(encoding="utf-8").split("NewShopTable:", 1)[0]
-    rows += [[int(items[name.strip()]) for name in m.split(",")] for m in re.findall(r"^\s*ShopDefinition\(([^)]*)\)", custom, re.M)]
+    rows += [
+        [int(items[name.strip()]) for name in m.split(",")]
+        for m in re.findall(r"^\s*ShopDefinition\(([^)]*)\)", custom, re.M)
+    ]
     table = bytes(pack_assets(bytearray(pack[:-16]))["data/store_table.bin"])
     if len(rows) != len(table) // 7 or bytes(sum(rows, [])) != table:
-        raise ValueError(f"store table differs from expand_shops.ccs ({len(rows)} source rows, {len(table) // 7} imported)")
+        raise ValueError(
+            f"store table differs from expand_shops.ccs ({len(rows)} source rows, {len(table) // 7} imported)"
+        )
     print(f"store table: {len(rows)} shops match expand_shops.ccs")
 
 
@@ -699,7 +765,7 @@ def compare(rom, image, pack, report):
             failures.append(f"action {i} differs from the reference")
     # Rows whose text Redux moved must point at it. The others keep their US label.
     us_start = TABLES[1][1]
-    flat = {snes: f for snes, f in _dialogue_labels().values()}
+    flat = dict(_dialogue_labels().values())
     moved = 0
     for i in range(count - 1):  # The Lucky sandwich uses the original food text.
         at = i * stride + 4
@@ -731,7 +797,7 @@ def compare(rom, image, pack, report):
     print("stats growth and five fonts checked")
 
     # Item help and enemy encounter/defeat text point at Redux's text.
-    flat = {snes: f for snes, f in _dialogue_labels(ROOT).values()}
+    flat = dict(_dialogue_labels(ROOT).values())
     pointers = 0
     for name, table, offsets in TEXT_POINTERS:
         _key, start, count, stride = TABLES[table]
@@ -774,7 +840,9 @@ def compare(rom, image, pack, report):
         unwritten += blob[at : at + 5] != struct.pack("<BI", 0x0A, target)
     ends = sorted(s for s, _f in labels.values())
     clobbered = {
-        s for s in ends if any(a != s and a < s + 5 and s < a + 5 for a in starts[max(0, bisect.bisect_left(starts, s) - 1) :][:3])
+        s
+        for s in ends
+        if any(a != s and a < s + 5 and s < a + 5 for a in starts[max(0, bisect.bisect_left(starts, s) - 1) :][:3])
     }
     uncovered, leftovers = 0, set()
     for name in edited:
@@ -794,8 +862,10 @@ def compare(rom, image, pack, report):
         failures.append(f"{unwritten} jumps not written, {uncovered} in-place bytes outside a jump")
     if len(leftovers) > 4:
         failures.append(f"{len(leftovers)} labels with overwritten jumps")
-    print(f"dialogue: {len(edited)} labels edited in place, all inside relocated jumps "
-          f"({len(leftovers)} overwritten label jumps left over)")
+    print(
+        f"dialogue: {len(edited)} labels edited in place, all inside relocated jumps "
+        f"({len(leftovers)} overwritten label jumps left over)"
+    )
     text = blob[region_off : region_off + region_size]
     ref = image[TEXT_REGION[0] - ROM_BASE : TEXT_REGION[1] - ROM_BASE]
     diff = [i for i in range(len(ref)) if text[i] != ref[i]]

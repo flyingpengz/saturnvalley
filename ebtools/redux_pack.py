@@ -62,27 +62,43 @@ _MOONSIDE_HP = bytes.fromhex(  # data_53.ccs Store_HP, Restore_HP, HP_Red_Box, R
 )
 ASM_ROUTINES = (
     # LDA #23, STA $ADAE, LDA #4, STA $ADB0, then the bar loop up to its CMP.
-    (1, "doLetterbox", bytes.fromhex(
-        "a917008daeada904008db0ada90000a0e000485a8db2ad8cb4ad22acd0c2a9020022e829c4225687c07a688888881a1a1ac92800"
-    ), 0),
-    (2, "instantLetterbox", bytes.fromhex(
-        "a917008daeada904008db0ada928008db2ada9b8008db4ad22acd0c2a9020022e829c4225687c06b"
-    ), 0),
-    (3, "closeLetterbox", bytes.fromhex(
-        "a917008daeada904008db0ada92700a0b900485a8db2ad8cb4ad22acd0c2a9020022e829c4225687c07a68c8c8c83a3a3ac90000"
-    ), 0),
+    (
+        1,
+        "doLetterbox",
+        bytes.fromhex(
+            "a917008daeada904008db0ada90000a0e000485a8db2ad8cb4ad22acd0c2a9020022e829c4225687c07a688888881a1a1ac92800"
+        ),
+        0,
+    ),
+    (
+        2,
+        "instantLetterbox",
+        bytes.fromhex("a917008daeada904008db0ada928008db2ada9b8008db4ad22acd0c2a9020022e829c4225687c06b"),
+        0,
+    ),
+    (
+        3,
+        "closeLetterbox",
+        bytes.fromhex(
+            "a917008daeada904008db0ada92700a0b900485a8db2ad8cb4ad22acd0c2a9020022e829c4225687c07a68c8c8c83a3a3ac90000"
+        ),
+        0,
+    ),
     # run_stamina_mechanic.ccs: both timers full (primary $BF, secondary $8F).
     (4, "stamina_reset", bytes.fromhex("e220a9bf8d5032a90f09808d5132c2206b"), 0),
     # ccexpand.ccs CCUseItem: item from argument memory, party leader, slot 0,
     # then into OVERWORLD_USE_ITEM at $C1AFAB.
-    (5, "CCUseItem", bytes.fromhex(
-        "c2310b7b69d0ff5b229efafba506e2208501c220ad919829ff001a852a8504642ca90100852e"
-        "64026424642664284b620600f402005cabafc1"
-    ), 0),
+    (
+        5,
+        "CCUseItem",
+        bytes.fromhex(
+            "c2310b7b69d0ff5b229efafba506e2208501c220ad919829ff001a852a8504642ca90100852e"
+            "64026424642664284b620600f402005cabafc1"
+        ),
+        0,
+    ),
     # cc_effects.ccs doFadeOut: one parameter byte, FADE_OUT(1, speed), wait.
-    (6, "doFadeOut", bytes.fromhex(
-        "a001002232fafbadba9729ff00aaa90100227a88c0ad280029ff00f0034c52e5"
-    ), 0),
+    (6, "doFadeOut", bytes.fromhex("a001002232fafbadba9729ff00aaa90100227a88c0ad280029ff00f0034c52e5"), 0),
     # reset_routine.ccs Reset: reinitialise the CPU and jump to the reset vector code.
     (7, "Reset", bytes.fromhex("a900005ba9ff011ba90000a20000a0000018fbe235c2ca5c0080c0"), 0),
     # psi_battle_anims.ccs In_Battle_Check: LDA BATTLE_MODE_FLAG.
@@ -97,18 +113,26 @@ ASM_ROUTINES = (
     (15, "HP_Red_Box", _MOONSIDE_HP, 0x20),
     (16, "Restore_HP_Box_Palette", _MOONSIDE_HP, 0x45),
     # goods_menu_equip.ccs ASM_Unequip: two parameter bytes (char, slot).
-    (17, "ASM_Unequip", bytes.fromhex(
-        "c2310b487b69eeff5b68a002002232fafbadbb9729ff00f0034c99eb4b620600f402005cdc03c1a506aa"
-        "adba9729ff00f0034cb4ebda4b620600f402005c0a04c1fa"
-    ), 0),
+    (
+        17,
+        "ASM_Unequip",
+        bytes.fromhex(
+            "c2310b487b69eeff5b68a002002232fafbadbb9729ff00f0034c99eb4b620600f402005cdc03c1a506aa"
+            "adba9729ff00f0034cb4ebda4b620600f402005c0a04c1fa"
+        ),
+        0,
+    ),
     # movscr_codes.ccs _ASM_refreshgraphics (m_refresh_graphics), called from
     # movement scripts: render with the entity's current animation frame.
     (18, "_ASM_refreshgraphics", bytes.fromhex("a488b9f2108d92285cc4a4c0"), 0),
     # m2_title_screen_movements.ccs: decompress the colors of the "2" to
     # BUFFER+$1000. Movement scripts only.
-    (19, "ASM_copy_2_into_high_buffer", bytes.fromhex(
-        "c2310b7b69eaff5baf9eecc0850eafa3ecc08510a900108512a97f008514229e1ac42b6b"
-    ), 0),
+    (
+        19,
+        "ASM_copy_2_into_high_buffer",
+        bytes.fromhex("c2310b7b69eaff5baf9eecc0850eafa3ecc08510a900108512a97f008514229e1ac42b6b"),
+        0,
+    ),
 )
 # Unmodified US routines Redux text calls by address; redux_asmcall() runs
 # their native ports.
@@ -655,7 +679,7 @@ def import_text_pointers(us: bytes, image: bytes, assets, labels) -> dict:
     relocated region is stored as is (the engine resolves region addresses);
     one at an original US label becomes that label's flat offset.
     """
-    flat = {snes: f for snes, f in labels.values()}
+    flat = dict(labels.values())
     report = {}
     for name, table, offsets in TEXT_POINTERS:
         _key, start, count, stride = TABLES[table]
@@ -701,7 +725,7 @@ def import_npc_interactions(image, out):
         # Only item boxes use the second dword for an item or cash amount.
         if kind == 2 and secondary > 0xFFFF:
             raise ValueError(f"NPC {i}: invalid reward")
-        for target in ((primary,) if kind == 2 else (primary, secondary)):
+        for target in (primary,) if kind == 2 else (primary, secondary):
             if target and not TEXT_REGION[0] <= target < TEXT_REGION[1]:
                 raise ValueError(f"NPC {i}: invalid dialogue target {target:#x}")
     # Revision 12 imports the sprite groups, so take the whole header: sprite,
@@ -709,8 +733,7 @@ def import_npc_interactions(image, out):
     return _copy_fields(out, image, start, count, stride, ((0, stride),))
 
 
-MAP_CHUNKS = (0x160000, 0x162800, 0x165000, 0x168000, 0x16A800,
-              0x16D000, 0x170000, 0x172800, 0x175000, 0x178000)
+MAP_CHUNKS = (0x160000, 0x162800, 0x165000, 0x168000, 0x16A800, 0x16D000, 0x170000, 0x172800, 0x175000, 0x178000)
 
 
 def import_map_palettes(image, assets):
@@ -747,8 +770,9 @@ def import_map_palettes(image, assets):
 
     # Animation controls retain their native layout in the pinned build.
     for index in range(20):
-        gfx, props = (struct.unpack_from("<I", image, table + 4 * index)[0] - ROM_BASE
-                      for table in (0x2F11CB, 0x2F121B))
+        gfx, props = (
+            struct.unpack_from("<I", image, table + 4 * index)[0] - ROM_BASE for table in (0x2F11CB, 0x2F121B)
+        )
         key = f"maps/anim_props/{index}.bin"
         out[key] = image[props : props + len(assets[key])]
         out[f"maps/anim_gfx/{index}.gfx.raw"] = bytes(decompress(memoryview(image)[gfx:]))
@@ -991,10 +1015,13 @@ def import_actions(us: bytes, image: bytes, dest, labels=None) -> dict:
     # text of the original food action.
     known.add(LUCKY_SANDWICH_CODE)
     lucky, food = 318 * stride, 249 * stride
-    if image[start + lucky + 4 : start + lucky + 12] != image[start + food + 4 : start + food + 8] + LUCKY_SANDWICH_CODE:
+    if (
+        image[start + lucky + 4 : start + lucky + 12]
+        != image[start + food + 4 : start + food + 8] + LUCKY_SANDWICH_CODE
+    ):
         raise ValueError("unexpected Lucky sandwich action")
     dest[lucky + 4 : lucky + 8] = dest[food + 4 : food + 8]
-    flat = {snes: f for snes, f in (labels or {}).values()}
+    flat = dict((labels or {}).values())
     unresolved = []
     moved = []
     changed = 0
@@ -1181,7 +1208,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.output.suffix.lower() != ".svpack":
-            raise ValueError("choose a new .svpack file")
+            raise ValueError("choose a new .svpack file")  # noqa: TRY301
         rom = load_rom(args.rom)
         image = build_reference(rom, args.checkout)
         data, report = build(rom, image, args.base.read_bytes())

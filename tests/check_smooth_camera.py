@@ -30,7 +30,7 @@ EXE = Path(
 )
 SCALE = 3  # EB_WINDOW_SCALE in sdl2_video.c
 
-new_game = (ROOT / "playtest/autodiff/new-game.play").read_text(encoding="utf-8")
+new_game = (ROOT / "playtest/scripts/new-game.play").read_text(encoding="utf-8")
 BOOT = ["until in:SELECTION_MENU 2000 START|-", "wait 15"] + [
     cmd.strip()
     for line in new_game.split("---", 1)[1].splitlines()

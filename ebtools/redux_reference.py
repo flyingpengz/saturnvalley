@@ -47,8 +47,11 @@ def _sha256(data):
 
 
 def checkout_commit(checkout: Path) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(checkout), "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+    result = subprocess.run(  # noqa: S603
+        ["git", "-C", str(checkout), "rev-parse", "HEAD"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=False,  # noqa: S607
     )
     if result.returncode:
         raise ValueError(f"{checkout} is not a git checkout")
@@ -160,7 +163,7 @@ def layout_report(us: bytes, image: bytes, labels=None) -> dict:
     fonts = {}
     for i, name in enumerate(FONT_NAMES):
         widths, gfx, stride, height = struct.unpack_from("<IIHH", image, FONT_POINTERS + i * 12)
-        ok = all(ROM_BASE <= a and a - ROM_BASE + 96 * stride <= len(image) for a in (widths, gfx))
+        ok = all(a >= ROM_BASE and a - ROM_BASE + 96 * stride <= len(image) for a in (widths, gfx))
         fonts[name] = {"widths": hex(widths), "gfx": hex(gfx), "stride": stride, "height": height, "valid": ok}
     report["fonts"] = fonts
     if labels:
@@ -244,7 +247,7 @@ def main(argv=None):
         if args.command == "build":
             image = build_reference(rom, args.checkout)
             if args.out.resolve().is_relative_to(root):
-                raise ValueError("write the reference outside the repository")
+                raise ValueError("write the reference outside the repository")  # noqa: TRY301
             with args.out.open("xb") as dest:
                 dest.write(image)
             print(f"Reference {PINNED_COMMIT[:12]}: sha256 {_sha256(image)}")

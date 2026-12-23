@@ -1,9 +1,0 @@
-# save: 24-Museum
-# PSI Teleport alpha from the pause menu: the run, the vanish, the arrival in Twoson
-# the original lags during the fade-in (frames 580-587 merged), and each lag frame's NMI takes a fade
-# step without a logic frame, so its fade-in ends a logic frame earlier (wall-clock noise)
-# ignore: idle 588
-flag 11 1; teleport 4000 9300 6; wait 10; until idle 300
----
-press A; wait 30; press DOWN; press A; wait 60; press A; wait 60; press DOWN 2; wait 30; press A; wait 60
-press DOWN; press A; wait 1500

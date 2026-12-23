@@ -4,7 +4,6 @@ bin
 build/
 src/build*/
 port/**/build*/
-pico_sdk_import.cmake
 src/packed_assets/
 *DS_Store
 debug/
@@ -37,12 +36,9 @@ port/assets/
 *.sav
 src/profile.sh
 src/verification_manifest.json
-SAVESTATE-PLAN.md
-VERIFICATION*.md
 *.o
 compile_commands.json
 .cache/
-docs/plans/
 *.gdb
 *.tcl
 *.sav.*

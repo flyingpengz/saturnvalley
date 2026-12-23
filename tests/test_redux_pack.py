@@ -6,8 +6,8 @@ Synthetic data only. tests/check_redux_reference.py covers the real inputs.
 import struct
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 from ebtools.redux import SIZE, TABLES
 from ebtools.redux_pack import (
@@ -15,15 +15,15 @@ from ebtools.redux_pack import (
     ASM_ROUTINES,
     DATA_REVISION,
     FOOTER_SIZE,
-    ROM_BASE,
     PATCH_NAME,
+    ROM_BASE,
     TAG,
     action_table_address,
     bundled_patch,
     import_actions,
-    import_world_text,
-    import_npc_interactions,
     import_doors,
+    import_npc_interactions,
+    import_world_text,
     map_asmcalls,
     seal,
     verify,
@@ -219,9 +219,10 @@ class BundledPatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "clean"):
             image_from_patch(bytes(SIZE), b"BPS1")
         clean = mock.Mock(**{"hexdigest.return_value": US_SHA1})
-        with mock.patch("ebtools.redux_reference.hashlib.sha1", return_value=clean):
+        with mock.patch("ebtools.redux_reference.hashlib.sha1", return_value=clean):  # noqa: SIM117
             with self.assertRaisesRegex(ValueError, "pinned version"):
                 image_from_patch(bytes(SIZE), b"BPS1 not the pinned patch")
+
 
 if __name__ == "__main__":
     unittest.main()

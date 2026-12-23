@@ -3,8 +3,6 @@
 The enemy JSON in ``src/assets/enemies`` is packed with the same function
 ``ebtools pack-all`` uses. Every byte must equal ``asm/bin`` except the 2
 text pointers, which pack-all remaps to the port's relocated dialogue.
-The ``EnemyData`` offsets in ``src/game/battle.h`` must also agree with the
-asm ``enemy_data`` struct in ``include/structs.asm``.
 
 Tests skip when ``asm/bin`` or the extracted assets are missing.
 """
@@ -18,7 +16,6 @@ import pytest
 ROOT = Path(__file__).parent.parent
 ROM_BIN = ROOT / "asm" / "bin" / "data" / "enemy_configuration_table.bin"
 ENEMY_JSON = ROOT / "src" / "assets" / "enemies" / "enemies.json"
-STRUCTS_ASM = ROOT / "include" / "structs.asm"
 BATTLE_H = ROOT / "src" / "game" / "battle.h"
 
 ENTRY_SIZE = 94
@@ -38,18 +35,6 @@ def _field_at(offsets: dict[str, int], pos: int) -> str:
         if off <= pos:
             name = field
     return name
-
-
-def _asm_offsets() -> dict[str, int]:
-    """Field -> offset from the USA branch of the asm enemy_data struct."""
-    text = STRUCTS_ASM.read_text()
-    body = re.search(r"\.STRUCT enemy_data\n(.*?)\.ENDSTRUCT", text, re.S).group(1)
-    # Keep the USA branch: drop the .ELSE..ENDIF block and the .IFDEF/.ENDIF lines.
-    body = re.sub(r"\.ELSE.*?\.ENDIF", "", body, flags=re.S)
-    offsets = {}
-    for m in re.finditer(r"^\s*(\w+)\s+\.\w+(?:\s+\d+)?\s*;(\d+)\s*$", body, re.M):
-        offsets[m.group(1)] = int(m.group(2))
-    return offsets
 
 
 def _header_offsets() -> dict[str, int]:
@@ -91,13 +76,3 @@ def test_packed_enemy_table_matches_rom(tmp_path):
                     f"rom {rom[pos]:#04x} != packed {packed[pos]:#04x}"
                 )
     assert not errors, "\n".join(errors[:20]) + f"\n{len(errors)} mismatching bytes"
-
-
-def test_enemy_struct_offsets_match_asm():
-    asm = _asm_offsets()
-    hdr = _header_offsets()
-    assert len(asm) > 40, f"asm parse found too few fields: {asm}"
-    assert len(hdr) > 40, f"header parse found too few fields: {hdr}"
-    assert max(asm.values()) == 93 and max(hdr.values()) == 93
-    # Fields differ in name between the two sides for some entries, so compare the sorted offset lists.
-    assert sorted(asm.values()) == sorted(hdr.values())

@@ -152,7 +152,9 @@ def check(folder, project):
     assert upper.index("STUVWXYZ") < upper.index("0123456789"), "the digits are not below the accents"
     named = re.findall(r"^TEXT w(?:29|3[0-5])\| (.*)$", naming.split("STATE lower", 1)[1], re.M)
     # Three characters typed in one name.
-    assert named == ["??6", "Nancy", "Rob", "George", "Ponky", "Favorite food:", "Salmon", "Coolest thing:", "Love"], named
+    assert named == ["??6", "Nancy", "Rob", "George", "Ponky", "Favorite food:", "Salmon", "Coolest thing:", "Love"], (
+        named
+    )
     print("the naming keyboard and Don't Care names match")
 
 

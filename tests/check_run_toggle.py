@@ -11,8 +11,11 @@ def main():
     steps = list(BOOT) + ["wait 12", "flag 11 1"]
     for mode in (0, 1, 2):
         steps += [
-            "teleport 416 10032 2", "wait 25", "until idle 600",
-            f"setting gameplay.run_button {mode}", f"state run{mode}_0",
+            "teleport 416 10032 2",
+            "wait 25",
+            "until idle 600",
+            f"setting gameplay.run_button {mode}",
+            f"state run{mode}_0",
         ]
         for index, action in enumerate(("on", "off", "on", "off"), 1):
             steps += [f"run {action}", "8 RIGHT", f"state run{mode}_{index}"]

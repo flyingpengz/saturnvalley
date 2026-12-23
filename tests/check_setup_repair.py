@@ -48,8 +48,16 @@ with tempfile.TemporaryDirectory() as tmp:
     (out / "assets.svpack").write_bytes(preview)
     (out / "redux.srm").write_bytes(b"save")
     subprocess.run(  # noqa: S603
-        [exe.with_name("saturnvalley-setup.exe"), rom, out / "eb.svpack", out / "assets.svpack", "--redux-only",
-         "--native-redux"], check=True, timeout=300
+        [
+            exe.with_name("saturnvalley-setup.exe"),
+            rom,
+            out / "eb.svpack",
+            out / "assets.svpack",
+            "--redux-only",
+            "--native-redux",
+        ],
+        check=True,
+        timeout=300,
     )
     assert (out / "assets.svpack").read_bytes() == native
     assert (out / "assets-preview.svpack").read_bytes() == preview
