@@ -1,7 +1,8 @@
 // QA builds only (SV_ISOLATED_TEST): EB_SELECTOR_SCRIPT names a file that
 // drives the game selector through real SDL events. One command per line:
 //   wait N | key NAME | mouse X Y | click X Y | vpad KIND|remove|CONTROL [VALUE]
-//   size W H | set KEY VALUE (this run only) | shot FILE.bmp | state | song | quit
+//   wheel N | copy TEXT (to the clipboard) | size W H | set KEY VALUE (this run only)
+//   shot FILE.bmp | state | song | random (the letters typed, the first adventure) | quit
 // EB_SELECTOR_REDUX=missing|preview|native shows that card without the pack.
 // Used by tests/check_selector.py.
 namespace {
@@ -55,8 +56,14 @@ bool selector_script_step(int row, int page) {
             fflush(stdout);
             continue;
         }
+        if (!SDL_strcmp(cmd, "random")) { /* the letters typed, and the first adventure in view */
+            printf("SELECTOR random %s,%s\n", randoms.typed, randoms.count ? randoms.saved[randoms.top] : "none");
+            fflush(stdout);
+            continue;
+        }
         if (!SDL_strcmp(cmd, "state")) {
-            static const char *const pages[] = {"main", "options", "compare", "museum", "sprites", "music"};
+            static const char *const pages[] = {"main", "options", "compare", "random", "random-new", "random-code",
+                                                "museum", "sprites", "music"};
             printf("SELECTOR %s row=%d\n", pages[page], row);
             fflush(stdout);
             continue;
@@ -72,13 +79,21 @@ bool selector_script_step(int row, int page) {
         else if (!SDL_strcmp(cmd, "shot")) SDL_strlcpy(selector_shot, a, sizeof(selector_shot));
         else if (!SDL_strcmp(cmd, "mouse")) selector_script_pointer(SDL_atoi(a), b, false);
         else if (!SDL_strcmp(cmd, "click")) selector_script_pointer(SDL_atoi(a), b, true);
+        else if (!SDL_strcmp(cmd, "wheel")) {
+            SDL_Event e = {};
+            e.type = SDL_MOUSEWHEEL;
+            e.wheel.y = SDL_atoi(a);
+            SDL_PushEvent(&e);
+        } else if (!SDL_strcmp(cmd, "copy")) SDL_SetClipboardText(a);
         else if (!SDL_strcmp(cmd, "vpad")) {
             if (!SDL_strcmp(a, "remove")) input_vpad_remove();
             else if (!input_vpad_set(a, b)) input_vpad_add(a);
         } else if (!SDL_strcmp(cmd, "key")) {
+            const bool ctrl = !SDL_strncmp(a, "Ctrl+", 5);
             SDL_Event e = {};
             e.type = SDL_KEYDOWN;
-            e.key.keysym.sym = SDL_GetKeyFromName(a);
+            e.key.keysym.mod = ctrl ? KMOD_LCTRL : KMOD_NONE;
+            e.key.keysym.sym = SDL_GetKeyFromName(ctrl ? a + 5 : a);
             e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
             SDL_PushEvent(&e);
             e.type = SDL_KEYUP;

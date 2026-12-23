@@ -1,5 +1,6 @@
 #include "platform/platform.h"
 #include "sdl2_profile.h"
+#include "sdl2_randomizer.h"
 #include "sdl2_video.h"
 #include "sdl2_effects.h"
 #include "sdl2_audio.h"
@@ -507,9 +508,13 @@ bool platform_video_init(void) {
         return true;  /* No window needed */
     }
 
+    char title[80];
+    SDL_snprintf(title, sizeof(title), "%s%s%s",
+                 game_variant != GAME_REDUX ? "EarthBound" :
+                 profile_redux_native() ? "MaternalBound Redux" : "MaternalBound Redux Preview - EarthBound story",
+                 randomizer_active() ? " - Randomizer " : "", randomizer_active_code());
     window = SDL_CreateWindow(
-        game_variant != GAME_REDUX ? "EarthBound" :
-        profile_redux_native() ? "MaternalBound Redux" : "MaternalBound Redux Preview - EarthBound story",
+        title,
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         EB_VIEWPORT_WIDTH * settings_get(SETTING_WINDOW_SCALE),
         EB_VIEWPORT_HEIGHT * settings_get(SETTING_WINDOW_SCALE),

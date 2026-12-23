@@ -4,6 +4,7 @@ Needs the QA build (-DSV_ISOLATED_TEST) with its game data set up:
 
     python tests/check_selector.py [SHOT_DIR]
 
+Expects no randomizer adventures yet (on Linux every run gets its own data folder).
 Runs without a window. Every step goes through real SDL events, and the
 selector prints the row it lands on. Nothing is launched and no setting is
 saved. With SHOT_DIR it also saves a picture at several window sizes.
@@ -18,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = Path(os.environ.get("EB_BIN") or ROOT / "port/unix/build/isolated/earthbound.exe")
-EARTHBOUND, REDUX, COMPARE, MUSEUM, OPTIONS, QUIT, UPDATE = range(7)
+EARTHBOUND, REDUX, COMPARE, RANDOM, MUSEUM, OPTIONS, QUIT, UPDATE = range(8)
 SIZES = ["256 224", "800 448", "768 672", "1280 720", "1920 1080", "2340 1080", "1080 1920"]
 
 
@@ -31,7 +32,7 @@ def pad(kind, confirm, back):
     return [
         ([f"vpad {kind}", "wait 5", *tap("dpright")], "main", REDUX),
         (tap("dpdown"), "main", MUSEUM),
-        (tap("dpleft"), "main", COMPARE),
+        ([*tap("dpleft"), *tap("dpleft")], "main", COMPARE),
         (tap(confirm), "compare", 0),
         (tap("dpdown"), "compare", 0),
         (tap(back), "main", COMPARE),
@@ -39,6 +40,14 @@ def pad(kind, confirm, back):
         (tap(confirm), "main", COMPARE),
         (tap("dpdown"), "main", EARTHBOUND),
         (tap("dpup"), "main", COMPARE),
+        (tap("dpright"), "main", RANDOM),
+        (tap(confirm), "random", 0),
+        ([*tap("dpdown"), *tap(confirm)], "random-code", 0),
+        ([*tap("dpup"), *tap("dpright"), *tap("dpdown"), *tap(confirm)], "random-code", 2),
+        (["random"], "random", "0Z      ,none"),
+        (["vpad dpup 1", "wait 60", "vpad dpup 0", "wait 3"], "random-code", 2),
+        (tap(back), "random", 1),
+        (tap(back), "main", RANDOM),
         (tap("dpright"), "main", MUSEUM),
         (["vpad leftx 30000", "wait 5", "vpad leftx 0", "wait 3"], "main", OPTIONS),
         (tap(confirm), "options", 0),
@@ -78,7 +87,7 @@ def pointer(width, height):
         ([f"mouse {at(120, 107)}", "wait 3"], "options", 2),
         ([f"click {at(120, 71)}", "wait 3"], "options", 0),
         ([f"click {at(120, 161)}", "wait 3"], "main", OPTIONS),
-        ([f"click {at(66, 154)}", "wait 3"], "compare", 0),
+        ([f"click {at(37, 154)}", "wait 3"], "compare", 0),
         ([f"click {at(128, 100)}", "wait 3"], "compare", 0),  # only Back closes it
         ([f"click {at(128, 202)}", "wait 3"], "main", COMPARE),
         ([f"click {at(147, 154)}", "wait 3"], "museum", 0),
@@ -92,11 +101,27 @@ def pointer(width, height):
         ([f"click {museum(100, 86)}", "wait 3"], "music", 1),
         ([f"click {museum(128, 209)}", "wait 3"], "museum", 5),
         ([f"click {museum(128, 160)}", "wait 3"], "main", MUSEUM),
+        ([f"click {at(92, 154)}", "wait 3"], "random", 0),
+        ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
+        ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
+        ([f"mouse {at(128, 118)}", "wait 3"], "random-new", 4),
+        ([f"click {at(128, 156)}", "wait 3"], "random", 0),
+        ([f"click {at(128, 70)}", "wait 3"], "random-code", 0),
+        ([f"click {at(80, 84)}", "wait 3"], "random-code", 2),  # the arrow above the third letter
+        ([f"click {at(47, 120)}", "wait 3"], "random-code", 0),  # and the one below the first
+        ([f"click {at(47, 100)}", "wait 3"], "random-code", 0),  # the letter itself changes nothing
+        (["random"], "random", "Z 0     ,none"),
+        ([f"click {at(166, 154)}", "wait 3"], "random", 1),
+        ([f"click {at(128, 91)}", "wait 3"], "main", RANDOM),
     ]
 
 
 def key(name):
     return [f"key {name}", "wait 3"]
+
+
+# Codes of the original game, seeds 0 to 5
+ADVENTURES = ["0000-007X", "0000-047Y", "0000-087P", "0000-0C7G", "0000-0G7Q", "0000-0M7J"]
 
 
 CASES = {
@@ -114,7 +139,9 @@ CASES = {
         (key("Escape"), "main", COMPARE),
         (key("Down"), "main", EARTHBOUND),
         (key("Up"), "main", COMPARE),
-        (key("Right"), "main", MUSEUM),
+        (key("Right"), "main", RANDOM),
+        (key("Up"), "main", EARTHBOUND),
+        ([*key("Down"), *key("Right"), *key("Right")], "main", MUSEUM),
         (key("Right"), "main", OPTIONS),
         (key("Right"), "main", QUIT),
         (key("Right"), "main", QUIT),
@@ -129,7 +156,7 @@ CASES = {
         (key("Escape"), "main", OPTIONS),
     ],
     "museum": [
-        ([*key("Down"), *key("Right"), *key("Return")], "museum", 0),
+        ([*key("Right"), *key("Down"), *key("Return")], "museum", 0),
         (key("Up"), "museum", 6),  # Back; no Game row without native Redux
         (key("Up"), "museum", 5),
         (key("Return"), "music", 0),
@@ -164,6 +191,63 @@ CASES = {
         (key("Return"), "museum", 0),
         ([*key("Up"), *key("Return")], "main", MUSEUM),
     ],
+    "random": [
+        ([*key("Down"), *key("Right"), *key("Return")], "random", 0),
+        (key("Up"), "random", 2),  # Back; no adventures yet
+        ([*key("Down"), *key("Return")], "random-new", 0),
+        (key("Up"), "random-new", 6),  # Back; no Game row without native Redux
+        # Start does nothing with every switch off
+        (4 * [*key("Down"), *key("Return")], "random-new", 3),
+        ([*key("Down"), *key("Down"), *key("Return")], "random-new", 5),
+        (key("Escape"), "random", 0),
+        ([*key("Down"), *key("Return")], "random-code", 0),
+        ([*key("k"), *key("3"), *key("o"), *key("l")], "random-code", 4),  # o is 0 and l is 1
+        (["random"], "random", "K301    ,none"),
+        (key("u"), "random-code", 4),  # never part of a code
+        ([*key("Backspace"), *key("Backspace")], "random-code", 2),
+        (["random"], "random", "K3      ,none"),
+        (key("Down"), "random-code", 2),
+        (key("Return"), "random-code", 3),
+        (["random"], "random", "K3Z     ,none"),
+        (["copy K3F7-0000", *key("Ctrl+V")], "random-code", 8),
+        (["random"], "random", "K3F70000,none"),
+        (key("Return"), "random-code", 8),  # a typo does not start
+        (key("Up"), "random-code", 7),
+        ([*key("Right"), *key("Right")], "random-code", 9),
+        (key("Right"), "random-code", 0),
+        (key("Left"), "random-code", 9),
+        (key("Return"), "random", 1),
+        (key("Escape"), "main", RANDOM),
+    ],
+    # With Redux there is a Game row, and its codes are fine too
+    "random-redux": [
+        ([*key("Down"), *key("Right"), *key("Return"), *key("Return")], "random-new", 0),
+        (key("Up"), "random-new", 7),
+        ([*key("Down"), *key("Return")], "random-new", 0),
+        (key("Left"), "random-new", 0),
+        (key("Return"), "random-new", 0),
+        (key("Escape"), "random", 0),
+        ([*key("Down"), *key("Return"), "copy 0000-04zh", *key("Ctrl+V")], "random-code", 8),
+        (["random"], "random", "000004ZH,none"),
+    ],
+    # Six adventures: four in view, the last one played on top
+    "random-saved": [
+        ([*key("Down"), *key("Right"), *key("Return")], "random", 2),
+        (["random"], "random", f"        ,{ADVENTURES[0]}"),
+        (key("Down") * 3, "random", 5),
+        (key("Down"), "random", 5),
+        (["random"], "random", f"        ,{ADVENTURES[1]}"),
+        (key("Down"), "random", 5),
+        (key("Down"), "random", 6),
+        (["random"], "random", f"        ,{ADVENTURES[2]}"),
+        (key("Up") * 4, "random", 2),
+        (key("Up"), "random", 2),
+        (["random"], "random", f"        ,{ADVENTURES[1]}"),
+        (["wheel -5", "wait 3", "random"], "random", f"        ,{ADVENTURES[2]}"),
+        (["wheel 5", "wait 3", "random"], "random", f"        ,{ADVENTURES[0]}"),
+        ([*key("Up"), *key("Up"), *key("Up")], "random", 6),
+        (key("Return"), "main", RANDOM),
+    ],
     # A new version adds a row under the bar
     "update": [
         (["wait 30", *key("Down")], "main", COMPARE),
@@ -186,6 +270,29 @@ CASES = {
 }
 
 
+if sys.platform != "linux":
+    del CASES["random-saved"]  # needs a data folder of its own
+
+
+def data_folder(home, adventures):
+    """A data folder with the same game data and a save in each of adventures."""
+    for game in ("earthbound", "redux"):
+        info = [
+            subprocess.check_output([EXE, "--game", game, "--profile-info"], env=env, text=True)  # noqa: S603
+            for env in (os.environ, {**os.environ, "XDG_DATA_HOME": str(home)})
+        ]
+        real, ours = (Path(dict(line.split("=", 1) for line in i.splitlines())["pack"]) for i in info)
+        ours.parent.mkdir(parents=True, exist_ok=True)
+        if real.exists():
+            ours.symlink_to(real)
+        if game == "earthbound":
+            for age, code in enumerate(adventures):
+                save = ours.parent / "random" / code / "earthbound.srm"
+                save.parent.mkdir(parents=True)
+                save.write_bytes(b"")
+                os.utime(save, (1_800_000_000 - age * 100,) * 2)
+
+
 def run(name, lines, folder):
     script = folder / f"{name}.txt"
     script.write_text("\n".join(["wait 3", *lines, "quit"]) + "\n")
@@ -196,22 +303,35 @@ def run(name, lines, folder):
         "SDL_AUDIODRIVER": "dummy",
         "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1",
     }
+    env["EB_SELECTOR_REDUX"] = "native" if name.endswith("redux") else "preview"
     env.pop("SATURNVALLEY_ACTIVE", None)
     env.pop("SATURNVALLEY_UPDATE_REPLY", None)
+    if sys.platform == "linux":
+        env["XDG_DATA_HOME"] = str(folder / f"{name}-data")
+        data_folder(folder / f"{name}-data", ADVENTURES if name == "random-saved" else [])
     if name.startswith("update"):
         reply = folder / "reply.json"
         reply.write_text('{"tag_name": "v99.0.0"}')
         env["SATURNVALLEY_UPDATE_REPLY"] = str(reply)
-    proc = subprocess.run([str(EXE)], cwd=folder, env=env, capture_output=True, text=True, timeout=60)  # noqa: S603
-    assert proc.returncode == 0, f"{name}: exit {proc.returncode}\n{proc.stderr[-1000:]}"
-    return [line for line in proc.stdout.splitlines() if line.startswith("SELECTOR")]
+    out = folder / f"{name}.out"
+    with out.open("w") as f:
+        proc = subprocess.Popen([str(EXE)], cwd=folder, env=env, stdout=f, stderr=subprocess.STDOUT)  # noqa: S603
+        try:
+            code = proc.wait(45)
+        except subprocess.TimeoutExpired:  # a wrong press can start a game: show where it went wrong
+            proc.kill()
+            code = 0
+    text = out.read_text(errors="replace")
+    assert code == 0, f"{name}: exit {code}\n{text[-1000:]}"
+    return [line for line in text.splitlines() if line.startswith("SELECTOR")]
 
 
 def check(name, folder):
     lines, want = [], []
     for steps, screen, row in CASES[name]:
-        lines += [*steps] if screen == "song" else [*steps, "state"]
-        want.append(f"SELECTOR song {row}" if screen == "song" else f"SELECTOR {screen} row={row}")
+        asks = screen == "song" or isinstance(row, str)  # the steps print it themselves
+        lines += [*steps] if asks else [*steps, "state"]
+        want.append(f"SELECTOR {screen} {row}" if asks else f"SELECTOR {screen} row={row}")
     got = run(name, lines, folder)
     for i, expected in enumerate(want):
         actual = got[i] if i < len(got) else "nothing"
@@ -225,8 +345,11 @@ def check(name, folder):
 def main():
     with tempfile.TemporaryDirectory(prefix="selector-") as scratch:
         folder = Path(scratch)
-        with ThreadPoolExecutor(4) as pool:
-            total = sum(pool.map(lambda name: check(name, folder), CASES))
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            runs = [pool.submit(check, name, folder) for name in CASES]
+        failed = [str(r.exception()) for r in runs if r.exception()]
+        assert not failed, "\n".join(failed)
+        total = sum(r.result() for r in runs)
         if len(sys.argv) > 1:
             out = Path(sys.argv[1]).resolve()
             out.mkdir(parents=True, exist_ok=True)

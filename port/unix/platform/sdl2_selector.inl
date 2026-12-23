@@ -1,7 +1,4 @@
 // Included by sdl2_menu.cpp to share the live menu font and window tiles.
-#ifdef SV_ISOLATED_TEST
-#include "sdl2_selector_script.inl"
-#endif
 namespace {
 #ifdef __ANDROID__
 constexpr bool setup_redux = true; /* choosing Redux without its data opens setup */
@@ -13,11 +10,12 @@ constexpr SettingId selector_options[] = {
     SETTING_STARTUP_JINGLE, SETTING_SELECTOR_SOUNDS
 };
 
-enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_MUSEUM, ROW_OPTIONS, ROW_QUIT,
+enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_RANDOM, ROW_MUSEUM, ROW_OPTIONS, ROW_QUIT,
        ROW_UPDATE, /* only when there is a new version */ };
 /* Options opens with Remember my choice, then selector_options and Back */
 enum { OPTION_REMEMBER, OPTION_FIRST };
-enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC };
+enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_RANDOM, PAGE_RANDOM_NEW, PAGE_RANDOM_CODE,
+                    PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC };
 /* The Museum's list has a row for each MuseumKind, then the game shown (only
  * with both games installed) and Back. */
 enum { MUSEUM_ROW_GAME = MUSEUM_KINDS };
@@ -54,12 +52,21 @@ int museum_view() { return museum.kind == MUSEUM_MUSIC ? (int)SONG_ROWS : museum
 /* Overworld sprite groups, read from the player's pack */
 enum { SPRITE_NESS = 1, SPRITE_PAULA = 2, SPRITE_MR_SATURN = 171 };
 
+bool random_page(SelectorPage page) { return page >= PAGE_RANDOM && page <= PAGE_RANDOM_CODE; }
+} // namespace
+#include "sdl2_selector_random.inl"
+#ifdef SV_ISOLATED_TEST
+#include "sdl2_selector_script.inl"
+#endif
+namespace {
+
 struct SelectorLayout {
     int rows;
     SelectorPage page;
     float scale, left, top;
     SelectorLayout(float w, float h, SelectorPage page) : page(page) {
         rows = page == PAGE_OPTIONS ? OPTION_FIRST + IM_ARRAYSIZE(selector_options) + 1 : page == PAGE_COMPARE ? 1 :
+               random_page(page) ? random_rows(page) :
                page == PAGE_MUSEUM ? MUSEUM_ROW_GAME + 1 + museum.both : page == PAGE_SPRITES ? museum_columns() * museum_lines() + 1 :
                page == PAGE_MUSIC ? SONG_ROWS + 1 : ROW_QUIT + 1 + (update_available() != nullptr);
         scale = SDL_min(w / 256.f, h / 224.f);
@@ -76,6 +83,7 @@ struct SelectorLayout {
     SDL_Rect item(int row) const {
         if (page == PAGE_OPTIONS) return {44, 62 + 18 * row, 168, 18};
         if (page == PAGE_COMPARE) return {104, 192, 48, 20};
+        if (random_page(page)) return random_item(page, row);
         /* Gaps set the pictures, the music, and the game and Back apart */
         if (page == PAGE_MUSEUM)
             return {52, 46 + 16 * row + 5 * ((row >= MUSEUM_MUSIC) + (row > MUSEUM_MUSIC)), 152, 16};
@@ -88,7 +96,8 @@ struct SelectorLayout {
         switch (row) {
         case ROW_EARTHBOUND: return {8, 52, 116, 84};
         case ROW_REDUX: return {132, 52, 116, 84};
-        case ROW_COMPARE: return {12, 145, 111, 18};
+        case ROW_COMPARE: return {12, 145, 50, 18};
+        case ROW_RANDOM: return {62, 145, 61, 18};
         case ROW_MUSEUM: return {123, 145, 48, 18};
         case ROW_OPTIONS: return {171, 145, 43, 18};
         case ROW_UPDATE: return {48, 188, 160, 16};
@@ -365,11 +374,13 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     const bool compare = page == PAGE_COMPARE;
     const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
     const bool plain = page >= PAGE_COMPARE; /* no Mr. Saturn beside the title */
-    const char *title = compare ? "What's the difference?" : page == PAGE_MUSEUM ? "Museum" :
+    const bool random = random_page(page);
+    const char *title = compare ? "What's the difference?" : random ? page == PAGE_RANDOM_NEW ? "New adventure" :
+                        page == PAGE_RANDOM_CODE ? "Enter a code" : "Randomizer" : page == PAGE_MUSEUM ? "Museum" :
                         viewer ? museum_labels[museum.kind] : "SaturnValley";
     const float title_w = text_width(title, 32);
     const float title_x = contrast || plain ? 128 - title_w/2 : 128 - title_w/2 + 18;
-    const int title_y = page >= PAGE_MUSEUM ? 5 : plain ? 8 : 13;
+    const int title_y = page >= PAGE_RANDOM ? 5 : plain ? 8 : 13;
     if (!contrast) {
         const ImU32 outline = ImGui::GetColorU32(mix(ImVec4(.1f,.05f,.2f,1), ImVec4(.2f,.03f,.1f,1), heat));
         for (int dy = -1; dy <= 3; ++dy)
@@ -393,6 +404,18 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     const ImU32 arrow_light = contrast ? IM_COL32_BLACK : IM_COL32_WHITE;
     const ImU32 arrow_shadow = contrast ? IM_COL32_BLACK : IM_COL32(166,141,213,255);
     const char *status = "";
+    char random_line[64];
+    /* The row of a list, marked or not, with its value on the right */
+    auto list_row = [&](int i, const char *name, const char *value, bool strong) {
+        const SDL_Rect r = l.item(i);
+        const bool on = row == i;
+        if (on) {
+            highlight(r, 0, fill);
+            draw_game_arrow(dl, l.at(r.x+4,r.y), u, arrow_light, arrow_shadow, still);
+        }
+        label(name, r.x+17, r.y, 16, on ? picked : ink, 0);
+        label(value, r.x+r.w-7, r.y, 16, on ? picked : strong ? ink : quiet, 1);
+    };
     if (compare) {
         const int columns[] = {26, 78, 156}, top = 66;
         label("Redux brings EarthBound closer to Mother 2", 128, 44, 16, ink);
@@ -405,6 +428,61 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         const SDL_Rect r = l.item(0);
         highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
         label("Back", r.x + r.w/2.f, r.y+2, 16, picked);
+    } else if (random && page != PAGE_RANDOM_CODE) {
+        const SDL_Rect last = l.item(l.rows-1);
+        window(36, 38, 184, last.y+last.h - 30, 1);
+        const RandomizerOptions &next = randoms.next;
+        for (int i = 0; i < l.rows; ++i) {
+            const char *code = page == PAGE_RANDOM ? random_saved(i) : nullptr;
+            RandomizerOptions o = {};
+            if (code && randomizer_parse(code, &o)) {
+                list_row(i, code, o.redux ? "Redux" : "EarthBound", false);
+            } else if (page == PAGE_RANDOM) {
+                list_row(i, i == RANDOM_NEW ? "New adventure" : i == RANDOM_ENTER ? "Enter a code" : "Back", "", false);
+            } else {
+                const char *names[] = {"Game", "Presents", "Shops", "Enemy drops", "Wild enemies", "Style", "Start", "Back"};
+                const bool on[] = {true, next.presents, next.shops, next.drops, next.enemies, true};
+                const int item = random_new_row(i);
+                list_row(i, names[item], item >= NEW_START ? "" : item == NEW_GAME ? next.redux ? "Redux" : "EarthBound" :
+                         item == NEW_STYLE ? next.wild ? "Anything goes" : "Fair" : on[item] ? "On" : "Off",
+                         item < NEW_START && on[item]);
+            }
+        }
+        /* Where the list of adventures is, beside it */
+        if (page == PAGE_RANDOM && randoms.count > RANDOM_VIEW) {
+            const float top = l.item(RANDOM_SAVED).y, height = 16*RANDOM_VIEW;
+            dl->AddRectFilled(l.at(214, top + height*randoms.top/randoms.count),
+                              l.at(216, top + height*(randoms.top+RANDOM_VIEW)/randoms.count), ink);
+        }
+        random_status(page, row, native, random_line, sizeof(random_line));
+        status = random_line;
+    } else if (random) {
+        window(24, 64, 208, 108, 1);
+        RandomizerOptions o;
+        const bool good = !random_code_problem(native, &o);
+        for (int i = 0; i < CODE_LETTERS; ++i) {
+            const SDL_Rect r = l.item(i);
+            const float middle = r.x + r.w/2.f;
+            const bool on = row == i;
+            const char letter[] = {randoms.typed[i], 0};
+            const SDL_Rect box = {r.x, r.y+13, r.w, 22};
+            if (on) highlight(box, 1, fill);
+            label(letter, middle, box.y+3, 16, on ? picked : contrast ? ink : gold);
+            dl->AddRectFilled(l.at(r.x+4,box.y+20), l.at(r.x+r.w-4,box.y+21), on ? picked : quiet);
+            /* Turns the letter up and down */
+            const ImU32 color = on ? contrast ? ink : gold : quiet;
+            dl->AddTriangleFilled(l.at(middle-4,r.y+9), l.at(middle+4,r.y+9), l.at(middle,r.y+4), color);
+            dl->AddTriangleFilled(l.at(middle-4,r.y+39), l.at(middle+4,r.y+39), l.at(middle,r.y+44), color);
+        }
+        dl->AddRectFilled(l.at(125,101), l.at(131,102), quiet);
+        for (int i = CODE_START; i < CODE_ROWS; ++i) {
+            const SDL_Rect r = l.item(i);
+            if (row == i) highlight(r, 0, fill);
+            label(i == CODE_START ? "Start" : "Back", r.x + r.w/2.f, r.y+2, 16,
+                  row == i ? picked : i == CODE_BACK || good ? ink : quiet);
+        }
+        random_status(page, row, native, random_line, sizeof(random_line));
+        status = random_line;
     } else if (page == PAGE_MUSEUM) {
         const SDL_Rect last = l.item(l.rows-1);
         window(44, 38, 168, last.y+last.h - 30, 1);
@@ -532,14 +610,15 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         }
         /* Everything else, in one bar */
         window(8, 141, 240, 26, row >= ROW_COMPARE ? 1 : .6f);
-        const char *small[] = {"What's the difference?", "Museum", "Options", "Quit"};
+        const char *small[] = {"Compare", "Randomizer", "Museum", "Options", "Quit"};
         for (int i = 0; i < IM_ARRAYSIZE(small); ++i) {
             const SDL_Rect r = l.item(ROW_COMPARE + i);
             const bool on = row == ROW_COMPARE + i;
             if (on) highlight(r, 0, fill);
             label(small[i], r.x + r.w/2.f, r.y+1, 16, on ? picked : ink);
         }
-        status = row == ROW_COMPARE ? "Compare EarthBound and Redux" :
+        status = row == ROW_COMPARE ? "What's different in Redux" :
+                 row == ROW_RANDOM ? randoms.allowed ? "Shuffle items, shops and enemies" : "Not available for this launch" :
                  row == ROW_MUSEUM ? "Look at sprites and play the music" :
                  row == ROW_OPTIONS ? "Startup, sound and accessibility" :
                  row == ROW_QUIT ? "Close SaturnValley" :
@@ -553,7 +632,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             label(text, r.x + r.w/2.f, r.y, 16, on ? picked : ink);
         }
     }
-    label(status, 128, page == PAGE_OPTIONS ? 182 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
+    label(status, 128, page == PAGE_OPTIONS ? 182 : random && page != PAGE_RANDOM_CODE ? 185 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
 
     const int foot = l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
     /* Prompts use the same key caps and buttons as F1 */
@@ -582,9 +661,9 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             pen = pass ? ImVec2(SDL_roundf(size.x/2 - pen.x/2), l.at(0,viewer ? 201 : foot).y) : ImVec2(0,0);
             if (keys) {
                 button("Arrows", 0, pass);
-                word(viewer ? "Browse" : "Move", pass);
+                word(viewer ? "Browse" : page == PAGE_RANDOM_CODE ? "Change" : "Move", pass);
             } else {
-                word(viewer ? "D-pad: Browse" : "D-pad: Move", pass);
+                word(viewer ? "D-pad: Browse" : page == PAGE_RANDOM_CODE ? "D-pad: Change" : "D-pad: Move", pass);
             }
             pen.x += 14*u;
             if (page != PAGE_SPRITES) {
@@ -732,7 +811,8 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
     /* The old preview has EarthBound's story and maps, so it gets no visit */
     museum.both = native;
     museum.redux = game_variant == GAME_REDUX;
-    int hold_move = 0, hold_slide = 0; /* a pad direction held in the Museum */
+    randoms.allowed = allow_redux;
+    int hold_move = 0, hold_slide = 0; /* a pad direction held in the Museum or on a code */
     Uint32 hold_at = 0;
     bool remember = settings_get(SETTING_SKIP_SELECTOR);
     bool launching = false, stick[2] = {};
@@ -754,6 +834,12 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
 #endif
         int previous = row;
         int cue = 0;
+        auto play_random = [&](const char *code) {
+            SDL_strlcpy(randoms.start, code, sizeof(randoms.start));
+            launching = true;
+            selected = SDL_GetTicks();
+            cue = 1;
+        };
 #ifdef SV_ISOLATED_TEST
         const int shown = page == PAGE_SPRITES || page == PAGE_MUSIC ? museum.pick[museum.kind] : row;
         if (selector_script_open() && !selector_script_step(shown, page)) return false;
@@ -767,6 +853,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             if (launching) continue;
             bool confirm = false, back = false, click = false, pointed = false;
             int move = 0, slide = 0;
+            int turn_letter = 0; /* a click on the arrow above or below a letter */
             const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
             if (e.type == SDL_CONTROLLERBUTTONUP || e.type == SDL_CONTROLLERDEVICEREMOVED ||
                 (e.type == SDL_CONTROLLERAXISMOTION && SDL_abs(e.caxis.value) < 8000 &&
@@ -774,8 +861,13 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 hold_move = hold_slide = 0;
             if (e.type == SDL_MOUSEWHEEL && viewer && e.wheel.y) {
                 museum_scroll(e.wheel.y * (page == PAGE_MUSIC ? -2 : -1));
+            } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM) {
+                randoms.top = SDL_clamp(randoms.top - e.wheel.y, 0, randoms.count - random_view());
+            } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM_CODE && e.wheel.y && row < CODE_LETTERS) {
+                random_turn(row, e.wheel.y > 0 ? 1 : -1);
+                cue = 3;
             } else if (e.type == SDL_KEYDOWN && e.key.repeat) {
-                if (!viewer) continue;
+                if (!viewer && page != PAGE_RANDOM_CODE) continue;
                 const SDL_Keycode key = e.key.keysym.sym;
                 move = (key == SDLK_DOWN) - (key == SDLK_UP);
                 slide = (key == SDLK_RIGHT) - (key == SDLK_LEFT);
@@ -783,6 +875,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                        (bindings_key_is(ACT_FULLSCREEN, e.key.keysym.scancode) ||
                         (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT)))) {
                 platform_video_toggle_fullscreen();
+                continue;
+            } else if (e.type == SDL_KEYDOWN && page == PAGE_RANDOM_CODE &&
+                       random_key(&row, e.key.keysym.sym, e.key.keysym.mod)) {
+                prompt = PROMPT_KEYS;
+                cue = 3;
                 continue;
             } else if (e.type == SDL_KEYDOWN) {
                 prompt = PROMPT_KEYS;
@@ -831,8 +928,13 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 SDL_GetWindowSize(menu_window, &w, &h);
                 click = e.type == SDL_MOUSEBUTTONDOWN;
                 if (!click && !e.motion.xrel && !e.motion.yrel) continue;
-                int hit = SelectorLayout(w,h,page).hit(click ? e.button.x : e.motion.x, click ? e.button.y : e.motion.y);
+                const SelectorLayout layout(w,h,page);
+                int hit = layout.hit(click ? e.button.x : e.motion.x, click ? e.button.y : e.motion.y);
                 if (hit < 0) continue;
+                if (click && page == PAGE_RANDOM_CODE && hit < CODE_LETTERS) {
+                    const float y = (e.button.y - layout.top) / layout.scale - layout.item(hit).y;
+                    turn_letter = y < 13 ? 1 : y >= 35 ? -1 : 0;
+                }
                 row = hit;
                 pointed = true;
                 prompt = (click ? e.button.which : e.motion.which) == SDL_TOUCH_MOUSEID ? PROMPT_TAP : PROMPT_CLICK;
@@ -858,6 +960,34 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 if (museum_browse(move, slide, (SDL_GetTicks()-start)*.001f)) cue = 3;
                 continue;
             }
+            if (page == PAGE_RANDOM_CODE) {
+                RandomizerOptions o;
+                if (back || (confirm && row == CODE_BACK)) {
+                    page = PAGE_RANDOM;
+                    row = RANDOM_ENTER;
+                    cue = 2;
+                } else if (slide) {
+                    row = (row + slide + count) % count;
+                } else if (row < CODE_LETTERS && (move || turn_letter)) {
+                    random_turn(row, move ? -move : turn_letter);
+                    cue = 3;
+                } else if (move < 0) {
+                    row = CODE_LETTERS - 1;
+                } else if (confirm && row < CODE_LETTERS) {
+                    row += !click;
+                } else if (confirm && random_code_problem(native, &o)) {
+                    cue = 125;
+                } else if (confirm) {
+                    char code[RANDOMIZER_CODE_SIZE];
+                    randomizer_code(&o, code);
+                    play_random(code);
+                }
+                continue;
+            }
+            if (page == PAGE_RANDOM && random_scroll(row, move)) {
+                cue = 3;
+                continue;
+            }
             if (page != PAGE_MAIN) {
                 row = (row + move + count) % count;
             } else if (!click && (move || slide)) {
@@ -865,7 +995,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 const bool bar = row >= ROW_COMPARE;
                 if (row == ROW_UPDATE) row = move < 0 ? (int)ROW_COMPARE : row;
                 else if (move > 0 && bar && count > ROW_UPDATE) row = ROW_UPDATE;
-                else if (move) row = bar ? (row == ROW_COMPARE ? ROW_EARTHBOUND : ROW_REDUX)
+                else if (move) row = bar ? (row <= ROW_RANDOM ? ROW_EARTHBOUND : ROW_REDUX)
                                     : (row == ROW_EARTHBOUND ? ROW_COMPARE : ROW_MUSEUM);
                 else row = SDL_clamp(row + slide, bar ? (int)ROW_COMPARE : (int)ROW_EARTHBOUND,
                                      bar ? (int)ROW_QUIT : (int)ROW_REDUX);
@@ -883,6 +1013,43 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 continue;
             }
             if (row != ROW_REDUX || page != PAGE_MAIN) rejected = false;
+            if (page == PAGE_RANDOM) {
+                const char *code = random_saved(row);
+                RandomizerOptions o;
+                if (back || (confirm && row == count-1)) {
+                    page = PAGE_MAIN;
+                    row = ROW_RANDOM;
+                    cue = 2;
+                } else if (confirm && code) {
+                    if (randomizer_parse(code, &o) && (native || !o.redux)) play_random(code);
+                    else cue = 125;
+                } else if (confirm) {
+                    page = row == RANDOM_NEW ? PAGE_RANDOM_NEW : PAGE_RANDOM_CODE;
+                    row = 0;
+                    cue = 1;
+                }
+                continue;
+            }
+            if (page == PAGE_RANDOM_NEW) {
+                const int item = random_new_row(row);
+                static bool *const switches[] = {&randoms.next.redux, &randoms.next.presents, &randoms.next.shops,
+                                                 &randoms.next.drops, &randoms.next.enemies, &randoms.next.wild};
+                if (back || (confirm && item == NEW_BACK)) {
+                    page = PAGE_RANDOM;
+                    row = RANDOM_NEW;
+                    cue = 2;
+                } else if (item < NEW_START && (confirm || slide)) {
+                    *switches[item] = !*switches[item];
+                    cue = 122;
+                } else if (confirm && !random_any(randoms.next)) {
+                    cue = 125;
+                } else if (confirm) {
+                    char code[RANDOMIZER_CODE_SIZE];
+                    randomizer_new_code(randoms.next, code);
+                    play_random(code);
+                }
+                continue;
+            }
             if (page == PAGE_MUSEUM) {
                 const bool turn = museum.both && row == MUSEUM_ROW_GAME && (confirm || slide);
                 if (back || (confirm && row == count-1)) {
@@ -924,6 +1091,15 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 continue;
             }
             if (page != PAGE_MAIN) continue;
+            if (confirm && row == ROW_RANDOM) {
+                if (randoms.allowed) {
+                    random_open(native);
+                    page = PAGE_RANDOM;
+                    row = randoms.count ? RANDOM_SAVED : RANDOM_NEW;
+                }
+                cue = randoms.allowed ? 1 : 125;
+                continue;
+            }
             if (confirm && row == ROW_MUSEUM) {
                 const bool ok = museum_enter(native && game_variant == GAME_REDUX, audio_ready);
                 if (ok) {
@@ -957,13 +1133,19 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             hold_at = SDL_GetTicks() + 90;
             if (museum_browse(hold_move, hold_slide, (SDL_GetTicks()-start)*.001f)) cue = 3;
         }
+        if (hold_move && page == PAGE_RANDOM_CODE && row < CODE_LETTERS && SDL_TICKS_PASSED(SDL_GetTicks(), hold_at)) {
+            hold_at = SDL_GetTicks() + 90;
+            random_turn(row, -hold_move);
+            cue = 3;
+        }
         if (audible && settings_get(SETTING_SELECTOR_SOUNDS) && (cue || previous != row))
             play_sfx(cue ? cue : 3);
         if (audible)
             audio_process_sfx_queue();
         Uint32 now = SDL_GetTicks();
         float t = (now-start)*.001f;
-        heat += (((page == PAGE_MAIN && row == ROW_REDUX) || (page >= PAGE_MUSEUM && museum.redux) ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
+        heat += (((page == PAGE_MAIN && row == ROW_REDUX) || (page >= PAGE_MUSEUM && museum.redux) ||
+                  (page == PAGE_RANDOM_NEW && randoms.next.redux) ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
         last = t;
         float fade = launching ? SDL_min(1.f,(now-selected)/250.f) : SDL_max(0.f,1.f-t*4);
         bool still = settings_get(SETTING_REDUCE_SELECTOR_MOTION);
@@ -976,6 +1158,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
 #ifdef __ANDROID__
     android_call("menuShown", false, "");
 #endif
+    if (randoms.start[0]) return true; /* leaves the startup choice alone */
     if (allow_redux) profile_remember(*choice, remember);
     if (*choice == game_variant)
         settings_set(SETTING_SKIP_SELECTOR, remember);

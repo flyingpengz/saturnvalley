@@ -56,7 +56,7 @@ static bool screenshot_folder(char *out, size_t size) {
 static bool name_shot(char *out, size_t size) {
     char folder[1100], when[32];
     time_t now = time(NULL);
-    struct tm *local = localtime(&now);
+    const struct tm *local = localtime(&now);
     if (!screenshot_folder(folder, sizeof(folder)) || !local ||
         !strftime(when, sizeof(when), "%Y-%m-%d-%H%M%S", local))
         return false;

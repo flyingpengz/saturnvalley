@@ -20,6 +20,8 @@ extern "C" {
 bool menu_init(SDL_Window *window, SDL_Renderer *renderer);
 void menu_shutdown(void);
 bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice);
+/* The randomizer adventure picked there instead, or NULL */
+const char *menu_random_code(void);
 
 /* Feed every SDL event. Returns true if the event opened/closed the menu or
  * belongs to it (the game should ignore it). */

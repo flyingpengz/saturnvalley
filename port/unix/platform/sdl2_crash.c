@@ -16,6 +16,7 @@ void crash_log_init(void) {}
 #include "platform/platform.h"
 #include "sdl2_mods.h"
 #include "sdl2_profile.h"
+#include "sdl2_randomizer.h"
 #include "sdl2_settings.h"
 
 #include <SDL.h>
@@ -80,6 +81,8 @@ static bool log_begin(const char *reason) {
         put("Message: %s\n", fatal_message);
     put("Game: %s\nSystem: %s, built %s %s\n", profile.variant == GAME_REDUX ? "MaternalBound Redux" : "EarthBound",
         SDL_GetPlatform(), __DATE__, __TIME__);
+    if (randomizer_active())
+        put("Randomizer: %s\n", randomizer_active_code());
     return true;
 }
 

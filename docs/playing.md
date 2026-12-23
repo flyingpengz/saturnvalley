@@ -101,8 +101,9 @@ patch import. Move with the arrow keys and press
 Enter, use the controller D-pad or stick and A, or click an entry.
 
 The two games sit side by side, with one bar under them for everything else.
-**What's the difference?** compares the games. **Museum** shows the
-characters, objects and battle art of both games and plays their music.
+**Compare** shows how the games differ. **Randomizer** shuffles either of them, see
+[below](#randomizer). **Museum** shows the characters, objects and battle art of
+both games and plays their music.
 
 Open **Options** on the selector to remember your choice, reduce motion, enable high contrast,
 or turn menu music and navigation sounds on or off. These settings
@@ -113,6 +114,32 @@ from your game data. F1 > Audio also controls these sounds and master volume.
 before using **F1 > More > Change game**. Confirm Restart to return to the
 selector once, even with a remembered choice. Cancel keeps the game running.
 To see the selector on every launch, turn off Skip main menu in F1 > More.
+
+### Randomizer
+
+**Randomizer > New adventure** starts EarthBound or Redux from the beginning with
+things moved around. Turn each kind on or off:
+
+- **Presents**: what is inside presents and trash cans.
+- **Shops**: what shops sell. Every item keeps its price.
+- **Enemy drops**: what enemies leave behind.
+- **Wild enemies**: which enemies you meet where.
+
+With **Style** on **Fair**, items trade places with items worth about the same, and
+enemies with enemies of about the same strength. With **Anything goes**, any item
+can turn up anywhere and enemies vary more, but the first ones stay beatable. In
+both, bosses and the items the story asks for stay where they are.
+
+Every adventure has a code such as `0000-047Y`. A friend can type or paste it in
+**Randomizer > Enter a code** to play the same one. The code holds the options too.
+F1 > More shows the code of the adventure you are playing. Mods load before
+the shuffle, so use the same mods to get the same adventure.
+
+Each adventure has its own saves, quick saves and backups, and your normal game is never
+touched. Settings and mods are shared with it. After your first in-game save, the
+adventure is listed under **Randomizer**, last played first. Its files are in `random`
+in that game's settings folder. Delete the folder named after a code to remove
+that adventure. To leave one, use **F1 > More > Change game**.
 
 ### Built-in Redux setup
 

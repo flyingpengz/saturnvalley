@@ -12,6 +12,7 @@ extern "C" {
 #include "sdl2_screenshot.h"
 #include "sdl2_settings.h"
 #include "sdl2_profile.h"
+#include "sdl2_randomizer.h"
 #include "sdl2_mods.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
@@ -1883,6 +1884,11 @@ static void menu_back(void) {
 
 /* What a page is for, shown while the cursor is on its tab */
 static const char *tab_help(const char *tab) {
+    if (randomizer_active() && !SDL_strcmp(tab, "More")) {
+        static char playing[64];
+        SDL_snprintf(playing, sizeof(playing), "You are playing randomizer code %s.", randomizer_active_code());
+        return playing;
+    }
     static const char *const text[][2] = {
         {"Video", "How the picture looks."},
         {"Audio", "Volume, and when the game makes sound."},
