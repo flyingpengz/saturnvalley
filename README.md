@@ -180,8 +180,3 @@ The [LICENSE](LICENSE) file (GPLv3) covers SaturnValley's own changes. Work from
 projects above belongs to its authors and stays under their terms.
 
 EarthBound is © Nintendo, APE and HAL Laboratory. Please buy the game.
-
-## Support
-
-If you enjoy SaturnValley, you can support flyingpengz on
-[Ko-fi](https://ko-fi.com/flyingpengz).
