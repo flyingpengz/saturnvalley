@@ -71,7 +71,7 @@ static bool log_begin(const char *reason) {
         return false;
     char when[32] = "";
     time_t now = time(NULL);
-    struct tm *local = localtime(&now);
+    const struct tm *local = localtime(&now);
     if (local)
         strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", local);
     put("==== SaturnValley crash, %s ====\n", when);
