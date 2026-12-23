@@ -58,7 +58,7 @@ You need your own **EarthBound (USA)** ROM, unmodified, as a `.sfc` or `.smc` fi
 
 ### Windows
 
-1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.0/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
+1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.1/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
 2. Open `SaturnValley.exe` and select your ROM. Setup takes a few minutes, once.
 3. Pick a game and play. Press **F1** at any time for settings.
 
@@ -66,14 +66,14 @@ Upgrading from an older version? Read [how to keep your saves](docs/playing.md#u
 
 ### Mac
 
-1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.0/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.0/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
+1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.1/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.1/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
 2. Drag SaturnValley to Applications and open it. macOS blocks it the first time. Click **Done**.
 3. Open **System Settings > Privacy & Security** and click **Open Anyway** next to SaturnValley. You only do this once.
 4. Select your ROM, pick a game and play. Settings are **Fn+F1** on most Mac keyboards.
 
 ### Linux
 
-1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.0/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
+1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/download/v0.6.1/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
 2. Allow it to run: right-click it, then **Properties > Permissions**, or use `chmod +x`.
 3. Open it, select your ROM, pick a game and play.
 

@@ -63,7 +63,7 @@ trap 'echo; echo "The build stopped. Everything it printed is in $log" >&2' ERR
     fi
     for arch in "${archs[@]}"; do
         echo "=== $arch"
-        PATH=$tools/bin:$PATH MAC_ARCH=$arch bash "$root/tools/package_unix.sh" "${1:-0.6.0}" "$out"
+        PATH=$tools/bin:$PATH MAC_ARCH=$arch bash "$root/tools/package_unix.sh" "${1:-0.6.1}" "$out"
         work=$root/build/package
         [ "$arch" = arm64 ] || work+=-$arch
         # A first start without a window, to catch a missing library or a bad signature
