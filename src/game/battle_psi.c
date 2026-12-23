@@ -944,7 +944,7 @@ void show_psi_animation(uint16_t anim_id) {
      * battle-effects update) for the VRAM upload. The GFX are already in
      * ppu.vram, so the frame is owed to the caller (note_unpresented_vblanks):
      * CC_1C_13 presents it before the text script's next pause, as in the
-     * original (autodiff battle-psi: Paula's PSI Fire, every later window tick
+     * original (Paula's PSI Fire, every later window tick
      * a frame early without it). */
     note_unpresented_vblanks(1);
 

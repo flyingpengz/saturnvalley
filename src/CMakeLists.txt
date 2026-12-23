@@ -9,7 +9,6 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
     "intro/*.c"
     "platform/*.c"
     "snes/*.c"
-    "verify/*.c"
     "game_main.c"
 )
 file(GLOB_RECURSE DATA_SOURCES CONFIGURE_DEPENDS "data/*.c")
@@ -284,24 +283,6 @@ if(EB_ENABLE_AUDIO)
     target_link_libraries(earthbound_game lakesnes_audio)
     target_include_directories(earthbound_game PUBLIC vendor/lakesnes/snes/)
     target_compile_definitions(earthbound_game PUBLIC EB_ENABLE_AUDIO=1)
-endif()
-
-# Side-by-side ROM verification using LakeSnes emulator
-option(EB_ENABLE_VERIFY "Enable side-by-side ROM verification" OFF)
-
-if(EB_ENABLE_VERIFY)
-    file(GLOB LAKESNES_SOURCES "vendor/lakesnes/snes/*.c")
-    add_library(lakesnes STATIC ${LAKESNES_SOURCES})
-    target_include_directories(lakesnes PRIVATE vendor/lakesnes/)
-    target_compile_options(lakesnes PRIVATE
-        -include ${CMAKE_CURRENT_SOURCE_DIR}/vendor/lakesnes/lk_prefix.h
-        -w
-    )
-    target_compile_definitions(lakesnes PRIVATE EB_ENABLE_VERIFY=1)
-
-    target_link_libraries(earthbound_game lakesnes)
-    target_compile_definitions(earthbound_game PUBLIC EB_ENABLE_VERIFY=1)
-    target_include_directories(earthbound_game PUBLIC vendor/lakesnes/)
 endif()
 
 # Build-time struct info generator for state dump analysis

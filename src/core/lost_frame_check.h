@@ -21,7 +21,7 @@
  * when that is above 0. Each such frame logs one `LOST-FRAME` line to stderr
  * (game frame, the mode stack, the frame's events and the file:line of each
  * clear that dropped a count); at exit `lost-frame check: N events` is printed.
- * playtest/regress.py and autodiff.py fail a run whose output has LOST-FRAME
+ * playtest/regress.py fails a run whose output has LOST-FRAME
  * lines.
  *
  * In other builds every hook is an empty macro: no code, no static RAM.

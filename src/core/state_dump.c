@@ -4,9 +4,7 @@
  * expose the porting-layer machinery). Storage is reached ONLY through the
  * platform_savestate_* slot hooks (platform.h): desktop = files
  * (port/unix/platform/sdl2_savestate.c); embedded = firmware flash regions
- * (target-specific, wired in a later session). Until an embedded target provides a real
- * backend, src/platform/savestate_backend_stub.c supplies no-op hooks so the build links
- * and a capture fails safe (returns false) instead of tearing. */
+ * (target-specific). */
 
 #include <stdint.h>
 #include <stddef.h>
@@ -58,8 +56,7 @@
  * Then the payload: a single tamp-compressed stream whose decompressed form is the
  * id(u16)/size(u32)/blob sections followed by a 0xFFFF terminator. The header stays
  * uncompressed so peek/header/CRC paths are cheap raw reads; the CRC is over the
- * stored (compressed) bytes so verify never has to decompress. See the AUDIT in
- * docs/plans/savestate-unified-loop.md. */
+ * stored (compressed) bytes so verify never has to decompress. */
 #define STATE_DUMP_MAGIC       0x44534245u  /* "EBSD" little-endian */
 #define STATE_DUMP_HEADER_SIZE 24           /* magic+version+frame+seq+crc32+payload_len+layout_id */
 #define STATE_DUMP_VERSION 16 /* v6: raw-pointer purge (item #3A) changed PSI/oval/

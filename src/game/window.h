@@ -108,7 +108,7 @@ typedef struct {
  * The char-select on_change values mirror the CS_ONCHANGE_* enum (core/mode_stack.h)
  * numerically — the overworld char-select path sets an on_change fn as the cursor
  * callback, so reusing the values lets one resolver cover both. _Static_asserts in
- * text.c keep them in sync. See docs/plans/savestate-unified-loop.md (Phase D, D0). */
+ * text.c keep them in sync. */
 typedef enum {
     CURSOR_CB_NONE = 0,
     /* --- char-select on_change callbacks (mirror CS_ONCHANGE_*, mode_stack.h) --- */

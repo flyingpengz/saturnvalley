@@ -1097,7 +1097,7 @@ static void get_body_item_name_head(uint16_t char_id) {
  * the known callback function pointers and stable IDs, and invoke a callback by
  * ID. All char-select callbacks (battle-style path) are enumerated here; mode 1
  * callers pass NULL and never reach this mode. Defined in text.c because four of
- * the six callbacks are static to this file. See docs/plans/savestate-unified-loop.md.
+ * the six callbacks are static to this file.
  * ------------------------------------------------------------------------- */
 /* The CursorCallbackId char-select values (window.h) mirror CS_ONCHANGE_*
  * (mode_stack.h) so the overworld char-select path can store a cursor-callback id

@@ -321,7 +321,7 @@ void set_current_item(uint8_t item) {
  * mirroring GAME_MODE_NUMBER_SELECT: CSP_PRIME reproduces the original's second
  * post-render yield so input timing is frame-identical. The on_change/check_valid
  * function-pointer callbacks are stored as IDs (see cs_invoke_* in text.c) so the
- * state stays serializable. See docs/plans/savestate-unified-loop.md.
+ * state stays serializable.
  * ------------------------------------------------------------------------- */
 
 /* CSP_RENDER body: highlight the current character (mode 0), run one window frame,

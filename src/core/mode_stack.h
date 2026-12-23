@@ -24,8 +24,7 @@
  * is the program's only yield point. A parent mode that needs a child runs it via
  * STEP_PUSH onto this same stack; there is no longer any local/nested pump. (The
  * former pump_mode() bridge that drove a child to completion with a LOCAL
- * host_process_frame() loop was deleted at cutover.) See
- * docs/plans/savestate-unified-loop.md and docs/plans/pump-mode-removal.md.
+ * host_process_frame() loop was deleted at cutover.)
  * ------------------------------------------------------------------------- */
 
 typedef enum {

@@ -400,7 +400,7 @@ void darken_bg_palettes(void) {
  *
  * Used during Giygas death sequence to cycle through distortion effects.
  * The static's horizontal bands jumping between bands there also happen in
- * the original (emu gl-go/0156-0163 vs port gl-g/0072-0079); see
+ * the original; see
  * docs/known-original-behaviour.md.
  */
 void rotate_bg_distortion(void) {

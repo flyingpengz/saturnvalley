@@ -1627,7 +1627,7 @@ StepResult mode_step_wait_frames(ModeState *ms) {
  * Identical to render_frame_tick() but WITHOUT the trailing wait_for_vblank() —
  * the yield is owned by the caller (pump_mode today, the root loop at cutover).
  * Used by the mode-stack step functions and the non-yielding window_tick_work()/
- * update_hppp_meter_work() wrappers. See docs/plans/savestate-unified-loop.md.
+ * update_hppp_meter_work() wrappers.
  *
  * NOTE the one-frame phase shift in battle mode: the blocking render_frame_tick()
  * yields BEFORE update_battle_screen_effects(); the run-to-completion form runs

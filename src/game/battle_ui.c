@@ -2182,7 +2182,7 @@ void load_attack_palette(uint16_t type) {
  *   4) terminator (count = 0)
  *
  * Ordinary battles show only a narrow BG band with black above and below;
- * that is the original's letterbox (emu run02o/0002, gso1/0003-0004), not a
+ * that is the original's letterbox, not a
  * port bug. See docs/known-original-behaviour.md.
  */
 void build_letterbox_hdma_table(void) {

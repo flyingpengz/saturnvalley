@@ -769,7 +769,7 @@ bool show_character_inventory(WindowTextAttributesCopy *state_attrs, uint16_t wi
          * = 0 (and the VWF pixel position the port tracks with them), so the
          * save below records the cleared window's home position and the
          * calling script's END_BLOCK puts the cursor there: the shop's next
-         * line starts on the top row (leg pt63 #2). */
+         * line starts on the top row. */
         clear_window_tilemap(1);
         WindowInfo *tw = get_window(1);
         if (tw) {

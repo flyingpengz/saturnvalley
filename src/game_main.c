@@ -518,10 +518,6 @@ void host_process_frame(void) {
     }
     memory_update_joypad(current_pad);
 
-#ifdef EB_ENABLE_VERIFY
-    verify_frame(current_pad);
-#endif
-
     if (aux_new & AUX_FPS_TOGGLE)
         show_fps = !show_fps;
     if (aux_new & AUX_FAST_FORWARD) {
@@ -1248,8 +1244,7 @@ StepResult mode_step_debug_menu(ModeState *mst) {
  * Normal path: init_intro() does its one-shot init and PUSHes GAME_MODE_INIT_INTRO
  * as a child of the overworld root; the generic pump then drives that intro state
  * machine one step per frame (the root loop owns the single yield). Once the intro
- * pops back, the root's OWP_BOOT_AWAIT runs overworld_boot(). See
- * docs/plans/savestate-unified-loop.md.
+ * pops back, the root's OWP_BOOT_AWAIT runs overworld_boot().
  *
  * --skip-intro path: do the minimal init the intro would otherwise perform and push
  * nothing, so OWP_BOOT_SETUP flows straight into OWP_BOOT_AWAIT/overworld_boot(). */
@@ -1363,7 +1358,7 @@ static bool overworld_boot_step(void) {
  * (GAME_MODE_DEBUG_MENU) and the script/debug teleport (GAME_MODE_TELEPORT_TO). The
  * only blocking holdouts are the pump-bridge wrappers that still drive
  * already-converted modes for remaining inline callers (deleted as their callers
- * convert at the Phase D cutover, D4b). See docs/plans/savestate-unified-loop.md.
+ * convert at the Phase D cutover, D4b).
  * ------------------------------------------------------------------------- */
 
 /* GAME_MODE_OVERWORLD step — the permanent root (g_mode_stack[0]). Boot stages
@@ -1653,8 +1648,7 @@ void game_loop_step(void) {
      * into a held frame, so the animated background froze "for a frame or few"
      * every time text completed. Collapsing PUSH/POP into the surrounding frame
      * also matches the original's zero-cost transitions exactly (it removes the
-     * "accepted ~1-frame STEP_PUSH/POP shift" deviations noted in
-     * docs/plans/pump-mode-removal.md).
+     * ~1-frame STEP_PUSH/POP shift).
      *
      * Only STEP_CONTINUE marks "one frame of rendered work done" (an actionscript
      * park returns STEP_PUSH because the render did NOT finish — its child

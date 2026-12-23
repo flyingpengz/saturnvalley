@@ -108,7 +108,7 @@ WindowSystemState win = {
  * window's), and INITIALIZE_BATTLE_UI_STATE resets only window_stats::id.
  * So a new window starts with whatever the last window in its slot left
  * there; Dad's save after a game over reads its Teleport-box destination
- * from such a value (leg pt63 #3). */
+ * from such a value. */
 static void clear_window_slot(WindowInfo *w) {
     uint32_t wm = w->working_memory, am = w->argument_memory;
     uint32_t wms = w->working_memory_storage, ams = w->argument_memory_storage;

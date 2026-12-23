@@ -7,11 +7,7 @@
 
 typedef struct Apu Apu;
 
-#ifdef EB_ENABLE_VERIFY
-#include "snes.h"
-#else
 typedef struct Snes Snes;
-#endif
 #include "spc.h"
 #include "dsp.h"
 #include "statehandler.h"

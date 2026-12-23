@@ -1,5 +1,5 @@
 /*
- * Scripted input for automated / AI-driven playtests.
+ * Scripted input for automated playtests.
  *
  *   --input FILE     batch: play FILE, quit the game when it runs out
  *   --session FIFO   interactive: read commands from FIFO forever. When no
@@ -65,7 +65,7 @@
  *                    what a stuck cutscene's actors are waiting on
  *   padlog FILE|off  write the pad of every later frame to FILE (one hex
  *                    word per line), for turning an 'until' run into a
- *                    fixed-length autodiff body (playtest/padlog_body.py)
+ *                    fixed-length script
  *   flag N [0|1]     read / write event flag N
  *   learnpsi ID    learn a special party PSI ability (1-4) while idle
  *   join CHAR        add a playable party member (1-4) on an idle overworld
@@ -563,7 +563,7 @@ static const char *not_idle_reason(void) {
         return "auto-walk";
     /* The brightness this logic frame ended with: ppu.inidisp already holds
      * the next NMI's fade step, which the original applies after its
-     * WAIT_UNTIL_NEXT_FRAME (where emu.py reads its state). */
+     * WAIT_UNTIL_NEXT_FRAME. */
     if ((g_inidisp_logic_end & 0x80) || (g_inidisp_logic_end & 0x0F) != 0x0F)
         return "fade";
     return NULL;
@@ -694,7 +694,7 @@ static void print_state(const char *label) {
     }
     printf("\n");
 
-    /* In battle = BATTLE_MODE_FLAG, as emu.py's in_battle(): it is cleared at the
+    /* In battle = BATTLE_MODE_FLAG; it is cleared at the
      * battle's teardown, before the BATTLE mode pops and the map reloads. */
     bool in_battle = bt.battle_mode_flag != 0;
 
@@ -1044,7 +1044,7 @@ static bool until_step(uint16_t *pad) {
     if (strcmp(until_pattern, "advance") == 0 || strcmp(until_pattern, "advance3") == 0) {
         /* Tap A only while a text prompt waits for it. advance3 holds each
          * tap 3 frames (3 up): a tap the original reads late after a lag
-         * frame (autodiff # late-pads) still lands */
+         * frame still lands */
         int period = until_pattern[7] == '3' ? 6 : 2;
         *pad = (text_prompt_waiting() && (until_elapsed % period) < period / 2) ? PAD_A : 0;
         until_elapsed++;
@@ -1284,7 +1284,7 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         } else if (nv >= 2 && !party_char(v2)) {
             /* party_char printed the error */
         } else {
-            /* Write the item into the first empty slot directly, as emu.py's give does:
+            /* Write the item into the first empty slot directly:
              * GIVE_ITEM_TO_CHARACTER would also start a timed transformation (Fresh Egg,
              * Chick: a RAND call and the 60-frame check timer) or update the teddy bear
              * party, which the original never sees, so the 2 sides would part there */
@@ -1317,8 +1317,8 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             }
         }
     } else if (strcmp(cmd, "peek") == 0) {
-        /* peek BUFFER [INDEX] [COUNT]: 16-bit words of ert.buffer from 2*INDEX,
-         * as emu.py prints the asm's BUFFER ($7F0000). Only BUFFER exists here. */
+        /* peek BUFFER [INDEX] [COUNT]: 16-bit words of ert.buffer from 2*INDEX (the asm's
+         * BUFFER, $7F0000). No other symbol exists here. */
         char sym[32] = "";
         int idx = 0, cnt = 1;
         int np = sscanf(line, "%*s %31s %i %i", sym, &idx, &cnt);
@@ -1395,14 +1395,13 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         }
         printf("RNG %u %u\n", (unsigned)rng_state.a, (unsigned)rng_state.b);
     } else if (strcmp(cmd, "fc") == 0) {
-        /* The asm's FRAME_COUNTER is 1 byte; autodiff.py seeds it on both
-         * sides (its phase picks the HP/PP roller's member, blink phases...). */
+        /* The asm's FRAME_COUNTER is 1 byte; seed it before comparing
+         * runs (its phase picks the HP/PP roller's member, blink phases...). */
         if (nv >= 1)
             core.frame_counter = (uint16_t)((core.frame_counter & 0xFF00) | (v1 & 0xFF));
         printf("FC %u\n", (unsigned)(core.frame_counter & 0xFF));
     } else if (strcmp(cmd, "digest") == 0) {
-        /* Raw state for playtest/autodiff.py, in the same format as emu.py's
-         * digest: event flags (hex), each party member's items, every live
+        /* Raw state for comparing runs: event flags (hex), each party member's items, every live
          * entity (slot:script@x,y/dir/sprite), open windows and the focus. */
         printf("DIGEST flags=");
         for (int i = 0; i < EVENT_FLAG_COUNT / 8; i++)
@@ -1439,7 +1438,7 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         }
         printf(" focus=%d\n", win.current_focus_window == WINDOW_ID_NONE ? -1 : (int)win.current_focus_window);
     } else if (strcmp(cmd, "money") == 0) {
-        if (nv >= 1)   /* bare `money` only reports, like emu.py's */
+        if (nv >= 1)   /* bare `money` only reports */
             game_state.money_carried = (uint32_t)v1;
         printf("MONEY %u\n", (unsigned)game_state.money_carried);
     } else if (strcmp(cmd, "sfx") == 0) {

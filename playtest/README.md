@@ -141,7 +141,7 @@ row, with buttons released, so a following `press` is not lost. PATTERN is
 PATTERN `advance` taps A only while a text prompt waits for it, so it never
 opens or picks from a menu: `until idle 3000 advance` reads through dialogue.
 `advance3` holds each tap 3 frames (then 3 up), so a tap still lands when the
-original reads the pad a frame late after a lag frame (autodiff `# late-pads`);
+original reads the pad a frame late after a lag frame;
 use it when recording sweep segments through battles.
 
 Instant (no frame passes):
@@ -156,15 +156,14 @@ Instant (no frame passes):
 | `debug on\|off` | set `ow.debug_flag` (battle debug keys, B+R debug menu) without opening the debug menu |
 | `money N`, `hp CHAR N`, `pp CHAR N`, `heal` | edit the party (`hp`/`pp` set the current value and its rolling target; `heal` fills every member's HP/PP). In a battle they also set the member's battler, so the next hit is taken from the new HP |
 | `rng [A B]` | print `RNG A B`, the game RNG state (`rng_state` / the asm's `RAND_A`/`RAND_B`); with 2 numbers, set it first. RAND isn't saved in SRAM, so seed both sides with it before comparing RNG-dependent steps against the original |
-| `fc [N]` | print `FC N`, the low byte of the frame counter (the asm's 1-byte `FRAME_COUNTER`); with a number, set it first. Its phase picks the HP/PP roller's member and blink phases; autodiff.py seeds it to 0 on both sides |
+| `fc [N]` | print `FC N`, the low byte of the frame counter (the asm's 1-byte `FRAME_COUNTER`); with a number, set it first. Its phase picks the HP/PP roller's member and blink phases |
 | `ehp ENEMY N [MAX]` | in a battle, set enemy ENEMY's (the `[i]` index in ENEMIES) HP and HP target to N, and with MAX its max HP (damage and healing clamp to it) |
-| `egroup N\|off` | from now on (every frame, enemies spawned later too) give every overworld enemy battle group N (`ENTITY_NPC_IDS` = N + 0x8000) and the group's enemies (`ENEMY_BATTLE_GROUPS_TABLE`, each repeated by its count) in turn as `ENTITY_ENEMY_IDS`, until `egroup off`: touching one starts group N's battle (its other enemies join from the ones nearby that pathfind in). Same on the emu. Battles a save can't otherwise reach (the `battle-*` enemy scenarios); the sprites stay the map's |
+| `egroup N\|off` | from now on (every frame, enemies spawned later too) give every overworld enemy battle group N (`ENTITY_NPC_IDS` = N + 0x8000) and the group's enemies (`ENEMY_BATTLE_GROUPS_TABLE`, each repeated by its count) in turn as `ENTITY_ENEMY_IDS`, until `egroup off`: touching one starts group N's battle (its other enemies join from the ones nearby that pathfind in). Battles a save can't otherwise reach (the `battle-*` enemy scenarios); the sprites stay the map's |
 | `hpt` | print `HPT id:HP/PP ... exp E ... bank B`: each member's HP/PP *rolling target* (where the meter will settle, so big hits show before the meter catches up), exp, and the bank balance |
-| `digest` | print `DIGEST flags=HEX items=ID:HEX,... bgm=N ents=SLOT:SCRIPT@X,Y/DIR/SPRITE,... wins=ID:X,Y,WxH,... focus=N` (raw state for autodiff.py; emu.py prints the same) |
+| `digest` | print `DIGEST flags=HEX items=ID:HEX,... bgm=N ents=SLOT:SCRIPT@X,Y/DIR/SPRITE,... wins=ID:X,Y,WxH,... focus=N` (raw state for comparing two runs) |
 | `frac` | print `FRAC leader=X,Y ent24=X,Y bright=HH`: the leader's (game_state) and entity slot 24's 16-bit sub-pixel x,y and the brightness the logic frame ended with (port `g_inidisp_logic_end`, emu `INIDISP_MIRROR`); the port adds `fade=STEP/COUNTER`. For 1-px walking phase and fade-timing diffs that `state` can't show |
-| `padlog FILE\|off` | port only: write the pad of every later frame to FILE, one hex word a line. `playtest/padlog_body.py FILE` turns it into a fixed-length autodiff body (see "Writing a long scenario") |
-| `regs` / `overclock MODE` | emu only: print `REGS PC=... (FUNCTION+OFF) A= S=` (where a hang spins) / change snes9x's CPU overclock mid-run (`light`, `compatible`, `max`, `disabled`) |
-| `peek SYMBOL [INDEX] [COUNT]` | print `PEEK SYMBOL[INDEX] HHHH ...`, COUNT 16-bit WRAM words from SYMBOL + 2*INDEX (entity tables by slot, e.g. `peek ENTITY_OBSTACLE_FLAGS 2`). The port knows only `BUFFER` (its `ert.buffer`, 20 KB, vs the asm's $7F0000): put `peek BUFFER I N` after each `digest` of both autodiff scripts to see when the two buffers' bytes diverge |
+| `padlog FILE\|off` | write the pad of every later frame to FILE, one hex word a line. |
+| `peek SYMBOL [INDEX] [COUNT]` | print `PEEK SYMBOL[INDEX] HHHH ...`, COUNT 16-bit WRAM words from SYMBOL + 2*INDEX (entity tables by slot, e.g. `peek ENTITY_OBSTACLE_FLAGS 2`). The port knows only `BUFFER` (its `ert.buffer`, 20 KB, vs the asm's $7F0000): put `peek BUFFER I N` after each `digest` to see when two runs' buffers diverge |
 | `mouse X Y [click\|move]` | put the mouse pointer on game-picture pixel (X,Y) for this frame; `click` also presses the left button, so a menu option, battle target or naming key under it is picked (`move` only hovers); a click also advances a text prompt or skips an intro screen |
 | `type TEXT` | type TEXT on the naming keyboard; `\b` is a Backspace |
 | `run on\|off` | hold or release the Run action (the Gameplay > Run button option; start with `--run-button`) |
@@ -293,8 +292,7 @@ and Ctrl-C/SIGTERM kill the games and remove the temp dirs.
 A helper that runs a window tick inline (`close_window`, `set_window_title`'s
 waits, ...) owes the frame the original presents there; the mode step claims it
 with `take_unpresented_ticks()` and pushes that many BATTLE_WAIT frames. A count
-nobody claims is a frame the port runs and throws away, which autodiff only sees
-when an input or a RAND lands on it. A build with `-DEB_LOST_FRAME_CHECK=ON`
+nobody claims is a frame the port runs and throws away. A build with `-DEB_LOST_FRAME_CHECK=ON`
 (on by default in port/unix Debug builds; src/core/lost_frame_check.h, compiled
 out otherwise) accounts every frame and prints a line for each one that lost
 frames:
@@ -311,21 +309,17 @@ the harness prints the mode names. Only one frame is presented, so a frame with
 unclaimed ticks loses `unclaimed + work - 1`; 1 unclaimed tick and no other work is
 the step's own frame and isn't counted. At exit the game prints `lost-frame check: N events`.
 
-`regress.py` (`compare`, `check`, `record`) and `autodiff.py` fail a run with any
-LOST-FRAME line and list them (`LOST FRAMES`), even when every checkpoint matches.
-`autodiff.py --port-only` runs only the port side of the suite for this (the 112
-scenarios in about 30 s at `-j 8`). Before committing a change to a mode step or a
-window helper, run both against a check build:
+`regress.py` (`compare`, `check`, `record`) fails a run with any LOST-FRAME line
+and lists them (`LOST FRAMES`), even when every checkpoint matches. Before
+committing a change to a mode step or a window helper, run it against a check build:
 
 ```
 cmake -S port/unix -B port/unix/build-lfc -DCMAKE_BUILD_TYPE=Release -DEB_VIEWPORT_WIDTH=320 -DEB_VIEWPORT_HEIGHT=240 -DEB_LOST_FRAME_CHECK=ON
-cmake -S port/unix -B port/unix/build-lfc-native -DCMAKE_BUILD_TYPE=Release -DEB_LOST_FRAME_CHECK=ON
 uv run --no-sync python playtest/regress.py compare OLD_BIN port/unix/build-lfc/earthbound
-uv run --no-sync python playtest/autodiff.py playtest/autodiff/*.play --bin port/unix/build-lfc-native/earthbound --port-only -j 8
 ```
 
-A new event is a dropped frame until shown otherwise: check the original in the emu
-and fix the site (docs/plans/audit-unpresented-ticks.md has the 7 found so far). A
+A new event is a dropped frame until shown otherwise: check the original in an
+emulator and fix the site. A
 helper whose tick the asm really doesn't present must not count it as owed (say so
 at the site, citing the asm); there's no allowlist.
 

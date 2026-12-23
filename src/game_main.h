@@ -11,7 +11,7 @@ void game_init(void);
  * The host's single top-level loop calls this once per frame and performs the
  * one host_process_frame() yield afterward. Restart-on-game-over is handled
  * internally (transition back to the BOOT state), so no restart wrapper is
- * needed. See docs/plans/savestate-unified-loop.md. */
+ * needed. */
 void game_loop_step(void);
 
 /* Legacy per-frame entry point: one game_loop_step() plus one
@@ -39,8 +39,7 @@ bool wait_frames_or_button(uint16_t count, uint16_t button_mask);
  * Toggled by AUX_FAST_FORWARD; used by timer and audio backends. */
 bool game_is_fast_forward(void);
 
-/* ── Capture-safety gate (savestate-anywhere; docs/plans/savestate-unified-loop.md,
- * "recommended build order" item #1) ─────────────────────────────────────────────
+/* ── Capture-safety gate (savestate-anywhere) ─────────────────────────────────
  * A snapshot is restorable only when taken at a root-loop boundary, where all logical
  * state lives in the serialized structures (mode stack + RAM) and no game logic is
  * suspended mid-C-stack inside a synchronous blocking helper. So a capture request

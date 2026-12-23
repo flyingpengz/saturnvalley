@@ -20,6 +20,9 @@ cmake -S port/unix -B port/unix/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build port/unix/build
 ```
 
+Or let `tools/setup-windows.ps1` do all of this: it installs the tools, clones the
+repo, and builds the game and its setup tool.
+
 ## Developer inputs for building the setup tool
 
 Players only need their original ROM. Developers freezing a new setup tool

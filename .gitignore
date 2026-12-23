@@ -36,7 +36,6 @@ src/assets
 port/assets/
 *.sav
 src/profile.sh
-src/verification_manifest.json
 *.o
 compile_commands.json
 .cache/

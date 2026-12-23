@@ -2,7 +2,7 @@
 
 A build with ``-DEB_LOST_FRAME_CHECK=ON`` (default in port/unix Debug builds) prints a
 ``LOST-FRAME`` line to stderr for every frame where an inline window tick or bare wait was
-never presented, and ``lost-frame check: N events`` at exit. regress.py and autodiff.py fail
+never presented, and ``lost-frame check: N events`` at exit. regress.py fails
 a run that has any; other builds print neither, and the harness says the check was off.
 """
 

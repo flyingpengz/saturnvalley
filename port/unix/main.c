@@ -42,7 +42,6 @@ bool record_open_video(const char *path);
 bool record_open_audio(const char *path);
 void record_start_audio(void);
 void record_set_paused(bool paused);
-#include "verify/verify.h"
 /* Cleanup handler registered with atexit() — runs on any exit() call. */
 static void platform_cleanup(void) {
     static bool done;
@@ -197,7 +196,6 @@ int main(int argc, char *argv[]) {
     bool fullscreen_arg = false;
     bool run_button_arg = false, faster_text_arg = false; /* QOL options for one run */
     int viewport_w = 0, viewport_h = 0; /* --viewport WxH */
-    const char *verify_rom_path = NULL;
     bool savestate_selftest = false;
     const char *coldload_prefix = NULL;
     const char *pack_path = NULL; /* --pack: asset pack to use instead of the one in the pref dir */
@@ -228,8 +226,6 @@ int main(int argc, char *argv[]) {
             pack_path = argv[++i];
         } else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
             rom_path = argv[++i];
-        } else if (strcmp(argv[i], "--verify") == 0 && i + 1 < argc) {
-            verify_rom_path = argv[++i];
         } else if (strcmp(argv[i], "--selftest-savestate") == 0) {
             /* Run the savestate save->load->save round-trip self-test and exit.
              * Implies headless so it neither opens a window nor plays the game. */
@@ -294,7 +290,7 @@ int main(int argc, char *argv[]) {
                 verbose_level++;
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--profile-info] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--verify ROM] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
+            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--profile-info] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
                     argv[0]);
             return 1;
         }
@@ -310,9 +306,8 @@ int main(int argc, char *argv[]) {
     }
     /* Resolve the destination before loading assets, settings or save data.
      * Scripted launches always use their explicit game or EarthBound. */
-    bool interactive = !platform_headless && !platform_max_frames && !input_script_active() &&
-                       !verify_rom_path && !profile_info;
-    bool custom_paths = pack_path || save_override || mods_path || rom_path || coldload_prefix || verify_rom_path;
+    bool interactive = !platform_headless && !platform_max_frames && !input_script_active() && !profile_info;
+    bool custom_paths = pack_path || save_override || mods_path || rom_path || coldload_prefix;
     StartupChoice startup = interactive && !custom_paths ? profile_choice() : START_LEGACY;
     const char *route = interactive ? SDL_getenv("SATURNVALLEY_ACTIVE") : NULL;
     bool resumed = route && (!strcmp(route, "redux") || !strcmp(route, "earthbound"));
@@ -351,7 +346,7 @@ int main(int argc, char *argv[]) {
         /* QA builds may swap in a candidate Redux pack. Saves and states stay
          * in the isolated Redux profile. */
         blocked = custom_paths && (!pack_path || save_override || mods_path || rom_path ||
-                                   coldload_prefix || verify_rom_path);
+                                   coldload_prefix);
 #endif
         if (blocked) {
             fprintf(stderr, "Redux preview requires its own profile. Path overrides are unavailable.\n");
@@ -500,21 +495,10 @@ int main(int argc, char *argv[]) {
         record_start_audio();
     }
 
-#ifdef EB_ENABLE_VERIFY
-    if (verify_rom_path) {
-        if (!verify_init(verify_rom_path)) {
-            fprintf(stderr, "Failed to initialize verification with ROM: %s\n", verify_rom_path);
-        }
-    }
-#else
-    (void)verify_rom_path;
-#endif
-
     /* Start frame timer, then run the single top-level game loop:
      * advance the game one frame (game_loop_step), then perform the one
      * per-frame host yield (host_process_frame). Restart-on-game-over is
-     * handled inside the step machine, so there is no restart wrapper.
-     * See docs/plans/savestate-unified-loop.md. */
+     * handled inside the step machine, so there is no restart wrapper. */
     platform_timer_frame_start();
 
     while (!platform_input_quit_requested()) {
@@ -523,10 +507,6 @@ int main(int argc, char *argv[]) {
         menu_root_boundary(); /* perform pending captures under the selected slot */
         input_script_root_boundary();
     }
-
-#ifdef EB_ENABLE_VERIFY
-    verify_shutdown();
-#endif
 
 #ifdef __ANDROID__
     // SDL_main returns to Java without running C atexit handlers.

@@ -1733,7 +1733,7 @@ void update_leader_movement(int16_t entity_offset) {
      * Y = leader entity slot) ORs the hitbox's top and bottom tile rows,
      * and leaves CHECKED_COLLISION_LEFT_X/TOP_Y set. LOOKUP_SURFACE_FLAGS
      * (left and right columns) gives different flags at stair and ladder
-     * edges, e.g. the top of the Mini Barf stairs (leg pt74). */
+     * edges, e.g. the top of the Mini Barf stairs. */
     game_state.trodden_tile_type = check_player_collision_at_position(
         (int16_t)game_state.leader_x_coord,
         (int16_t)game_state.leader_y_coord,
