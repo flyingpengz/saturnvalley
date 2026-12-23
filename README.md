@@ -5,33 +5,33 @@
 SaturnValley uses a native C engine. First launch builds game data offline
 from your own unmodified US EarthBound ROM. No ROM or save is included.
 
-## [Android v0.3.3 release notes](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.3.3)
+## [Android v0.5.1 release notes](https://github.com/flyingpengz/saturnvalley/releases/tag/v0.5.1)
 
-**New in 0.3.3** — Launch on the screen you want to play on, then enable
-**F1 > Video > Dual screen**. A compatible second Android display shows
-party HP and PP, the Town Map once acquired, and shortcuts for Goods,
-States, Run, fast-forward and settings. Tap the map to expand it or
-choose **Touch pad** for controls. Dual screen defaults to Off.
+**New in 0.5.1** — Android now has MaternalBound Redux, the main menu,
+Museum, Cheats and Change Game, with redrawn touch controls for foldables.
+A second screen shows party HP and PP, the Town Map once acquired, and
+shortcuts for Goods, States, Run, fast-forward and settings. Set it under
+**F1 > Video > Dual screen**. It is meant to turn on by itself for a new
+install on the AYN Thor and is Off elsewhere.
 
-Tested with virtual displays. Physical AYN Thor testing is pending.
+This version has not been run on an Android device yet.
 [Display requirements and controls](port/android/README.md)
 
 ### Android preview
 
-Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.3.3/SaturnValley-Android.apk)
+Install [SaturnValley-Android.apk](https://github.com/flyingpengz/saturnvalley/releases/download/v0.5.1/SaturnValley-Android.apk)
 on Android 9 or newer (ARM64 or x86_64) with an up-to-date Android System WebView.
 Tap **Select EarthBound ROM**, choose your US EarthBound `.sfc` or `.smc`, and keep the app
-open for a few minutes. Setup runs directly on the device. Android currently
-supports EarthBound only. Saves live inside the app. Install updates over the
-existing app since uninstalling or clearing app data removes your saves.
+open for a few minutes. Setup runs directly on the device and prepares both
+games. Saves live inside the app. Install updates over the existing app since
+uninstalling or clearing app data removes your saves. Going back to an older
+version means uninstalling.
 
 Play in landscape. On near-square foldable displays the controls sit below
-the game. Tap **F1** for settings. Connect an Android-compatible controller
+the game. Tap **Menu** for settings. Connect an Android-compatible controller
 over USB or Bluetooth and press a button to hide touch controls. Click the
 right stick for settings. Tap the screen or disconnect to restore touch controls.
 
-Tested on an Android 15 virtual device at both Galaxy Z Fold7 display sizes
-with a virtual Xbox-style gamepad. Physical device testing is still pending.
 [Android build instructions](port/android/README.md)
 
 ### Windows v0.5.0

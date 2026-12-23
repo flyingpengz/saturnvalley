@@ -13,6 +13,7 @@
 #include "game/game_state.h"
 #include "game/inventory.h"
 #include "game/text.h"
+#include "game/town_map.h"
 #include "game/qol.h"
 #include "game_main.h"
 #include "platform/platform.h"
@@ -20,6 +21,27 @@
 
 enum { WIDTH = 256, HEIGHT = 224, PARTY_STRIDE = 9 };
 static uint16_t pending_aux;
+
+bool android_call(const char *method, bool flag, const char *text) {
+    JNIEnv *env = SDL_AndroidGetJNIEnv();
+    if (!env || (*env)->PushLocalFrame(env, 8) < 0) return false;
+    bool ok = false;
+    jobject game = SDL_AndroidGetActivity();
+    jclass cls = game ? (*env)->GetObjectClass(env, game) : NULL;
+    jmethodID id = cls ? (*env)->GetMethodID(env, cls, method, "(ZLjava/lang/String;)V") : NULL;
+    jstring arg = id ? (*env)->NewStringUTF(env, text) : NULL;
+    if (arg) {
+        (*env)->CallVoidMethod(env, game, id, (jboolean)flag, arg);
+        ok = true;
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        ok = false;
+    }
+    (*env)->PopLocalFrame(env, NULL);
+    if (!ok) SDL_Log("Activity call failed: %s", method);
+    return ok;
+}
 
 uint16_t companion_take_aux(void) {
     uint16_t result = pending_aux;
@@ -107,10 +129,14 @@ static unsigned signs(int id, jint *pixels) {
     return signature;
 }
 
+/* Redux's maps have 768 tiles; EarthBound's have 512 (town_map.c). */
+enum { MAP_GFX_SIZE = 0x6000 };
+
 /* Same 2 palettes, 32-column tilemap and planar 4bpp tiles as town_map.c.
  * Cache the bitmap on the display, transferring only the marker while moving. */
 static jintArray map_pixels(JNIEnv *env, int id) {
-    uint8_t data[BUF_TOWN_MAP_GFX + BUF_TOWN_MAP_GFX_SIZE] = {0};
+    static uint8_t data[BUF_TOWN_MAP_GFX + MAP_GFX_SIZE];
+    memset(data, 0, sizeof(data));
     int asset = ASSET_TOWN_MAPS(id - 1);
     if (!ASSET_DATA(asset) || decomp(ASSET_DATA(asset), ASSET_SIZE(asset), data, sizeof(data)) <= BUF_TOWN_MAP_GFX)
         return NULL;
@@ -126,7 +152,7 @@ static jintArray map_pixels(JNIEnv *env, int id) {
             int tile = entry & 1023;
             int row = (y & 7) ^ ((entry & 0x8000) ? 7 : 0);
             int column = (x & 7) ^ ((entry & 0x4000) ? 7 : 0);
-            int index = tile < BUF_TOWN_MAP_GFX_SIZE / 32 ?
+            int index = tile < MAP_GFX_SIZE / 32 ?
                 pixel(data + BUF_TOWN_MAP_GFX + tile * 32, column, row) : 0;
             if (index && (entry & 1024)) index += 16;
             pixels[y * WIDTH + x] = palette[index];
@@ -141,15 +167,19 @@ static jintArray map_pixels(JNIEnv *env, int id) {
 
 /* First five words: map ID (-1 before obtaining it), marker x/y, run mode,
  * flags. Each party row contains five letters, HP, max HP, PP and max PP. */
-static int snapshot(jint *out) {
+static int snapshot(jint *out, bool playing) {
     out[3] = settings_get(SETTING_RUN_BUTTON);
     out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held ? 2 : 0) |
              (menu_is_open() ? 4 : 0);
     int count = 5;
+    if (!playing) {
+        out[4] = 16;
+        return count;
+    }
     if (!g_mode_stack.depth || g_mode_stack.mode[0] != GAME_MODE_OVERWORLD ||
         g_mode_stack.state[0].overworld.phase >= OWP_BOOT_SETUP) return count;
     int members = SDL_min(4, game_state.player_controlled_party_count);
-    bool has_map = false;
+    bool has_map = town_map_in_key_items();
     for (int i = 0; i < members; i++) {
         int id = game_state.party_members[i];
         if (id < 1 || id > TOTAL_PARTY_COUNT) continue;
@@ -179,7 +209,7 @@ static int snapshot(jint *out) {
     return count;
 }
 
-void companion_tick(void) {
+void companion_tick(bool playing) {
     static bool enabled;
     static Uint32 last;
     bool want = settings_get(SETTING_DUAL_SCREEN) != 0;
@@ -199,8 +229,10 @@ void companion_tick(void) {
     enabled = want;
     if (!want || status < 0) goto done;
     jint values[5 + 4 * PARTY_STRIDE] = {0};
-    int count = snapshot(values);
-    if (status & 256) menu_companion_states();
+    int count = snapshot(values, playing);
+    if (!playing) {
+        /* The shortcuts belong to the game */
+    } else if (status & 256) menu_companion_states();
     else if (!menu_is_open()) {
         if ((status & 512) && (values[4] & 8)) pending_aux |= AUX_GOODS;
         if (status & 1024) pending_aux |= AUX_FAST_FORWARD;

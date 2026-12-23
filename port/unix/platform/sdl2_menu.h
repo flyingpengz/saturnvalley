@@ -37,7 +37,10 @@ void menu_set_open(bool open);
  * after the game picture and before SDL_RenderPresent. */
 void menu_render(void);
 #ifdef __ANDROID__
-void companion_tick(void);
+/* Call one of Game.java's (boolean, String) methods. False if it failed. */
+bool android_call(const char *method, bool flag, const char *text);
+/* Update the second screen. Its shortcuts work only while playing. */
+void companion_tick(bool playing);
 uint16_t companion_take_aux(void);
 void menu_companion_states(void);
 #endif

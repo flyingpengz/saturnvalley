@@ -44,6 +44,7 @@
  *   winshot PATH     (windowed runs) save the next presented window, F1
  *                    menu included, as a BMP. Prints WINSHOT path. Scripts
  *                    keep running while the F1 menu is open.
+ *   winsize W H      (windowed runs) resize the game window
  *   shot [--crop W H] [--zoom N] [PATH|LABEL]
  *                    write the current frame as a PNG (PATH if it ends in
  *                    .png, else shots/NNNN[-LABEL].png). Prints SHOT path.
@@ -1203,6 +1204,14 @@ static int egroup_apply(void) {
     return n;
 }
 
+/* The game's only window. SDL can number it above 1. */
+static SDL_Window *script_window(void) {
+    SDL_Window *w = NULL;
+    for (Uint32 id = 1; !w && id < 8; id++)
+        w = SDL_GetWindowFromID(id);
+    return w;
+}
+
 static bool run_command(const char *cmd, const char *arg, const char *line, uint16_t *aux) {
     int v1 = 0, v2 = 0, v3 = 0;
     int nv = sscanf(line, "%*s %d %d %d", &v1, &v2, &v3);
@@ -1573,12 +1582,19 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         e.type = SDL_KEYDOWN;
         e.key.keysym.sym = SDL_GetKeyFromName(arg);
         e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
-        e.key.windowID = 1; /* the menu ignores keys for no window; --game opens only one */
+        e.key.windowID = SDL_GetWindowID(script_window()); /* the menu ignores keys for no window */
         e.key.state = SDL_PRESSED;
         SDL_PushEvent(&e);
         e.type = SDL_KEYUP;
         e.key.state = SDL_RELEASED;
         SDL_PushEvent(&e);
+    } else if (strcmp(cmd, "winsize") == 0) {
+        int w = 0, h = 0;
+        SDL_Window *window = script_window();
+        if (sscanf(line, "%*s %d %d", &w, &h) != 2 || !window)
+            script_error("winsize needs W H and a window: '%s'", line);
+        else
+            SDL_SetWindowSize(window, w, h);
     } else if (strcmp(cmd, "winclick") == 0) {
         int x = 0, y = 0;
         if (sscanf(line, "%*s %d %d", &x, &y) != 2)
@@ -1586,14 +1602,14 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         SDL_Event e;
         SDL_zero(e);
         e.type = SDL_MOUSEMOTION;
-        e.motion.windowID = 1;
+        e.motion.windowID = SDL_GetWindowID(script_window());
         e.motion.x = x;
         e.motion.y = y;
         SDL_PushEvent(&e);
         for (int down = 1; down >= 0; down--) {
             SDL_zero(e);
             e.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-            e.button.windowID = 1;
+            e.button.windowID = SDL_GetWindowID(script_window());
             e.button.button = SDL_BUTTON_LEFT;
             e.button.state = down ? SDL_PRESSED : SDL_RELEASED;
             e.button.x = x;

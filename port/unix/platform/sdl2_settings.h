@@ -98,6 +98,7 @@ void settings_set(SettingId id, int value);
 /* Store without saving or applying (command-line overrides for one run). */
 void settings_override(SettingId id, int value);
 void settings_reset_defaults(void);
+int settings_default(SettingId id);
 
 const SettingInfo *settings_info(SettingId id);
 /* Path of settings.ini, or "" when there is none (headless). */

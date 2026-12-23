@@ -5,6 +5,9 @@
 #endif
 #include <stdio.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <sys/stat.h>
+#endif
 
 GameProfile profile;
 
@@ -39,6 +42,17 @@ bool profile_paths(GameProfile *out, GameVariant variant, const char *pref_dir) 
 bool profile_locate(GameProfile *result, GameVariant variant) {
     const char *app = variant == GAME_REDUX ? "MaternalBoundRedux" : "SaturnValley";
     char *dir = SDL_GetPrefPath(PROFILE_ORG, app);
+#ifdef __ANDROID__
+    /* Every pref path is the app's private folder there. EarthBound has used
+     * it directly since 0.3.0, so Redux gets a folder inside it. */
+    if (dir && variant == GAME_REDUX) {
+        char *sub = NULL;
+        if (SDL_asprintf(&sub, "%sredux/", dir) < 0) sub = NULL;
+        SDL_free(dir);
+        dir = sub;
+        if (dir) mkdir(dir, 0700);
+    }
+#endif
     bool ok = profile_paths(result, variant, dir);
     SDL_free(dir);
     return ok;

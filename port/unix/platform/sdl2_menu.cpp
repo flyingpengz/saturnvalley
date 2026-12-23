@@ -6,9 +6,6 @@
 #include "sdl2_menu.h"
 #include <sys/stat.h>
 #include <ctime>
-#ifdef __ANDROID__
-#include <jni.h>
-#endif
 extern "C" void platform_savestate_set_path(const char *prefix);
 
 extern "C" {
@@ -699,6 +696,9 @@ void menu_set_open(bool want) {
     if (!ready || menu_open == want)
         return;
     menu_open = want;
+#ifdef __ANDROID__
+    android_call("menuShown", want, "");
+#endif
     focus_on_open = want;
     picking_item = focus_give_row = false;
     /* The pad press that opened the menu (Home, or a held trigger such as
@@ -1193,23 +1193,6 @@ static void draw_item_picker(void) {
 static bool allow_setup;
 void menu_allow_setup(bool allow) { allow_setup = allow; }
 
-#ifdef __ANDROID__
-static bool open_setup() {
-    JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
-    if (!env) return false;
-    jobject game = static_cast<jobject>(SDL_AndroidGetActivity());
-    if (!game) return false;
-    jclass cls = env->GetObjectClass(game);
-    jmethodID open = env->GetMethodID(cls, "openSetup", "()V");
-    if (open) env->CallVoidMethod(game, open);
-    bool ok = !env->ExceptionCheck();
-    if (!ok) env->ExceptionClear();
-    env->DeleteLocalRef(cls);
-    env->DeleteLocalRef(game);
-    return ok;
-}
-#endif
-
 static void restart_button(bool choose_game, bool setup = false) {
     const char *popup = setup ? "Open setup?" : choose_game ? "Change Game?" : "Restart?";
     if (ImGui::Button(setup ? "Setup & Repair" : choose_game ? "Change Game" : "Restart Game"))
@@ -1231,7 +1214,7 @@ static void restart_button(bool choose_game, bool setup = false) {
         ImGui::CloseCurrentPopup();
         if (setup) {
 #ifdef __ANDROID__
-            bool ok = open_setup();
+            bool ok = android_call("openSetup", false, "");
 #else
             bool ok = SDL_setenv("SATURNVALLEY_SETUP_ONCE", "1", 1) == 0;
             restart_requested = ok;
@@ -1608,7 +1591,7 @@ static void draw_menu(void) {
         for (int i = 0; i < SETTING_COUNT; i++) {
             const SettingInfo *info = settings_info((SettingId)i);
 #ifdef __ANDROID__
-            if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE || i == SETTING_SKIP_SELECTOR)
+            if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE)
                 continue;
 #endif
             if (!picking_item && info->tab && SDL_strcmp(info->tab, tab) == 0) {
@@ -1676,18 +1659,16 @@ static void draw_menu(void) {
                 for (int i = 0; i < SETTING_COUNT; i++) {
                     const SettingInfo *info = settings_info((SettingId)i);
                     if (info->tab)
-                        settings_set((SettingId)i, info->def);
+                        settings_set((SettingId)i, settings_default((SettingId)i));
                 }
             }
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
-#ifndef __ANDROID__
         if (SDL_strcmp(tab, "Video") == 0) {
             restart_button(true);
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
-#endif
         if (states && allow_setup) {
             restart_button(false, true);
             ImGui::SameLine(0, ImGui::GetFontSize());
@@ -1697,7 +1678,12 @@ static void draw_menu(void) {
         item_cursor();
         ImGui::SameLine(0, ImGui::GetFontSize());
         quit_button();
-        if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 20) {
+#ifdef __ANDROID__
+        const bool touch = input_last_device() != INPUT_DEVICE_PAD; /* there is no F1 key to press */
+#else
+        const bool touch = false;
+#endif
+        if (!touch && ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 20) {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
             glyph_menu_toggle();
@@ -1788,6 +1774,13 @@ static void draw_hint(void) {
         ImVec2 ws = ImGui::GetWindowSize();
         draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
         ImGui::AlignTextToFramePadding();
+#ifdef __ANDROID__
+        if (input_last_device() != INPUT_DEVICE_PAD) {
+            ImGui::TextUnformatted("Tap Menu for settings");
+            ImGui::End();
+            return;
+        }
+#endif
         ImGui::TextUnformatted("Press");
         ImGui::SameLine();
         glyph_menu_toggle();
@@ -1811,7 +1804,7 @@ void menu_render(void) {
     if (!ready)
         return;
 #ifdef __ANDROID__
-    companion_tick();
+    companion_tick(true);
 #endif
     bool hint = hint_until != 0;
     if (hint && SDL_TICKS_PASSED(SDL_GetTicks(), hint_until)) {

@@ -205,9 +205,18 @@ void settings_save(void) {
     save();
 }
 
+int settings_default(SettingId id) {
+#ifdef __ANDROID__
+    /* On for handhelds built with two screens (Game.java) */
+    if (id == SETTING_DUAL_SCREEN && SDL_getenv("SATURNVALLEY_TWO_SCREENS"))
+        return 1;
+#endif
+    return infos[id].def;
+}
+
 void settings_reset_defaults(void) {
     for (int i = 0; i < SETTING_COUNT; i++)
-        values[i] = infos[i].def;
+        values[i] = settings_default((SettingId)i);
 }
 
 void settings_init(void) {

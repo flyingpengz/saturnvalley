@@ -3,6 +3,11 @@
 #include "sdl2_selector_script.inl"
 #endif
 namespace {
+#ifdef __ANDROID__
+constexpr bool setup_redux = true; /* choosing Redux without its data opens setup */
+#else
+constexpr bool setup_redux = false;
+#endif
 constexpr SettingId selector_options[] = {
     SETTING_REDUCE_SELECTOR_MOTION, SETTING_SELECTOR_CONTRAST,
     SETTING_STARTUP_JINGLE, SETTING_SELECTOR_SOUNDS
@@ -454,13 +459,17 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     } else {
         const char *names[] = {"EarthBound", available && !native ? "MaternalBound Redux (Preview)" : "MaternalBound Redux"};
         const char *details[] = {"The original adventure",
+#ifdef __ANDROID__
+                                 !available ? "Needs your ROM once to set up" :
+#else
                                  rejected ? "Check your Redux pack or paths" :
                                  !available ? "Not available for this launch" :
+#endif
                                  native ? "Redux story, maps and music" : "Update it in EarthBound with F1"};
         const int heroes[] = {SPRITE_NESS, SPRITE_PAULA};
         for (int i = 0; i < 2; ++i) {
             const SDL_Rect r = l.item(i);
-            const bool on = row == i, usable = i == ROW_EARTHBOUND || available;
+            const bool on = row == i, usable = i == ROW_EARTHBOUND || available || setup_redux;
             window(r.x, r.y, r.w, r.h, on ? 1 : .5f); /* the picked card stands out */
             if (on) {
                 highlight(r, 4, fill);
@@ -688,7 +697,13 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
     SelectorPrompt prompt = PROMPT_KEYS;
 #endif
     PadStyle pad_style = PADSTYLE_XBOX;
+#ifdef __ANDROID__
+    android_call("menuShown", true, ""); /* touch the menu itself, not the game's buttons */
+#endif
     while (true) {
+#ifdef __ANDROID__
+        companion_tick(false);
+#endif
         int previous = row;
         int cue = 0;
 #ifdef SV_ISOLATED_TEST
@@ -864,6 +879,10 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 cue = 1;
                 continue;
             }
+#ifdef __ANDROID__
+            if (confirm && row == ROW_REDUX && !available && android_call("openSetup", true, ""))
+                return false;
+#endif
             if (confirm && row == ROW_REDUX) rejected = !available;
             // File select cursor, naming backspace, text input and confirm.
             if (confirm) cue = rejected ? 125 : row == ROW_REMEMBER ? 122 : 1;
@@ -895,6 +914,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         Uint32 elapsed = SDL_GetTicks()-now;
         if (elapsed < 16) SDL_Delay(16-elapsed);
     }
+#ifdef __ANDROID__
+    android_call("menuShown", false, "");
+#endif
     if (allow_redux) profile_remember(*choice, remember);
     if (*choice == game_variant)
         settings_set(SETTING_SKIP_SELECTOR, remember);

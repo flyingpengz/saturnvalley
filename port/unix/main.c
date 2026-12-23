@@ -55,6 +55,15 @@ static void platform_cleanup(void) {
 /* Relaunch only after the main loop has unwound and released SDL devices.
  * Keep the original working directory and arguments, including --mods and --save. */
 static int restart_game(char **argv) {
+#ifdef __ANDROID__
+    /* The activity starts a new process with the same two requests. */
+    (void)argv;
+    const char *game = SDL_getenv("SATURNVALLEY_ACTIVE");
+    const char *once = SDL_getenv("SATURNVALLEY_SELECT_ONCE");
+    bool ok = android_call("relaunch", once && !strcmp(once, "1"), game ? game : "");
+    platform_cleanup();
+    return ok ? 0 : 1;
+#endif
     platform_cleanup();
 #ifdef _WIN32
     (void)argv;
@@ -497,6 +506,8 @@ int main(int argc, char *argv[]) {
 
 #ifdef __ANDROID__
     // SDL_main returns to Java without running C atexit handlers.
+    if (menu_restart_requested())
+        return restart_game(argv);
     platform_cleanup();
     return 0;
 #else
