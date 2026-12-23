@@ -364,6 +364,24 @@ static const uint8_t *battle_sprite_palette(uint8_t palette_id, size_t *size) {
          + (size_t)(palette_id - BATTLE_PALETTE_ASSETS) * 32;
 }
 
+/* One sprite's data for the Museum, read from the loaded pack on every call. */
+bool battle_sprite_read(uint16_t sprite_id, uint8_t palette_id, BattleSpriteView *out) {
+    const uint8_t *table = battle_sprite_table();
+    uint16_t sprites = BATTLE_SPRITES_COUNT, palettes;
+    battle_sprite_extras(&sprites, &palettes);
+    if (!table || sprite_id == 0 || sprite_id > sprites) return false;
+    static const uint8_t blocks[7][2] = {{0, 0}, {1, 1}, {2, 1}, {1, 2}, {2, 2}, {4, 2}, {4, 4}};
+    uint8_t size = table[(sprite_id - 1) * BATTLE_SPRITES_ENTRY_SIZE + 4];
+    if (size == 0 || size > 6) return false;
+    out->width = blocks[size][0] * 32;
+    out->height = blocks[size][1] * 32;
+    size_t gfx_size, palette_size;
+    out->gfx = battle_sprite_gfx(sprite_id, &gfx_size);
+    out->palette = battle_sprite_palette(palette_id, &palette_size);
+    return out->gfx && out->palette && palette_size >= 32 &&
+           gfx_size >= (size_t)out->width * out->height / 2;
+}
+
 
 /*
  * GET_BATTLE_SPRITE_WIDTH (asm/battle/get_battle_sprite_width.asm)

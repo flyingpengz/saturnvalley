@@ -15,6 +15,7 @@
  *   INITIATE_ENEMY_ENCOUNTER      — asm/overworld/initiate_enemy_encounter.asm
  */
 
+#include "game/cheats.h"
 #include "game/variant.h"
 #include "core/mode_stack.h"
 #include "game/overworld_internal.h"
@@ -340,7 +341,7 @@ void attempt_enemy_spawn(uint16_t x, uint16_t y, uint16_t encounter_id) {
 
 select_enemy_group:
     /* Assembly lines 119-121: If encounter_id == 0, return */
-    if (encounter_id == 0)
+    if (encounter_id == 0 || cheat_no_enemies)
         return;
 
     {

@@ -1,172 +1,652 @@
 // Included by sdl2_menu.cpp to share the live menu font and window tiles.
+#ifdef SV_ISOLATED_TEST
+#include "sdl2_selector_script.inl"
+#endif
 namespace {
 constexpr SettingId selector_options[] = {
     SETTING_REDUCE_SELECTOR_MOTION, SETTING_SELECTOR_CONTRAST,
     SETTING_STARTUP_JINGLE, SETTING_SELECTOR_SOUNDS
 };
 
+enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_MUSEUM, ROW_REMEMBER, ROW_OPTIONS, ROW_QUIT, ROW_COUNT };
+enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC };
+/* The Museum's list has a row for each MuseumKind, then the game shown (only
+ * with both games installed) and Back. */
+enum { MUSEUM_ROW_GAME = MUSEUM_KINDS };
+enum { SONG_ROWS = 8, MAX_CELLS = 24, WALK_STEPS = 6 /* a second */ };
+
+struct Museum {
+    bool both, redux;       /* both games can be shown; showing Redux */
+    MuseumKind kind;        /* what PAGE_SPRITES shows */
+    int pick[MUSEUM_KINDS]; /* the marked sprite or song */
+    int top;                /* first row of sprites or songs in view */
+    int playing;            /* song number, 0 for none */
+    bool touched;           /* the selector's own music has to come back */
+    float since;            /* when this sprite came up, for its turning */
+} museum;
+
+/* Battle art is bigger, so fewer fit on a page */
+int museum_columns() { return museum.kind == MUSEUM_ENEMIES ? 4 : 6; }
+int museum_lines() { return museum.kind == MUSEUM_ENEMIES ? 3 : 4; }
+
+/* The song list has a heading above each group, on a row of its own */
+int song_row(int song) { return song + museum_song_group(song) + 1; }
+int song_at(int row) { /* -1 for a heading or past the end */
+    for (int i = SDL_max(0, row - MUSEUM_SONG_GROUPS); i < museum_count(MUSEUM_MUSIC) && i < row; ++i)
+        if (song_row(i) == row) return i;
+    return -1;
+}
+/* Rows in the whole list, and in view */
+int museum_rows() {
+    const int count = museum_count(museum.kind);
+    return museum.kind == MUSEUM_MUSIC ? count + MUSEUM_SONG_GROUPS : (count + museum_columns() - 1) / museum_columns();
+}
+int museum_view() { return museum.kind == MUSEUM_MUSIC ? (int)SONG_ROWS : museum_lines(); }
+
+/* Overworld sprite groups, read from the player's pack */
+enum { SPRITE_NESS = 1, SPRITE_PAULA = 2, SPRITE_MR_SATURN = 171 };
+
 struct SelectorLayout {
-    int rows, pitch;
+    int rows;
+    SelectorPage page;
     float scale, left, top;
-    SelectorLayout(float w, float h, bool options) {
-        rows = options ? IM_ARRAYSIZE(selector_options) + 1 : 5;
-        pitch = 84 / rows;
+    SelectorLayout(float w, float h, SelectorPage page) : page(page) {
+        rows = page == PAGE_OPTIONS ? IM_ARRAYSIZE(selector_options) + 1 : page == PAGE_COMPARE ? 1 :
+               page == PAGE_MUSEUM ? MUSEUM_ROW_GAME + 1 + museum.both : page == PAGE_SPRITES ? museum_columns() * museum_lines() + 1 :
+               page == PAGE_MUSIC ? SONG_ROWS + 1 : (int)ROW_COUNT;
         scale = SDL_min(w / 256.f, h / 224.f);
         if (scale >= 1) scale = SDL_floorf(scale);
+        /* The Museum is a step smaller where the window has room to spare */
+        if (page >= PAGE_MUSEUM && scale >= 3) scale -= 1;
         scale = SDL_max(.1f, scale);
         left = SDL_floorf(w / 2 - 128 * scale);
         top = SDL_floorf(h / 2 - 112 * scale);
     }
     ImVec2 at(float x, float y) const { return ImVec2(left + x * scale, top + y * scale); }
-    int row_y(int row) const { return 136 - pitch * rows / 2 + pitch * row; }
+    /* Two game cards, the comparison and the Museum, then a row with the three
+     * small items. Options, the Museum and its songs are lists. */
+    SDL_Rect item(int row) const {
+        if (page == PAGE_OPTIONS) return {44, 71 + 20 * row, 168, 20};
+        if (page == PAGE_COMPARE) return {104, 192, 48, 20};
+        /* Gaps set the pictures, the music, and the game and Back apart */
+        if (page == PAGE_MUSEUM)
+            return {52, 46 + 16 * row + 5 * ((row >= MUSEUM_MUSIC) + (row > MUSEUM_MUSIC)), 152, 16};
+        if (page == PAGE_SPRITES && row < rows - 1) {
+            const int w = 156 / museum_columns(), h = 120 / museum_lines();
+            return {18 + row % museum_columns() * w, 46 + row / museum_columns() * h, w, h};
+        }
+        if (page == PAGE_MUSIC && row < SONG_ROWS) return {38, 46 + 16 * row, 174, 16};
+        if (page == PAGE_SPRITES || page == PAGE_MUSIC) return {104, 200, 48, 20};
+        switch (row) {
+        case ROW_EARTHBOUND: return {24, 53, 208, 41};
+        case ROW_REDUX: return {24, 97, 208, 41};
+        case ROW_COMPARE: return {24, 142, 134, 18};
+        case ROW_MUSEUM: return {164, 142, 68, 18};
+        case ROW_REMEMBER: return {24, 163, 124, 18};
+        case ROW_OPTIONS: return {154, 163, 44, 18};
+        default: return {202, 163, 30, 18};
+        }
+    }
     int hit(float x, float y) const {
         x = (x - left) / scale;
         y = (y - top) / scale;
-        return x >= 30 && x < 226 && y >= row_y(0) && y < row_y(rows) ? int(y - row_y(0)) / pitch : -1;
+        for (int i = 0; i < rows; ++i) {
+            SDL_Rect r = item(i);
+            if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
+        }
+        return -1;
     }
 };
+
+/* Draws an overworld sprite from the player's own pack with its feet at
+ * (x,y), in grid units. The sprite's green ground shadow is left out. */
+void selector_sprite(ImDrawList *dl, const SelectorLayout &l, int id, float x, float y, int zoom,
+                     bool flip = false, float light = 1, int step = 0) {
+    OverworldPortrait sprite;
+    if (!read_overworld_frame((uint16_t)id, 2, step, &sprite)) return;
+    ImU32 palette[16] = {};
+    for (int i = 1; i < 16; ++i) {
+        ImVec4 c = bgr555_to_float(sprite.palette[i]);
+        if (c.y > c.x && c.y > c.z) continue;
+        palette[i] = ImGui::GetColorU32(ImVec4(c.x*light, c.y*light, c.z*light, 1));
+    }
+    x -= sprite.width * zoom / 2;
+    y -= sprite.height * zoom;
+    for (int v = 0; v < sprite.height; ++v) {
+        for (int u = 0; u < sprite.width; ++u) {
+            ImU32 ink = palette[sprite.indices[v][flip ? sprite.width-1-u : u] & 15];
+            if (ink)
+                dl->AddRectFilled(l.at(x+u*zoom, y+v*zoom), l.at(x+(u+1)*zoom, y+(v+1)*zoom), ink);
+        }
+    }
+}
+
+/* Height of a hill layer above the bottom of the window, in grid units.
+ * x counts from the middle, so the valley keeps its shape at every width. */
+int selector_hill(int layer, float x) {
+    x = (x + layer * 9) * .01f;
+    float valley = SDL_min(1.f, x * x * .35f);
+    return (int)(layer == 0 ? 46 + 22 * valley + 7 * SDL_cosf(x * 4.3f)
+               : layer == 1 ? 33 + 20 * valley + 5 * SDL_cosf(x * 5.1f + 2)
+                            : 18 + 16 * valley + 3 * SDL_cosf(x * 6.7f + 4));
+}
 
 void selector_sky(ImDrawList *dl, const SelectorLayout &l, float t, float heat) {
     const ImVec2 size = ImGui::GetIO().DisplaySize;
     const float u = l.scale;
-    for (int y = 0; y < size.y / u; y += 2) {
-        float wave = .5f + .5f * SDL_sinf(y * .065f + t + 2 * SDL_sinf(y * .04f - t * .5f));
-        ImVec4 cool(.055f + .17f * wave, .047f + .07f * wave, .22f + .23f * wave, 1);
-        ImVec4 warm(.31f + .38f * wave, .048f + .16f * wave, .12f + .05f * wave, 1);
-        dl->AddRectFilled(ImVec2(0, y*u), ImVec2(size.x, (y+2)*u), ImGui::GetColorU32(mix(cool, warm, heat)));
+    auto blend = [&](ImVec4 cool, ImVec4 warm) { return mix(cool, warm, heat); };
+    const ImVec4 high = blend(ImVec4(.035f,.035f,.125f,1), ImVec4(.085f,.03f,.11f,1));
+    const ImVec4 middle = blend(ImVec4(.115f,.09f,.29f,1), ImVec4(.27f,.075f,.2f,1));
+    const ImVec4 low = blend(ImVec4(.36f,.22f,.47f,1), ImVec4(.72f,.27f,.22f,1));
+    for (float y = 0; y < size.y; y += 3*u) {
+        float p = y / size.y;
+        ImVec4 c = p < .5f ? mix(high, middle, p*2) : mix(middle, low, (p-.5f)*2);
+        dl->AddRectFilled(ImVec2(0,y), ImVec2(size.x,y+3*u), ImGui::GetColorU32(c));
     }
-    const ImU32 gold = IM_COL32(255,211,110,255);
-    auto star = [&](ImVec2 p, int r) {
-        dl->AddRectFilled(ImVec2(p.x-r*u,p.y), ImVec2(p.x+(r+1)*u,p.y+u), gold);
-        dl->AddRectFilled(ImVec2(p.x,p.y-r*u), ImVec2(p.x+u,p.y+(r+1)*u), IM_COL32_WHITE);
-    };
-    for (int i = 1; i < 108; ++i) {
-        float x = SDL_floorf(size.x * ((i*73)%109)/109);
-        float y = SDL_floorf(size.y * ((i*i*17)%113)/113);
-        if (SDL_fabsf(x - size.x/2) < 112*u && y > l.top + 46*u) continue;
-        star(ImVec2(x,y), SDL_sinf(i + t*2) > .91f);
+    for (int i = 1; i < 90; ++i) {
+        float x = SDL_floorf(size.x/u * ((i*73)%109)/109)*u;
+        float y = SDL_floorf(size.y/u * .7f * ((i*i*17)%113)/113)*u;
+        /* A star behind a page's text reads as a full stop */
+        if (l.page >= PAGE_COMPARE && SDL_fabsf(x - size.x/2) < 112*u && y > l.top) continue;
+        float shine = .5f + .5f*SDL_sinf(i*2.4f + t*1.3f);
+        int alpha = 70 + (int)(150*shine);
+        dl->AddRectFilled(ImVec2(x,y), ImVec2(x+u,y+u), IM_COL32(255,240,214,alpha));
+        if (i % 9 == 0 && shine > .6f) {
+            dl->AddRectFilled(ImVec2(x-u,y), ImVec2(x+2*u,y+u), IM_COL32(255,224,150,alpha/2));
+            dl->AddRectFilled(ImVec2(x,y-u), ImVec2(x+u,y+2*u), IM_COL32(255,224,150,alpha/2));
+        }
     }
-    float shoot = SDL_fmodf(t, 8.f) * 340 - 40;
-    if (shoot > 0 && shoot < 320) {
-        for (int i = 1; i < 24; ++i)
-            dl->AddRectFilled(l.at(shoot-i, 12+(shoot-i)/4), l.at(shoot-i+1, 13+(shoot-i)/4),
-                              IM_COL32(255,230,171,245-i*10));
-        star(l.at(shoot,12+shoot/4), 1);
-    }
-    // OVERWORLD_SPRITE::MR_SATURN, full front-facing frame at 2x.
-    OverworldPortrait sprite;
-    if (read_overworld_portrait(171, &sprite)) {
-        const int top = 25 - sprite.height + (int)SDL_roundf(SDL_sinf(t * 1.6f));
-        ImU32 palette[16];
-        for (int i = 1; i < 16; ++i)
-            palette[i] = ImGui::GetColorU32(bgr555_to_float(sprite.palette[i]));
-        for (int y = 0; y < sprite.height; ++y) {
-            for (int x = 0; x < sprite.width; ++x) {
-                int ink = sprite.indices[y][x];
-                if (!ink) continue;
-                int left = 128 - sprite.width + 2*x, up = top + 2*y;
-                dl->AddRectFilled(l.at(left,up), l.at(left+2,up+2), palette[ink]);
+    const float side = l.left / u; /* free grid units beside the menu */
+    if (side >= 72) {
+        /* Our own ringed planet, one run of equal pixels at a time */
+        const ImU32 inks[] = {0, ImGui::GetColorU32(blend(ImVec4(.93f,.75f,.52f,1), ImVec4(1,.77f,.46f,1))),
+                              ImGui::GetColorU32(blend(ImVec4(.78f,.54f,.51f,1), ImVec4(.92f,.53f,.36f,1))),
+                              ImGui::GetColorU32(blend(ImVec4(.5f,.34f,.49f,1), ImVec4(.64f,.28f,.3f,1))),
+                              ImGui::GetColorU32(blend(ImVec4(.99f,.89f,.67f,1), ImVec4(1,.88f,.62f,1)))};
+        const float cx = 128 + 128 + SDL_floorf(side*.56f), cy = 40;
+        for (int y = -18; y <= 18; ++y) {
+            for (int x = -30, start = -30, ink = 0; x <= 31; ++x) {
+                float tilt = y + x*.28f, ring = x*x/784.f + tilt*tilt/42.f;
+                bool ball = x*x + y*y < 196, band = ring > .52f && ring < 1;
+                int shade = (x+4)*(x+4) + (y+5)*(y+5);
+                int next = x > 30 ? 0 : band && (tilt > 0 || !ball) ? 4
+                         : ball ? (shade < 90 ? 1 : shade < 210 ? 2 : 3) : 0;
+                if (next == ink) continue;
+                if (ink) dl->AddRectFilled(l.at(cx+start,cy+y), l.at(cx+x,cy+y+1), inks[ink]);
+                start = x;
+                ink = next;
             }
         }
     }
-    for (int i = 0; i < 3; ++i) {
-        float a = t + i*2.0944f;
-        star(l.at(128+40*SDL_cosf(a),27+17*SDL_sinf(a)), 2);
+    const ImVec4 hills[] = {blend(ImVec4(.2f,.14f,.36f,1), ImVec4(.38f,.12f,.2f,1)),
+                            blend(ImVec4(.125f,.095f,.26f,1), ImVec4(.24f,.075f,.155f,1)),
+                            blend(ImVec4(.06f,.05f,.15f,1), ImVec4(.125f,.04f,.1f,1))};
+    const int half = (int)(size.x / u / 2) + 2;
+    for (int layer = 0; layer < 3; ++layer) {
+        const ImU32 fill = ImGui::GetColorU32(hills[layer]);
+        const ImU32 edge = ImGui::GetColorU32(mix(hills[layer], low, .22f));
+        for (int x = -half; x < half;) {
+            int height = selector_hill(layer, x), end = x + 1;
+            while (end < half && selector_hill(layer, end) == height) ++end;
+            float a = l.left + (128+x)*u, b = l.left + (128+end)*u, y = size.y - height*u;
+            dl->AddRectFilled(ImVec2(a,y), ImVec2(b,size.y), fill);
+            dl->AddRectFilled(ImVec2(a,y), ImVec2(b,y+u), edge);
+            x = end;
+        }
+        /* Neighbours on the middle hill, where the window has room for them */
+        if (layer == 1 && side >= 40) {
+            const float bottom = (size.y - l.top) / u;
+            const int spots[] = {-(int)(128 + side*.5f), (int)(128 + side*.36f), (int)(128 + side*.36f) + 34};
+            for (int i = 0; i < (side >= 90 ? 3 : 2); ++i) {
+                float hop = SDL_max(0.f, SDL_sinf(t*1.1f + i*2.1f) - .8f) * 15;
+                selector_sprite(dl, l, SPRITE_MR_SATURN, 128 + spots[i],
+                                bottom - selector_hill(1, spots[i]) + 3 - SDL_roundf(hop), 1, i > 0, .82f);
+            }
+        }
     }
 }
 
-void selector_draw(int row, bool remember, bool options, bool rejected, bool available, bool native,
-                   const char *prompt, float t, float heat, float fade) {
+/* What the bottom line explains: the device used last */
+enum SelectorPrompt { PROMPT_KEYS, PROMPT_PAD, PROMPT_CLICK, PROMPT_TAP };
+
+/* By MuseumKind */
+constexpr const char *museum_labels[] = {"Party", "People", "Creatures", "Objects", "Battle art", "Music"};
+
+/* What Redux changes, from its README and redux-coverage.md */
+constexpr const char *selector_compare[][3] = {
+    {"Story", "Original text", "New script"},
+    {"Look", "Original art", "New sprites"},
+    {"Running", "Optional, in F1", "Built in"},
+    {"Battles", "Enemies only", "Party shows too"},
+};
+
+/* Museum pictures as textures: one for each cell and one for the big picture */
+struct MuseumTexture {
+    SDL_Texture *texture;
+    int key, width, height;
+} museum_textures[MAX_CELLS + 1];
+
+void museum_forget_pictures() {
+    for (MuseumTexture &t : museum_textures) {
+        if (t.texture) SDL_DestroyTexture(t.texture);
+        t = {};
+    }
+}
+
+/* One picture in the middle of a box. Small art keeps its size, or grows up to
+ * zoom times; big art shrinks to fit. */
+void museum_draw_picture(ImDrawList *dl, const SelectorLayout &l, int slot, int index, int facing, int step,
+                         float x, float y, float w, float h, int zoom) {
+    static MuseumPicture picture;
+    static Uint32 pixels[128 * 128];
+    MuseumTexture &t = museum_textures[slot];
+    const int key = 1 + step + 2 * (facing + 4 * (museum.kind + MUSEUM_KINDS * index));
+    if (t.key != key) {
+        if (t.texture) SDL_DestroyTexture(t.texture);
+        t = {};
+        t.key = key;
+        if (!museum_picture(museum.kind, index, facing, step, &picture)) return;
+        for (int i = 0; i < picture.width * picture.height; ++i) {
+            const int color = picture.pixels[i];
+            const ImVec4 c = bgr555_to_float(picture.palette[color]);
+            pixels[i] = color ? 0xFF000000u | (Uint32)(c.x*255+.5f) << 16 | (Uint32)(c.y*255+.5f) << 8 |
+                                (Uint32)(c.z*255+.5f) : 0;
+        }
+        t.width = picture.width;
+        t.height = picture.height;
+        t.texture = SDL_CreateTexture(menu_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, t.width, t.height);
+        if (!t.texture) return;
+        SDL_UpdateTexture(t.texture, nullptr, pixels, t.width * 4);
+        SDL_SetTextureBlendMode(t.texture, SDL_BLENDMODE_BLEND);
+    }
+    if (!t.texture) return;
+    float size = SDL_min(w / t.width, h / t.height);
+    size = size >= 1 ? SDL_min((float)zoom, SDL_floorf(size)) : size;
+    /* A whole number of screen pixels for each one of the art's, where it fits */
+    const float dots = size * l.scale;
+    if (dots >= 1) size = SDL_floorf(dots) / l.scale;
+    SDL_SetTextureScaleMode(t.texture, dots >= 1 ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+    ImVec2 from = l.at(x + (w - t.width*size)/2, y + (h - t.height*size)/2);
+    from = ImVec2(SDL_roundf(from.x), SDL_roundf(from.y));
+    dl->AddImage((ImTextureID)(intptr_t)t.texture, from,
+                 ImVec2(from.x + t.width*size*l.scale, from.y + t.height*size*l.scale));
+}
+
+void selector_draw(int row, bool remember, SelectorPage page, bool rejected, bool available, bool native,
+                   SelectorPrompt prompt, PadStyle pad, bool audible, float t, float heat, float fade) {
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     ImVec2 size = ImGui::GetIO().DisplaySize;
-    SelectorLayout l(size.x, size.y, options);
+    SelectorLayout l(size.x, size.y, page);
+    const float u = l.scale;
     const bool contrast = settings_get(SETTING_SELECTOR_CONTRAST);
+    const bool still = settings_get(SETTING_REDUCE_SELECTOR_MOTION);
     if (contrast)
         dl->AddRectFilled(ImVec2(0,0), size, IM_COL32_BLACK);
     else
         selector_sky(dl, l, t, heat);
-    auto label = [&](const char *s, float x, float y, int height, ImU32 color) {
-        float h = height * l.scale;
-        float width = ImGui::GetFont()->CalcTextSizeA(h, FLT_MAX, 0, s).x;
-        ImVec2 pos = l.at(x, y);
-        pos.x = SDL_roundf(pos.x - width/2);
-        dl->AddText(ImGui::GetFont(), h, pos, color, s);
-    };
-    const ImU32 gold = IM_COL32(255,226,134,255);
-    const int title_y = contrast ? 24 : 47;
-    label("SaturnValley",129,title_y+2,32,IM_COL32(46,12,66,255));
-    label("SaturnValley",128,title_y,32,contrast ? IM_COL32_WHITE : gold);
-    if (!contrast && t > 0) {
-        float x = SDL_fmodf(t, 6.f)*130 - 50;
-        dl->PushClipRect(l.at(x,title_y),l.at(x+11,title_y+32),true);
-        label("SaturnValley",128,title_y,32,IM_COL32_WHITE);
-        dl->PopClipRect();
-    }
-    label(options ? "Selector options" : "Choose your game",128,contrast ? 60 : 72,16,IM_COL32_WHITE);
-    // Small pixel diamonds echo the PSI effects without adding another window.
-    if (!contrast) {
-        const int centers[] = {76, 180};
-        for (int x : centers) {
-            for (int dy = -3; dy <= 3; ++dy) {
-                int w = 3 - SDL_abs(dy);
-                dl->AddRectFilled(l.at(x-w,80+dy),l.at(x+w+1,81+dy),gold);
-            }
-            dl->AddRectFilled(l.at(x-1,79),l.at(x+2,82),IM_COL32(108,52,111,255));
-        }
-    }
-    ImVec2 a = l.at(20,87), b = l.at(236,185);
-    if (contrast)
-        dl->AddRect(a,b,IM_COL32_WHITE,0.f,2*l.scale);
-    else
-        draw_window_frame(dl,a,b,SDL_max(.5f,l.scale/2));
 
-    const ImU32 ink = contrast ? IM_COL32_WHITE : ImGui::GetColorU32(menu_theme().light);
-    const char *games[] = {"EarthBound", available && !native ? "MaternalBound Redux (Preview)" : "MaternalBound Redux",
-                           remember ? "Remember my choice: On" : "Remember my choice: Off", "Options",
-                           "Quit Game"};
-    for (int i = 0; i < l.rows; ++i) {
-        int y = l.row_y(i);
-        char text[64];
-        if (options && i < IM_ARRAYSIZE(selector_options)) {
-            SettingId id = selector_options[i];
-            SDL_snprintf(text,sizeof(text),"%s: %s",settings_info(id)->label,settings_get(id) ? "On" : "Off");
+    auto text_width = [&](const char *s, int height) {
+        return ImGui::GetFont()->CalcTextSizeA(height*u, FLT_MAX, 0, s).x / u;
+    };
+    /* align: 0 left, .5 centre, 1 right */
+    auto label = [&](const char *s, float x, float y, int height, ImU32 color, float align = .5f) {
+        ImVec2 pos = l.at(x - text_width(s,height)*align, y);
+        pos.x = SDL_roundf(pos.x);
+        dl->AddText(ImGui::GetFont(), height*u, pos, color, s);
+    };
+    const MenuTheme theme = menu_theme();
+    const ImU32 gold = IM_COL32(255,226,134,255);
+    const ImU32 ink = contrast ? IM_COL32_WHITE : ImGui::GetColorU32(theme.light);
+    const ImU32 quiet = contrast ? IM_COL32_WHITE : ImGui::GetColorU32(mix(theme.shadow, theme.light, .45f));
+    const ImU32 picked = contrast ? IM_COL32_BLACK : gold;
+    const ImU32 fill = contrast ? IM_COL32_WHITE :
+        ImGui::GetColorU32(mix(ImVec4(.21f,.16f,.41f,1), ImVec4(.42f,.13f,.2f,1), heat));
+    auto window = [&](float x, float y, float w, float h, float light) {
+        if (contrast) dl->AddRect(l.at(x,y), l.at(x+w,y+h), IM_COL32_WHITE, 0.f, u);
+        else draw_window_frame(dl, l.at(x,y), l.at(x+w,y+h), SDL_max(.5f,u/2), light);
+    };
+    auto highlight = [&](SDL_Rect r, int inset, ImU32 color) {
+        dl->AddRectFilled(l.at(r.x+inset,r.y+inset), l.at(r.x+r.w-inset,r.y+r.h-inset), color, 2*u);
+    };
+
+    /* Logo: Mr. Saturn beside the title */
+    const bool compare = page == PAGE_COMPARE;
+    const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
+    const bool plain = page >= PAGE_COMPARE; /* no Mr. Saturn beside the title */
+    const char *title = compare ? "What's the difference?" : page == PAGE_MUSEUM ? "Museum" :
+                        viewer ? museum_labels[museum.kind] : "SaturnValley";
+    const float title_w = text_width(title, 32);
+    const float title_x = contrast || plain ? 128 - title_w/2 : 128 - title_w/2 + 18;
+    const int title_y = page >= PAGE_MUSEUM ? 5 : plain ? 8 : 13;
+    if (!contrast) {
+        const ImU32 outline = ImGui::GetColorU32(mix(ImVec4(.1f,.05f,.2f,1), ImVec4(.2f,.03f,.1f,1), heat));
+        for (int dy = -1; dy <= 3; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                label(title, title_x+dx, title_y+dy, 32, outline, 0);
+        if (!plain) selector_sprite(dl, l, SPRITE_MR_SATURN, title_x - 22, 45 + SDL_roundf(SDL_sinf(t*1.6f)), 2);
+    }
+    label(title, title_x, title_y, 32, contrast ? IM_COL32_WHITE : gold, 0);
+    if (!contrast) {
+        dl->PushClipRect(l.at(0,title_y+17), l.at(256,title_y+32), true);
+        label(title, title_x, title_y, 32, IM_COL32(247,176,92,255), 0);
+        dl->PopClipRect();
+        float x = SDL_fmodf(t, 7.f)*130 - 50;
+        if (t > 0 && x < 256) {
+            dl->PushClipRect(l.at(x,title_y), l.at(x+9,title_y+32), true);
+            label(title, title_x, title_y, 32, IM_COL32_WHITE, 0);
+            dl->PopClipRect();
         }
-        const char *name = options ? (i == l.rows-1 ? "Back" : text) : games[i];
-        if (row == i) {
-            // Keep a hint of the battle background waves inside the selection.
-            ImVec4 plum(.22f,.14f,.36f,1), berry(.39f,.12f,.21f,1);
-            ImU32 fill = ImGui::GetColorU32(mix(plum, berry, heat));
-            dl->AddRectFilled(l.at(30,y),l.at(226,y+l.pitch),contrast ? IM_COL32_WHITE : fill,2*l.scale);
-            if (!contrast) {
-                for (int dy = 1; dy < l.pitch-1; ++dy) {
-                    int shift = (int)SDL_roundf(4 * SDL_sinf(dy*.35f + t));
-                    for (int x = 40 + shift; x < 220; x += 20)
-                        dl->AddRectFilled(l.at(x,y+dy),l.at(SDL_min(x+8,225),y+dy+1),IM_COL32(255,190,242,15));
+    }
+
+    const ImU32 arrow_light = contrast ? IM_COL32_BLACK : IM_COL32_WHITE;
+    const ImU32 arrow_shadow = contrast ? IM_COL32_BLACK : IM_COL32(166,141,213,255);
+    const char *status = "";
+    if (compare) {
+        const int columns[] = {26, 78, 156}, top = 66;
+        label("Redux brings EarthBound closer to Mother 2", 128, 44, 16, ink);
+        window(12, top, 232, 118, 1);
+        label("EarthBound", columns[1], top+8, 16, contrast ? ink : gold, 0);
+        label("Redux", columns[2], top+8, 16, contrast ? ink : gold, 0);
+        for (int i = 0; i < IM_ARRAYSIZE(selector_compare); ++i)
+            for (int j = 0; j < 3; ++j)
+                label(selector_compare[i][j], columns[j], top+31+i*20, 16, j ? ink : quiet, 0);
+        const SDL_Rect r = l.item(0);
+        highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
+        label("Back", r.x + r.w/2.f, r.y+2, 16, picked);
+    } else if (page == PAGE_MUSEUM) {
+        const SDL_Rect last = l.item(l.rows-1);
+        window(44, 38, 168, last.y+last.h - 30, 1);
+        for (int i = 0; i < l.rows; ++i) {
+            const SDL_Rect r = l.item(i);
+            const bool on = row == i, back = i == l.rows-1;
+            const ImU32 color = on ? picked : ink;
+            if (on) {
+                highlight(r, 0, fill);
+                draw_game_arrow(dl, l.at(r.x+4,r.y), u, arrow_light, arrow_shadow, still);
+            }
+            label(back ? "Back" : i < MUSEUM_KINDS ? museum_labels[i] : "Game", r.x+17, r.y, 16, color, 0);
+            char count[16] = "";
+            if (i < MUSEUM_KINDS) SDL_snprintf(count, sizeof(count), "%d", museum_count((MuseumKind)i));
+            else if (!back) SDL_strlcpy(count, museum.redux ? "Redux" : "EarthBound", sizeof(count));
+            label(count, r.x+r.w-7, r.y, 16, on ? picked : i < MUSEUM_KINDS ? quiet : ink, 1);
+        }
+        for (int i = MUSEUM_MUSIC; i <= MUSEUM_MUSIC+1; ++i) {
+            const SDL_Rect r = l.item(i);
+            dl->AddRectFilled(l.at(r.x+4,r.y-3), l.at(r.x+r.w-4,r.y-2), quiet);
+        }
+    } else if (viewer) {
+        const int count = museum_count(museum.kind), pick = museum.pick[museum.kind];
+        const int lines = museum_rows(), view = museum_view();
+        SDL_Rect bar;
+        if (page == PAGE_SPRITES) {
+            window(12, 40, 232, 132, 1);
+            /* The art is outlined in near black, so it needs a lighter wall */
+            const ImU32 wall = museum.redux ? IM_COL32(112,58,72,255) : IM_COL32(74,68,122,255);
+            if (!contrast) dl->AddRectFilled(l.at(16,44), l.at(240,168), wall);
+            for (int i = 0; i < l.rows-1; ++i) {
+                const int index = museum.top * museum_columns() + i;
+                if (index >= count) break;
+                const SDL_Rect r = l.item(i);
+                if (index == pick) {
+                    if (contrast) dl->AddRect(l.at(r.x,r.y), l.at(r.x+r.w,r.y+r.h), IM_COL32_WHITE, 0.f, u);
+                    else highlight(r, 0, fill);
                 }
+                museum_draw_picture(dl, l, i, index, 2, 0, r.x+1, r.y+1, r.w-2, r.h-2, 1);
+            }
+            /* The marked one beside them. Map sprites walk in place and turn:
+             * down, left, up, right. */
+            const float age = still ? 0 : t - museum.since;
+            const bool moves = museum.kind != MUSEUM_ENEMIES;
+            museum_draw_picture(dl, l, MAX_CELLS, pick, moves ? (2 + (int)(age / 1.6f)) & 3 : 2,
+                                moves ? (int)(age * WALK_STEPS) & 1 : 0, 176, 44, 64, 124, 2);
+            label(museum_name(museum.kind, pick), 128, 175, 16, contrast ? ink : gold);
+            bar = {174, 46, 2, 120};
+        } else {
+            window(30, 38, 196, SONG_ROWS*16+16, 1);
+            for (int i = 0; i < SONG_ROWS && museum.top+i < lines; ++i) {
+                const int song = song_at(museum.top + i);
+                const SDL_Rect r = l.item(i);
+                if (song < 0) {
+                    /* Only a heading has no song, and its first song is on the next row */
+                    label(museum_song_group_name(museum_song_group(song_at(museum.top + i + 1))), r.x+4, r.y, 16,
+                          contrast ? ink : gold, 0);
+                    dl->AddRectFilled(l.at(r.x+4,r.y+15), l.at(r.x+r.w-4,r.y+16), quiet);
+                    continue;
+                }
+                const bool on = song == pick, playing = museum.playing == museum_id(MUSEUM_MUSIC, song);
+                if (on) {
+                    highlight(r, 0, fill);
+                    draw_game_arrow(dl, l.at(r.x+4,r.y), u, arrow_light, arrow_shadow, still);
+                }
+                label(museum_name(MUSEUM_MUSIC, song), r.x+17, r.y, 16, on ? picked : ink, 0);
+                if (playing) label("Playing", r.x+r.w-6, r.y, 16, on ? picked : contrast ? ink : gold, 1);
+            }
+            label(audible ? "" : "Sound is off. Turn it up in F1, Audio", 128, 183, 16, contrast ? ink : gold);
+            bar = {216, 46, 2, SONG_ROWS*16};
+        }
+        /* Where the list is, beside it */
+        if (lines > view)
+            dl->AddRectFilled(l.at(bar.x, bar.y + (float)bar.h*museum.top/lines),
+                              l.at(bar.x+bar.w, bar.y + (float)bar.h*(museum.top+view)/lines), ink);
+    } else if (page == PAGE_OPTIONS) {
+        window(36, 63, 184, 116, 1);
+        for (int i = 0; i < l.rows; ++i) {
+            const SDL_Rect r = l.item(i);
+            const bool on = row == i;
+            const ImU32 color = on ? picked : ink;
+            if (on) {
+                highlight(r, 1, fill);
+                draw_game_arrow(dl, l.at(r.x+5,r.y+2), u, arrow_light, arrow_shadow, still);
+            }
+            if (i == l.rows-1) {
+                label("Back", r.x+18, r.y+2, 16, color, 0);
+                continue;
+            }
+            const SettingId id = selector_options[i];
+            const bool value = settings_get(id) != 0;
+            label(settings_info(id)->label, r.x+18, r.y+2, 16, color, 0);
+            label(value ? "On" : "Off", r.x+r.w-9, r.y+2, 16, on ? picked : value ? ink : quiet, 1);
+        }
+        status = "Changes save automatically";
+    } else {
+        const char *names[] = {"EarthBound", available && !native ? "MaternalBound Redux (Preview)" : "MaternalBound Redux"};
+        const char *details[] = {"The original adventure",
+                                 rejected ? "Check your Redux pack or paths" :
+                                 !available ? "Not available for this launch" :
+                                 native ? "Redux story, maps and music" : "Update it in EarthBound with F1"};
+        const int heroes[] = {SPRITE_NESS, SPRITE_PAULA};
+        for (int i = 0; i < 2; ++i) {
+            const SDL_Rect r = l.item(i);
+            const bool on = row == i, usable = i == ROW_EARTHBOUND || available;
+            window(r.x, r.y, r.w, r.h, on ? 1 : .5f); /* the picked card stands out */
+            if (on) {
+                highlight(r, 4, fill);
+                draw_game_arrow(dl, l.at(r.x+10,r.y+12), u, arrow_light, arrow_shadow, still);
+            }
+            /* The highlighted card's hero walks in place. t stays 0 with reduced motion. */
+            if (!contrast)
+                selector_sprite(dl, l, heroes[i], r.x+34, r.y+32, 1, false, usable ? 1 : .35f,
+                                on && usable ? (int)(t * WALK_STEPS) & 1 : 0);
+            const int x = r.x + (contrast ? 24 : 52);
+            label(names[i], x, r.y+4, 16, on ? picked : usable ? ink : quiet, 0);
+            label(details[i], x, r.y+19, 16, on && !contrast ? ink : on ? picked : quiet, 0);
+        }
+        const SDL_Rect ask = l.item(ROW_COMPARE);
+        const bool asking = row == ROW_COMPARE;
+        if (contrast && !asking) window(ask.x, ask.y, ask.w, ask.h, 1);
+        else highlight(ask, 0, asking ? fill : IM_COL32(18,12,46,150));
+        label("What's the difference?", ask.x + ask.w/2.f, ask.y+1, 16, asking ? picked : ink);
+        const SDL_Rect hall = l.item(ROW_MUSEUM);
+        const bool visiting = row == ROW_MUSEUM;
+        if (contrast && !visiting) window(hall.x, hall.y, hall.w, hall.h, 1);
+        else highlight(hall, 0, visiting ? fill : IM_COL32(18,12,46,150));
+        label("Museum", hall.x + hall.w/2.f, hall.y+1, 16, visiting ? picked : ink);
+        const char *small[] = {remember ? "Remember my choice: On" : "Remember my choice: Off", "Options", "Quit"};
+        for (int i = 0; i < 3; ++i) {
+            const SDL_Rect r = l.item(ROW_REMEMBER + i);
+            const bool on = row == ROW_REMEMBER + i;
+            if (on) highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
+            label(small[i], r.x + r.w/2.f, r.y+1, 16, on ? picked : ink);
+        }
+        status = row == ROW_COMPARE ? "Compare EarthBound and Redux" :
+                 row == ROW_MUSEUM ? "Look at sprites and play the music" :
+                 row == ROW_REMEMBER ? "Skips this menu. Undo it in F1, Video" :
+                 row == ROW_OPTIONS ? "Sound and accessibility" :
+                 row == ROW_QUIT ? "Close SaturnValley" : "";
+    }
+    label(status, 128, page == PAGE_OPTIONS ? 182 : 184, 16, contrast ? IM_COL32_WHITE : gold);
+
+    /* Prompts use the same key caps and buttons as F1 */
+    if (compare) {
+        /* Back is the only item, so it needs no prompt */
+    } else if (viewer && (prompt == PROMPT_CLICK || prompt == PROMPT_TAP)) {
+        const SDL_Rect r = l.item(l.rows-1);
+        highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
+        label("Back", r.x + r.w/2.f, r.y+2, 16, row == l.rows-1 || contrast ? picked : ink);
+    } else if (prompt == PROMPT_CLICK || prompt == PROMPT_TAP) {
+        label(prompt == PROMPT_TAP ? "Tap to select" : "Click to select", 128, 203, 16, IM_COL32_WHITE);
+    } else {
+        ImGui::PushFont(ImGui::GetFont(), 16*u);
+        const bool keys = prompt == PROMPT_KEYS;
+        ImVec2 pen;
+        auto word = [&](const char *s, bool draw) {
+            if (draw) dl->AddText(pen, IM_COL32_WHITE, s);
+            pen.x += ImGui::CalcTextSize(s).x;
+        };
+        auto button = [&](const char *key, int input, bool draw) {
+            /* Measure off screen, so the row can be centred */
+            ImVec2 at = draw ? pen : ImVec2(-9999, -9999);
+            pen.x += (keys ? draw_key_glyph(dl, at, key) : draw_pad_glyph(dl, at, input, pad)).x + 4*u;
+        };
+        for (int pass = 0; pass < 2; ++pass) {
+            pen = pass ? ImVec2(SDL_roundf(size.x/2 - pen.x/2), l.at(0,viewer ? 201 : 203).y) : ImVec2(0,0);
+            if (keys) {
+                button("Arrows", 0, pass);
+                word(viewer ? "Browse" : "Move", pass);
+            } else {
+                word(viewer ? "D-pad: Browse" : "D-pad: Move", pass);
+            }
+            pen.x += 14*u;
+            if (page != PAGE_SPRITES) {
+                const int song = museum_id(MUSEUM_MUSIC, museum.pick[MUSEUM_MUSIC]);
+                button("Enter", SDL_CONTROLLER_BUTTON_A, pass);
+                word(page != PAGE_MUSIC ? "Select" : museum.playing && museum.playing == song ? "Stop" : "Play", pass);
+            }
+            if (viewer) {
+                if (page != PAGE_SPRITES) pen.x += 14*u;
+                button("Esc", SDL_CONTROLLER_BUTTON_B, pass);
+                word("Back", pass);
             }
         }
-        label(name,128,y+(l.pitch-16)/2,16,row != i ? ink : contrast ? IM_COL32_BLACK : gold);
+        ImGui::PopFont();
     }
-    draw_game_arrow(dl, l.at(35, l.row_y(row) + (l.pitch-16)/2), l.scale,
-                    contrast ? IM_COL32_BLACK : IM_COL32_WHITE,
-                    contrast ? IM_COL32_BLACK : IM_COL32(166,141,213,255),
-                    settings_get(SETTING_REDUCE_SELECTOR_MOTION));
-    const char *status = options ? "Changes save automatically" :
-                         rejected ? "Check Redux pack and launch paths" :
-                         row == 2 ? "Change in F1 > Video" :
-                         row == 1 && available ? (native ? "Redux story, maps and music" : "Update: EarthBound > F1 > States") :
-                         row == 1 ? "Redux unavailable for this launch" :
-                         row == 3 ? "Sound and accessibility" :
-                         row == 4 ? "Close SaturnValley" : "Original EarthBound";
-    label(status,128,186,16,contrast ? IM_COL32_WHITE : gold);
-    label(prompt,128,201,16,IM_COL32_WHITE);
     if (fade > 0) dl->AddRectFilled(ImVec2(0,0),size,IM_COL32(0,0,0,int(fade*255)));
     ImGui::Render();
     ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), menu_renderer);
+#ifdef SV_ISOLATED_TEST
+    selector_script_shot();
+#endif
     SDL_RenderPresent(menu_renderer);
+}
+
+/* Enter the Museum, or change the game it shows. The audio driver reads the
+ * same pack, so it starts again when the pack changes. */
+bool museum_enter(bool redux, bool audio_ready) {
+    const bool changed = redux != museum.redux;
+    if (!museum_visit(redux)) return false;
+    museum.redux = redux;
+    for (int &pick : museum.pick) pick = 0;
+    museum_forget_pictures();
+    if (changed && audio_ready) {
+        platform_audio_reset_after_selector();
+        museum.playing = 0;
+        museum.touched = true;
+    }
+    return true;
+}
+
+/* Back to the main menu with the running game's pack and, if the Museum
+ * changed the music, the menu's own song. */
+void museum_exit(bool audible, bool audio_ready) {
+    const bool redux = game_variant == GAME_REDUX;
+    museum_forget_pictures();
+    museum_leave();
+    if (museum.redux != redux && audio_ready) platform_audio_reset_after_selector();
+    museum.redux = redux;
+    if (museum.touched) {
+        const bool jingle = settings_get(SETTING_STARTUP_JINGLE);
+        platform_audio_selector_mix(jingle);
+        stop_music();
+        if (audible && jingle) change_music(MUSIC_NESSS_HOUSE);
+    }
+    museum.touched = false;
+    museum.playing = 0;
+}
+
+void museum_play(int index, bool audible) {
+    const int song = museum_id(MUSEUM_MUSIC, index);
+    if (!audible || !song) return;
+    platform_audio_selector_mix(false); /* the game's own loudness */
+    if (museum.playing == song) {
+        stop_music();
+        museum.playing = 0;
+    } else {
+        audio_invalidate_music_cache();
+        change_music((uint16_t)song);
+        museum.playing = song;
+    }
+    museum.touched = true;
+}
+
+/* Bring the marked sprite or song into view */
+void museum_follow() {
+    const int pick = museum.pick[museum.kind], view = museum_view();
+    int row = pick / museum_columns(), first = row;
+    if (museum.kind == MUSEUM_MUSIC) {
+        row = first = song_row(pick);
+        if (!pick || museum_song_group(pick-1) != museum_song_group(pick)) --first; /* with its heading */
+    }
+    museum.top = SDL_clamp(museum.top, SDL_max(0, row-view+1), first);
+}
+
+/* Walk through the sprites, or the songs: there left and right go to the
+ * next group. */
+bool museum_browse(int move, int slide, float t) {
+    const int count = museum_count(museum.kind);
+    if ((!move && !slide) || !count) return false;
+    int &pick = museum.pick[museum.kind];
+    const int before = pick;
+    if (museum.kind != MUSEUM_MUSIC) {
+        const int next = pick + move*museum_columns();
+        if (slide) pick = (pick + slide + count) % count;
+        else if (next >= 0 && pick/museum_columns() + move < museum_rows()) pick = SDL_min(next, count-1);
+    } else if (slide) {
+        const int group = museum_song_group(pick);
+        if (slide > 0) {
+            while (pick < count-1 && museum_song_group(pick) == group) ++pick;
+            if (museum_song_group(pick) == group) pick = before;
+        } else {
+            /* The start of this group, or of the one before */
+            if (pick && museum_song_group(pick-1) != group) --pick;
+            while (pick && museum_song_group(pick-1) == museum_song_group(pick)) --pick;
+        }
+        /* The group's heading at the top, as far as the list goes */
+        museum.top = SDL_min(song_row(pick) - 1, museum_rows() - museum_view());
+    } else {
+        pick = (pick + move + count) % count;
+    }
+    museum_follow();
+    if (pick == before) return false;
+    museum.since = t;
+    return true;
+}
+
+/* The mouse wheel moves the list and leaves the mark alone */
+void museum_scroll(int rows) {
+    museum.top = SDL_clamp(museum.top + rows, 0, SDL_max(0, museum_rows() - museum_view()));
 }
 } // namespace
 
@@ -180,23 +660,41 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         install_menu_font();
     apply_theme();
     const bool audible = audio_ready && settings_get(SETTING_MASTER_VOLUME) > 0;
-    bool options = false, rejected = false;
+    SelectorPage page = PAGE_MAIN;
+    bool rejected = false;
     if (audible && settings_get(SETTING_STARTUP_JINGLE)) {
         platform_audio_selector_mix(true);
         change_music(MUSIC_NESSS_HOUSE);
     }
-    const bool available = allow_redux && profile_redux_ready();
-    const bool native = available && profile_redux_native();
+    bool available = allow_redux && profile_redux_ready();
+    bool native = available && profile_redux_native();
+#ifdef SV_ISOLATED_TEST
+    selector_script_redux(&available, &native);
+#endif
     int row = game_variant == GAME_REDUX ? 1 : 0;
+    /* The old preview has EarthBound's story and maps, so it gets no visit */
+    museum.both = native;
+    museum.redux = game_variant == GAME_REDUX;
+    int hold_move = 0, hold_slide = 0; /* a pad direction held in the Museum */
+    Uint32 hold_at = 0;
     bool remember = settings_get(SETTING_SKIP_SELECTOR);
-    bool launching = false, stick = false;
+    bool launching = false, stick[2] = {};
     const Uint32 start = SDL_GetTicks();
     Uint32 selected = 0;
     float heat = 0, last = 0;
-    const char *prompt = "Up / Down    Enter: Select";
+#ifdef __ANDROID__
+    SelectorPrompt prompt = PROMPT_TAP;
+#else
+    SelectorPrompt prompt = PROMPT_KEYS;
+#endif
+    PadStyle pad_style = PADSTYLE_XBOX;
     while (true) {
         int previous = row;
         int cue = 0;
+#ifdef SV_ISOLATED_TEST
+        const int shown = page == PAGE_SPRITES || page == PAGE_MUSIC ? museum.pick[museum.kind] : row;
+        if (selector_script_open() && !selector_script_step(shown, page)) return false;
+#endif
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             input_handle_device_event(&e);
@@ -204,26 +702,43 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE))
                 return false;
             if (launching) continue;
-            bool confirm = false, back = false;
-            int move = 0;
-            if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-                prompt = "Up / Down    Enter: Select";
+            bool confirm = false, back = false, click = false, pointed = false;
+            int move = 0, slide = 0;
+            const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
+            if (e.type == SDL_CONTROLLERBUTTONUP || e.type == SDL_CONTROLLERDEVICEREMOVED ||
+                (e.type == SDL_CONTROLLERAXISMOTION && SDL_abs(e.caxis.value) < 8000 &&
+                 e.caxis.axis <= SDL_CONTROLLER_AXIS_LEFTY))
+                hold_move = hold_slide = 0;
+            if (e.type == SDL_MOUSEWHEEL && viewer && e.wheel.y) {
+                museum_scroll(e.wheel.y * (page == PAGE_MUSIC ? -2 : -1));
+            } else if (e.type == SDL_KEYDOWN && e.key.repeat) {
+                if (!viewer) continue;
+                const SDL_Keycode key = e.key.keysym.sym;
+                move = (key == SDLK_DOWN) - (key == SDLK_UP);
+                slide = (key == SDLK_RIGHT) - (key == SDLK_LEFT);
+            } else if (e.type == SDL_KEYDOWN) {
+                prompt = PROMPT_KEYS;
                 switch (e.key.keysym.sym) {
                 case SDLK_ESCAPE: back = true; break;
                 case SDLK_UP: move = -1; break;
                 case SDLK_DOWN: move = 1; break;
+                case SDLK_LEFT: slide = -1; break;
+                case SDLK_RIGHT: slide = 1; break;
                 case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_x: case SDLK_SPACE: confirm = true; break;
                 }
             } else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERAXISMOTION) {
                 if (e.type == SDL_CONTROLLERAXISMOTION) {
-                    if (e.caxis.axis != SDL_CONTROLLER_AXIS_LEFTY) continue;
-                    if (SDL_abs(e.caxis.value) < 8000) stick = false;
-                    if (stick || SDL_abs(e.caxis.value) < 16000) continue;
-                    stick = true;
-                    move = e.caxis.value < 0 ? -1 : 1;
+                    const int axis = e.caxis.axis;
+                    if (axis != SDL_CONTROLLER_AXIS_LEFTX && axis != SDL_CONTROLLER_AXIS_LEFTY) continue;
+                    if (SDL_abs(e.caxis.value) < 8000) stick[axis] = false;
+                    if (stick[axis] || SDL_abs(e.caxis.value) < 16000) continue;
+                    stick[axis] = true;
+                    (axis == SDL_CONTROLLER_AXIS_LEFTX ? slide : move) = e.caxis.value < 0 ? -1 : 1;
                 } else {
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_UP) move = -1;
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) move = 1;
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) slide = -1;
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) slide = 1;
                     /* By label, as in the game: A confirms and B backs out,
                      * so on Nintendo pads A is the right button */
                     SDL_GameController *pad = SDL_GameControllerFromInstanceID(e.cbutton.which);
@@ -232,32 +747,94 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     confirm = padin == SDL_CONTROLLER_BUTTON_A || padin == SDL_CONTROLLER_BUTTON_START;
                     back = padin == SDL_CONTROLLER_BUTTON_B;
                 }
-                prompt = "D-pad: Move    A: Select";
+                if (move || slide) {
+                    hold_move = move;
+                    hold_slide = slide;
+                    hold_at = SDL_GetTicks() + 400;
+                }
+                prompt = PROMPT_PAD;
+                const int glyphs = settings_get(SETTING_GLYPHS);
+                SDL_GameController *used = SDL_GameControllerFromInstanceID(
+                    e.type == SDL_CONTROLLERBUTTONDOWN ? e.cbutton.which : e.caxis.which);
+                pad_style = glyphs == GLYPHS_AUTO || glyphs == GLYPHS_KEYBOARD
+                          ? (used ? bindings_pad_style(used) : PADSTYLE_XBOX) : pad_style_of((GlyphStyle)glyphs);
             } else if (e.type == SDL_MOUSEMOTION || (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT)) {
                 int w, h;
                 SDL_GetWindowSize(menu_window, &w, &h);
-                bool click = e.type == SDL_MOUSEBUTTONDOWN;
+                click = e.type == SDL_MOUSEBUTTONDOWN;
                 if (!click && !e.motion.xrel && !e.motion.yrel) continue;
-                int hit = SelectorLayout(w,h,options).hit(click ? e.button.x : e.motion.x, click ? e.button.y : e.motion.y);
+                int hit = SelectorLayout(w,h,page).hit(click ? e.button.x : e.motion.x, click ? e.button.y : e.motion.y);
                 if (hit < 0) continue;
                 row = hit;
-                prompt = "Click to select";
+                pointed = true;
+                prompt = (click ? e.button.which : e.motion.which) == SDL_TOUCH_MOUSEID ? PROMPT_TAP : PROMPT_CLICK;
                 confirm = click;
             }
-            const int count = options ? IM_ARRAYSIZE(selector_options) + 1 : 5;
-            row = (row + move + count) % count;
-            /* Back goes to Quit Game first; only Back on Quit Game quits */
-            if (back && !options) {
-                if (row == 4) return false;
-                row = 4;
+            const int count = SelectorLayout(1,1,page).rows;
+            if (viewer) {
+                /* What the pointer is on: a sprite, a song, or nothing */
+                const int spot = !pointed || row >= count-1 ? -1 : page == PAGE_MUSIC ? song_at(museum.top + row) :
+                                 museum.top * museum_columns() + row;
+                if (spot >= 0 && spot < museum_count(museum.kind) && spot != museum.pick[museum.kind]) {
+                    museum.pick[museum.kind] = spot;
+                    museum.since = (SDL_GetTicks()-start)*.001f;
+                    cue = 3;
+                }
+                if (back || (click && row == count-1)) {
+                    row = museum.kind;
+                    page = PAGE_MUSEUM;
+                    cue = 2;
+                    continue;
+                }
+                if (page == PAGE_MUSIC && confirm && (!click || spot >= 0)) museum_play(museum.pick[MUSEUM_MUSIC], audible);
+                if (museum_browse(move, slide, (SDL_GetTicks()-start)*.001f)) cue = 3;
                 continue;
             }
-            if (confirm && !options && row == 4) return false;
-            if (row != 1 || options) rejected = false;
-            if (options && (back || confirm)) {
+            if (page != PAGE_MAIN) {
+                row = (row + move + count) % count;
+            } else if (row >= ROW_REMEMBER) {
+                /* The bottom row: left and right walk along it, up and down leave it */
+                if (move) row = move > 0 ? ROW_EARTHBOUND : row == ROW_REMEMBER ? ROW_COMPARE : ROW_MUSEUM;
+                else row = SDL_clamp(row + slide, (int)ROW_REMEMBER, (int)ROW_QUIT);
+            } else if (row >= ROW_COMPARE && !click) {
+                /* The comparison and the Museum share a row too */
+                if (move) row = move < 0 ? ROW_REDUX : row == ROW_COMPARE ? ROW_REMEMBER : ROW_OPTIONS;
+                else if (slide) row = slide < 0 ? ROW_COMPARE : ROW_MUSEUM;
+            } else if (move) {
+                row = row + move < 0 ? ROW_REMEMBER : row + move;
+            }
+            /* Back goes to Quit Game first; only Back on Quit Game quits */
+            if (back && page == PAGE_MAIN) {
+                if (row == ROW_QUIT) return false;
+                row = ROW_QUIT;
+                continue;
+            }
+            if (confirm && page == PAGE_MAIN && row == ROW_QUIT) return false;
+            if (row != ROW_REDUX || page != PAGE_MAIN) rejected = false;
+            if (page == PAGE_MUSEUM) {
+                const bool turn = museum.both && row == MUSEUM_ROW_GAME && (confirm || slide);
+                if (back || (confirm && row == count-1)) {
+                    museum_exit(audible, audio_ready);
+                    page = PAGE_MAIN;
+                    row = ROW_MUSEUM;
+                    cue = 2;
+                } else if (turn) {
+                    cue = museum_enter(!museum.redux, audio_ready) ? 122 : 125;
+                } else if (confirm) {
+                    museum.kind = (MuseumKind)row;
+                    page = museum.kind == MUSEUM_MUSIC ? PAGE_MUSIC : PAGE_SPRITES;
+                    museum.top = 0;
+                    museum_follow();
+                    museum.since = (SDL_GetTicks()-start)*.001f;
+                    row = 0;
+                    cue = 1;
+                }
+                continue;
+            }
+            if (page != PAGE_MAIN && (back || confirm)) {
                 if (back || row == count-1) {
-                    options = false;
-                    row = 3;
+                    row = page == PAGE_OPTIONS ? ROW_OPTIONS : ROW_COMPARE;
+                    page = PAGE_MAIN;
                     cue = 2; // Soft horizontal cursor cue for Back.
                 } else {
                     SettingId id = selector_options[row];
@@ -271,21 +848,36 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 }
                 continue;
             }
-            if (confirm && row == 3) {
-                options = true;
+            if (page != PAGE_MAIN) continue;
+            if (confirm && row == ROW_MUSEUM) {
+                const bool ok = museum_enter(native && game_variant == GAME_REDUX, audio_ready);
+                if (ok) {
+                    page = PAGE_MUSEUM;
+                    row = 0;
+                }
+                cue = ok ? 1 : 125;
+                continue;
+            }
+            if (confirm && (row == ROW_OPTIONS || row == ROW_COMPARE)) {
+                page = row == ROW_OPTIONS ? PAGE_OPTIONS : PAGE_COMPARE;
                 row = 0;
                 cue = 1;
                 continue;
             }
-            if (confirm && row == 1) rejected = !available;
+            if (confirm && row == ROW_REDUX) rejected = !available;
             // File select cursor, naming backspace, text input and confirm.
-            if (confirm) cue = rejected ? 125 : row == 2 ? 122 : 1;
-            if (confirm && row == 2) remember = !remember;
+            if (confirm) cue = rejected ? 125 : row == ROW_REMEMBER ? 122 : 1;
+            if (confirm && row == ROW_REMEMBER) remember = !remember;
             if (confirm && (row == 0 || (row == 1 && available))) {
                 *choice = row == 1 ? GAME_REDUX : GAME_EARTHBOUND;
                 launching = true;
                 selected = SDL_GetTicks();
             }
+        }
+        if ((hold_move || hold_slide) && (page == PAGE_SPRITES || page == PAGE_MUSIC) &&
+            SDL_TICKS_PASSED(SDL_GetTicks(), hold_at)) {
+            hold_at = SDL_GetTicks() + 90;
+            if (museum_browse(hold_move, hold_slide, (SDL_GetTicks()-start)*.001f)) cue = 3;
         }
         if (audible && settings_get(SETTING_SELECTOR_SOUNDS) && (cue || previous != row))
             play_sfx(cue ? cue : 3);
@@ -293,11 +885,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             audio_process_sfx_queue();
         Uint32 now = SDL_GetTicks();
         float t = (now-start)*.001f;
-        heat += ((!options && row == 1 ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
+        heat += (((page == PAGE_MAIN && row == ROW_REDUX) || (page >= PAGE_MUSEUM && museum.redux) ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
         last = t;
         float fade = launching ? SDL_min(1.f,(now-selected)/250.f) : SDL_max(0.f,1.f-t*4);
         bool still = settings_get(SETTING_REDUCE_SELECTOR_MOTION);
-        selector_draw(row, remember, options, rejected, available, native, prompt, still ? 0 : t,
+        selector_draw(row, remember, page, rejected, available, native, prompt, pad_style, audible, still ? 0 : t,
                       still ? 0 : heat, still ? 0 : fade);
         if (launching && fade >= 1) break;
         Uint32 elapsed = SDL_GetTicks()-now;

@@ -84,6 +84,11 @@ if(WIN32 AND EB_RUNTIME_ASSETS)
     target_link_libraries(earthbound comdlg32 shell32 gdi32)
 endif()
 
+# QA builds pass -DSV_ISOLATED_TEST in CMAKE_C_FLAGS only; the menu is C++.
+if(CMAKE_C_FLAGS MATCHES "SV_ISOLATED_TEST")
+    target_compile_definitions(earthbound PRIVATE SV_ISOLATED_TEST)
+endif()
+
 # Dear ImGui (vendor/imgui, MIT): the in-game settings menu (platform/sdl2_menu.cpp),
 # drawn with the SDL_Renderer the port already uses. Third-party code, so it is
 # built without the project's warning flags.

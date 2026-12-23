@@ -17,6 +17,7 @@
  *   FIND_CLEAR_DIRECTION_FOR_LEADER      — C043BC
  */
 
+#include "game/cheats.h"
 #include "game/overworld_internal.h"
 #include "game/game_state.h"
 #include "game/map_loader.h"
@@ -482,7 +483,7 @@ int16_t npc_collision_check(int16_t x, int16_t y, int16_t leader_slot) {
             continue;
 
         /* Lines 83-89: During intangibility, skip enemies (NPC ID >= 0x8000) */
-        if (ow.player_intangibility_frames) {
+        if (ow.player_intangibility_frames || cheat_no_enemies) {
             uint16_t npc_id = entities.npc_ids[offset];
             if ((uint16_t)(npc_id + 1) >= 0x8001) {
                 /* NPC ID >= 0x8000 means enemy — skip during intangibility */

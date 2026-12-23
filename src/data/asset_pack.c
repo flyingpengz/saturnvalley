@@ -259,6 +259,57 @@ AssetPackStatus asset_pack_load(const char *path, char *err, size_t err_size) {
     return ASSET_PACK_OK;
 }
 
+typedef struct {
+    const uint8_t *data[ASSET_COUNT];
+    unsigned int sizes[ASSET_COUNT];
+    char *names[ASSET_COUNT];
+} PackView;
+
+static void view_save(PackView *v) {
+    for (size_t i = 0; i < ASSET_COUNT; i++)
+        v->data[i] = embedded_assets[i].data;
+    memcpy(v->sizes, asset_sizes, sizeof(asset_sizes));
+    memcpy(v->names, asset_names, sizeof(asset_names));
+}
+
+static void view_use(const PackView *v) {
+    for (size_t i = 0; i < ASSET_COUNT; i++)
+        embedded_assets[i].data = v->data[i];
+    memcpy(asset_sizes, v->sizes, sizeof(asset_sizes));
+    memcpy(asset_names, v->names, sizeof(asset_names));
+}
+
+bool asset_pack_visit(const char *path, GameVariant variant) {
+    static PackView home, guest;
+    static bool have_guest, visiting;
+    if (!path) {
+        if (visiting)
+            view_use(&home);
+        visiting = false;
+        return true;
+    }
+    if (visiting)
+        return true;
+    if (!pack_loaded)
+        return false;
+    view_save(&home);
+    if (have_guest) {
+        view_use(&guest);
+    } else {
+        /* The guest stays resident, so a second visit doesn't load it again. */
+        const GameVariant running = game_variant;
+        game_variant = variant;
+        const bool ok = asset_pack_load(path, NULL, 0) == ASSET_PACK_OK;
+        game_variant = running;
+        if (!ok)
+            return false;
+        view_save(&guest);
+        have_guest = true;
+    }
+    visiting = true;
+    return true;
+}
+
 /* ASCII case-insensitive: mod folders on Windows may differ in case. */
 static bool path_eq(const char *a, const char *b) {
     for (; *a && *b; a++, b++) {

@@ -15,6 +15,7 @@
  *   UPDATE_PARTY_ENTITY_GRAPHICS    (asm/overworld/party/update_party_entity_graphics.asm)
  *   GET_PARTY_MEMBER_SPRITE_ID      (asm/overworld/party/get_party_member_sprite_id.asm)
  */
+#include "game/cheats.h"
 #include "game/position_buffer.h"
 #include "game/variant.h"
 #include "game/battle.h"
@@ -1268,6 +1269,12 @@ static void update_escalator_movement(void) {
     game_state.leader_moved = 1;
 }
 
+/* With walls off, the map's edge still stops the leader. */
+static bool position_on_map(int32_t x, int32_t y) {
+    uint16_t px = (uint16_t)((uint32_t)x >> 16), py = (uint16_t)((uint32_t)y >> 16);
+    return px >= 16 && px < 256 * 32 - 16 && py >= 16 && py < 320 * 32 - 16;
+}
+
 /*
  * update_bicycle_movement — per-frame bicycle movement handler.
  *
@@ -1377,7 +1384,11 @@ static void update_bicycle_movement(uint16_t prev_leader_moved) {
 
     /* Lines 141-143: If NPC collision detected, skip position update.
      * Assembly: CMP #ENTITY_COLLISION_NO_OBJECT; BNE @UNKNOWN9 */
-    if (entities.collided_objects[23] != (int16_t)0xFFFF) {
+    if (cheat_walk_walls) {
+        if (!position_on_map(new_x, new_y))
+            return;
+        collision_flags = cheats_surface(collision_flags);
+    } else if (entities.collided_objects[23] != (int16_t)0xFFFF) {
         return;
     }
 
@@ -1577,7 +1588,9 @@ static void update_overworld_player_input(void) {
 
         /* Lines 142-158: If direction was changed by collision (wall slide),
          * recalculate position using original coords + new direction. */
-        if (ow.final_movement_direction != direction) {
+        if (cheat_walk_walls) {
+            collision_flags = cheats_surface(collision_flags);
+        } else if (ow.final_movement_direction != direction) {
             new_x = adjust_position(ow.final_movement_direction, tile_type, pos_x, pb.h_speeds);
             new_y = adjust_position(ow.final_movement_direction, tile_type, pos_y, pb.v_speeds);
         }
@@ -1596,6 +1609,8 @@ static void update_overworld_player_input(void) {
     /* Lines 188-192: Check tile collision bits 6-7 (0xC0) */
     if (collision_flags & 0x00C0)
         can_move = 0;
+    if (cheat_walk_walls && !(ow.player_movement_flags & 0x0002))
+        can_move = position_on_map(new_x, new_y);
 
     /* Lines 194-209: Ladder tile door check. */
     if (ow.ladder_stairs_tile_x != -1) {
@@ -1723,6 +1738,8 @@ void update_leader_movement(int16_t entity_offset) {
         (int16_t)game_state.leader_x_coord,
         (int16_t)game_state.leader_y_coord,
         leader_ent_offset);
+    if (cheat_walk_walls)
+        game_state.trodden_tile_type = cheats_surface(game_state.trodden_tile_type);
 
     /* 6-7. Write to position ert.buffer (assembly lines 83-119).
      * position_buffer_write reads from game_state (matching assembly).

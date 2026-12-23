@@ -59,6 +59,13 @@ bool asset_pack_is_native_redux(const char *path);
  * stays resident for the life of the process. */
 AssetPackStatus asset_pack_load(const char *path, char *err, size_t err_size);
 
+/* Point embedded_assets[] at another game's pack for looking around (the
+ * Museum), or back at the pack this process started with (path NULL). The
+ * first pack's data and mods are kept and come back unchanged. A visited pack
+ * has no mods applied. Never call this once the game itself is running: the
+ * engine keeps pointers into the pack. */
+bool asset_pack_visit(const char *path, GameVariant variant);
+
 /* The AssetId of the asset whose path (as in asset_list.txt) is `path`
  * (ASCII case-insensitive), or -1 if there is none or no pack is loaded. */
 int asset_pack_find(const char *path);

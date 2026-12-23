@@ -1,0 +1,108 @@
+// QA builds only (SV_ISOLATED_TEST): EB_SELECTOR_SCRIPT names a file that
+// drives the game selector through real SDL events. One command per line:
+//   wait N | key NAME | mouse X Y | click X Y | vpad KIND|remove|CONTROL [VALUE]
+//   size W H | set KEY VALUE (this run only) | shot FILE.bmp | state | song | quit
+// EB_SELECTOR_REDUX=missing|preview|native shows that card without the pack.
+// Used by tests/check_selector.py.
+namespace {
+FILE *selector_script;
+int selector_wait;
+char selector_shot[512];
+
+bool selector_script_open() {
+    const char *path = SDL_getenv("EB_SELECTOR_SCRIPT");
+    if (path && *path && !selector_script)
+        selector_script = fopen(path, "r");
+    return selector_script != nullptr;
+}
+
+void selector_script_redux(bool *available, bool *native) {
+    const char *kind = SDL_getenv("EB_SELECTOR_REDUX");
+    if (!kind || !*kind) return;
+    *available = SDL_strcmp(kind, "missing") != 0;
+    *native = SDL_strcmp(kind, "native") == 0;
+}
+
+void selector_script_pointer(int x, int y, bool click) {
+    SDL_Event e = {};
+    e.type = SDL_MOUSEMOTION;
+    e.motion.x = x;
+    e.motion.y = y;
+    e.motion.xrel = 1;
+    SDL_PushEvent(&e);
+    if (!click) return;
+    const Uint32 types[] = {SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP};
+    for (Uint32 type : types) {
+        SDL_Event b = {};
+        b.type = type;
+        b.button.button = SDL_BUTTON_LEFT;
+        b.button.x = x;
+        b.button.y = y;
+        SDL_PushEvent(&b);
+    }
+}
+
+// Runs commands up to the next one that needs a frame. False: quit.
+bool selector_script_step(int row, int page) {
+    if (selector_wait > 0 && --selector_wait > 0) return true;
+    char line[600], cmd[32], a[512];
+    while (fgets(line, sizeof(line), selector_script)) {
+        int b = 0;
+        a[0] = 0;
+        if (sscanf(line, "%31s %511s %d", cmd, a, &b) < 1 || cmd[0] == '#') continue;
+        if (!SDL_strcmp(cmd, "song")) {
+            printf("SELECTOR song %d\n", get_current_music());
+            fflush(stdout);
+            continue;
+        }
+        if (!SDL_strcmp(cmd, "state")) {
+            static const char *const pages[] = {"main", "options", "compare", "museum", "sprites", "music"};
+            printf("SELECTOR %s row=%d\n", pages[page], row);
+            fflush(stdout);
+            continue;
+        }
+        if (!SDL_strcmp(cmd, "set")) {
+            for (int i = 0; i < SETTING_COUNT; ++i)
+                if (!SDL_strcmp(settings_info((SettingId)i)->key, a)) settings_override((SettingId)i, b);
+            continue;
+        }
+        if (!SDL_strcmp(cmd, "quit")) return false;
+        if (!SDL_strcmp(cmd, "wait")) selector_wait = SDL_atoi(a);
+        else if (!SDL_strcmp(cmd, "size")) SDL_SetWindowSize(menu_window, SDL_atoi(a), b);
+        else if (!SDL_strcmp(cmd, "shot")) SDL_strlcpy(selector_shot, a, sizeof(selector_shot));
+        else if (!SDL_strcmp(cmd, "mouse")) selector_script_pointer(SDL_atoi(a), b, false);
+        else if (!SDL_strcmp(cmd, "click")) selector_script_pointer(SDL_atoi(a), b, true);
+        else if (!SDL_strcmp(cmd, "vpad")) {
+            if (!SDL_strcmp(a, "remove")) input_vpad_remove();
+            else if (!input_vpad_set(a, b)) input_vpad_add(a);
+        } else if (!SDL_strcmp(cmd, "key")) {
+            SDL_Event e = {};
+            e.type = SDL_KEYDOWN;
+            e.key.keysym.sym = SDL_GetKeyFromName(a);
+            e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+            SDL_PushEvent(&e);
+            e.type = SDL_KEYUP;
+            SDL_PushEvent(&e);
+        } else {
+            printf("SELECTOR unknown command: %s\n", cmd);
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+// Before a present.
+void selector_script_shot() {
+    if (!selector_shot[0]) return;
+    int w, h;
+    SDL_GetRendererOutputSize(menu_renderer, &w, &h);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    bool ok = s && !SDL_RenderReadPixels(menu_renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch) &&
+              !SDL_SaveBMP(s, selector_shot);
+    printf("SELECTOR shot %s %s\n", ok ? "ok" : SDL_GetError(), selector_shot);
+    fflush(stdout);
+    SDL_FreeSurface(s);
+    selector_shot[0] = 0;
+}
+} // namespace

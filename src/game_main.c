@@ -15,6 +15,7 @@
 #include "platform/platform.h"
 #include "snes/ppu.h"
 #include "snes/dma.h"
+#include "game/cheats.h"
 #include "game/game_state.h"
 #include "game/fade.h"
 #include "game/audio.h"
@@ -555,6 +556,8 @@ void host_process_frame(void) {
     }
 
     LOST_FRAME_END_FRAME();
+
+    cheats_frame();
 
     /* Increment frame counter */
     core.frame_counter++;

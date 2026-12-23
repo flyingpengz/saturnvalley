@@ -5,6 +5,7 @@
 #include "sdl2_menu.h"
 #include "sdl2_portrait.h"
 #include "core/viewport.h"
+#include "game/cheats.h"
 #include "game/smooth_camera.h"
 #include "game/qol.h"
 #include "snes/ppu.h"
@@ -415,6 +416,14 @@ const pixel_t *video_last_frame(void) {
     return headless_fb;
 }
 
+static void apply_cheats(void) {
+    cheat_infinite_hp = settings_get(SETTING_CHEAT_HP) != 0;
+    cheat_infinite_pp = settings_get(SETTING_CHEAT_PP) != 0;
+    cheat_walk_walls = settings_get(SETTING_CHEAT_WALLS) != 0;
+    cheat_no_enemies = settings_get(SETTING_CHEAT_NO_ENEMIES) != 0;
+    cheat_exp_multiplier = 1 << settings_get(SETTING_CHEAT_EXP);
+}
+
 bool platform_video_init(void) {
     const char *env = getenv("EB_SMOOTH_CAMERA");
     if (env && env[0] && strcmp(env, "0") != 0)
@@ -427,6 +436,7 @@ bool platform_video_init(void) {
     qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
+    apply_cheats();
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
 
@@ -458,6 +468,10 @@ bool platform_video_init(void) {
 
     renderer = SDL_CreateRenderer(window, -1,
         SDL_RENDERER_ACCELERATED);
+#ifdef SV_ISOLATED_TEST
+    /* QA runs without a display (SDL_VIDEODRIVER=dummy) draw in software */
+    if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+#endif
     if (!renderer) return false;
 
     /* VSync (setting) — use runtime call for reliable driver support */
@@ -766,6 +780,10 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_SKIP_REMINDER_CALLS) {
         qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
+        return;
+    }
+    if (id >= SETTING_CHEAT_HP && id <= SETTING_CHEAT_EXP) {
+        apply_cheats();
         return;
     }
     if (id == SETTING_FASTER_TEXT) {

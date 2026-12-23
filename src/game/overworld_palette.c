@@ -16,6 +16,7 @@
  *   ANIMATE_PALETTE_FADE_WITH_RENDERING — asm/system/palette/animate_palette_fade_with_rendering.asm
  */
 
+#include "game/cheats.h"
 #include "game/overworld_internal.h"
 #include "game/variant.h"
 #include "game/game_state.h"
@@ -276,6 +277,8 @@ OwDamageStatus ow_damage_step(OwDamageState *s) {
             }
 
             bool need_alert = false;
+            if (cheat_infinite_hp)
+                goto after_damage;
             if (affliction == 5) {
                 /* --- Poison damage: 10 HP every 120 frames --- */
                 if (ow.overworld_damage_countdown_frames[i] > 0) {

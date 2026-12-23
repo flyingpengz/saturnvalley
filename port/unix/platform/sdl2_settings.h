@@ -30,6 +30,11 @@ typedef enum {
     SETTING_CONTEXT_ACTION,
     SETTING_SKIP_REMINDER_CALLS,
     SETTING_START_PAUSE,     /* bool QOL: Start pauses and resumes play */
+    SETTING_CHEAT_HP,        /* cheats (game/cheats.h), all off by default */
+    SETTING_CHEAT_PP,
+    SETTING_CHEAT_WALLS,
+    SETTING_CHEAT_NO_ENEMIES,
+    SETTING_CHEAT_EXP,       /* 0 normal, 1 2x, 2 4x, 3 8x */
     SETTING_REDUCE_SELECTOR_MOTION,
     SETTING_SELECTOR_CONTRAST,
     SETTING_SKIP_SELECTOR,
@@ -77,7 +82,7 @@ typedef enum { SETTING_BOOL, SETTING_INT, SETTING_ENUM } SettingType;
 typedef struct {
     const char *key;            /* "section.name" in settings.ini */
     const char *label;          /* shown in the menu */
-    const char *tab;            /* menu tab: "Video", "Audio", "Enhancements" */
+    const char *tab;            /* menu tab: "Video", "Audio", "Enhancements", "Cheats" */
     SettingType type;
     int def, min, max;          /* bool: 0..1; enum: 0..count-1 */
     const char *const *choices; /* enum labels (NULL otherwise) */

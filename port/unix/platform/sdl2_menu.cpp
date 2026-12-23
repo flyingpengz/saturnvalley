@@ -23,9 +23,11 @@ extern "C" {
 #include "core/viewport.h"
 #include "game/text.h"
 #include "game/audio.h"
+#include "game/cheats.h"
 #include "music_generated.h"
 #include "sdl2_audio.h"
 #include "sdl2_portrait.h"
+#include "sdl2_museum.h"
 extern "C" {
 #include "game_main.h"
 }
@@ -56,7 +58,7 @@ static float applied_scale;
 static ImGuiStyle base_style;
 
 static const char *const tabs[] = {
-    "Video", "Audio", "Controls", "Enhancements",
+    "Video", "Audio", "Controls", "Enhancements", "Cheats",
 #if defined(EB_RUNTIME_ASSETS) && !defined(__ANDROID__)
     "Mods",
 #endif
@@ -65,6 +67,8 @@ static const char *const tabs[] = {
 static int current_tab;
 static int confirm_slot, pending_slot, finished_slot;
 static bool confirm_load;
+static bool picking_item, focus_picker, focus_give_row; /* Cheats > Give item */
+static void item_picker_close(void);
 
 /* ---- EarthBound window colours ----
  * The menu uses the colours of the game's text windows for the current
@@ -142,8 +146,10 @@ static void apply_theme(void) {
 
 /* Mirror the same three tiles as render_window_frame. Stretch the uniform
  * middle strips so the outer corners always land on whole pixels. */
-static void draw_window_frame(ImDrawList *dl, ImVec2 a, ImVec2 b, float scale) {
+static void draw_window_frame(ImDrawList *dl, ImVec2 a, ImVec2 b, float scale, float light = 1) {
     MenuTheme t = menu_theme();
+    t.light = mix(t.bg, t.light, light);
+    t.shadow = mix(t.bg, t.shadow, light);
     ImU32 colors[] = {0, ImGui::GetColorU32(t.light), ImGui::GetColorU32(t.shadow),
                       ImGui::GetColorU32(t.bg)};
     const uint8_t *tiles = text_window_border_tiles();
@@ -694,6 +700,7 @@ void menu_set_open(bool want) {
         return;
     menu_open = want;
     focus_on_open = want;
+    picking_item = focus_give_row = false;
     /* The pad press that opened the menu (Home, or a held trigger such as
      * fast-forward) must not also move it: no pad navigation until every
      * pad button is let go. */
@@ -777,6 +784,12 @@ bool menu_handle_event(const SDL_Event *event) {
         if ((sc == SDL_SCANCODE_RETURN && (event->key.keysym.mod & KMOD_ALT)) ||
             bindings_key_is(ACT_FULLSCREEN, sc))
             return false;
+    }
+    /* Esc goes back from the item list first */
+    if (menu_open && picking_item && event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            item_picker_close();
+        return true;
     }
     ImGui_ImplSDL2_ProcessEvent(event);
     if (toggle) {
@@ -960,6 +973,221 @@ static void setting_widget(SettingId id) {
     item_cursor();
     tooltip(info);
     ImGui::PopID();
+}
+
+/* Cheats: each press puts more in the wallet. Left and Right do nothing. */
+static void money_row(void) {
+    char text[48];
+    float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool ready = game_in_play();
+    ImGui::BeginDisabled(!ready);
+    if (ImGui::InvisibleButton("money", ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav))
+        cheats_add_money(1000);
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 ink = ImGui::GetColorU32(ready ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    dl->AddText(p, ink, "Add $1,000");
+    if (ready) {
+        unsigned money = cheats_money();
+        if (money < 1000)
+            SDL_snprintf(text, sizeof(text), "You have $%u", money);
+        else
+            SDL_snprintf(text, sizeof(text), "You have $%u,%03u", money / 1000, money % 1000);
+    } else {
+        SDL_strlcpy(text, "Load a game first", sizeof(text));
+    }
+    dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), ink, text);
+    item_cursor();
+    ImGui::EndDisabled();
+}
+
+/* Cheats > Give item: every item of the running game, by group and name. Left
+ * and Right change the group from any row, and typing searches all groups. */
+struct CheatItem {
+    int id;
+    CheatItemGroup group;
+    char name[32];
+};
+static const char *const item_groups[ITEMS_GROUP_COUNT] = {
+    "Weapons", "Armor", "Food", "Drinks & spices", "Healing", "Battle items", "Key items", "Other",
+};
+static ImVector<CheatItem> cheat_items;
+static int item_group, item_member;
+static char item_search[20], item_note[64];
+
+static int compare_items(const void *a, const void *b) {
+    return SDL_strcasecmp(static_cast<const CheatItem *>(a)->name, static_cast<const CheatItem *>(b)->name);
+}
+
+static void item_picker_open(void) {
+    cheat_items.clear();
+    for (int id = 1; id <= 253; ++id) {
+        CheatItem item = {};
+        item.id = id;
+        if (!cheats_item(id, item.name, sizeof(item.name), &item.group))
+            continue;
+        /* Story and shop copies repeat a name */
+        bool seen = false;
+        for (const CheatItem &other : cheat_items)
+            seen |= SDL_strcmp(other.name, item.name) == 0;
+        if (!seen)
+            cheat_items.push_back(item);
+    }
+    SDL_qsort(cheat_items.Data, cheat_items.Size, sizeof(CheatItem), compare_items);
+    item_search[0] = item_note[0] = 0;
+    picking_item = focus_picker = true;
+}
+
+static void item_picker_close(void) {
+    picking_item = false;
+    focus_give_row = true;
+}
+
+static void give_row(void) {
+    float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool ready = cheats_can_give();
+    ImGui::BeginDisabled(!ready);
+    if (ImGui::InvisibleButton("give", ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav))
+        item_picker_open();
+    if (focus_give_row) {
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_give_row = false;
+    }
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 ink = ImGui::GetColorU32(ready ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    dl->AddText(p, ink, "Give item");
+    dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), ink,
+                ready ? "Choose..." : game_in_play() ? "Not right now" : "Load a game first");
+    item_cursor();
+    ImGui::EndDisabled();
+}
+
+/* "Label   < value >": returns -1 or 1 to step, from Left, Right, A or a click. */
+static int stepper_row(const char *label, const char *value, bool arrows = true) {
+    float fs = ImGui::GetFontSize();
+    float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    bool pressed = ImGui::InvisibleButton(label, ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
+    int step = row_direction();
+    p.y += ImGui::GetStyle().FramePadding.y;
+    float col = p.x + SDL_floorf(width * 0.3f);
+    if (pressed)
+        step = ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetIO().MousePos.x < col + fs ? -1 : 1;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 light = ImGui::GetColorU32(ImGuiCol_Text), dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    dl->AddText(p, light, label);
+    dl->AddText(ImVec2(col + fs, p.y), light, value);
+    item_cursor();
+    if (!arrows)
+        return step;
+    /* The game's font has no < and > */
+    float mid = p.y + fs * 0.5f, a = fs * 0.28f;
+    dl->AddTriangleFilled(ImVec2(col + a, mid - a), ImVec2(col, mid), ImVec2(col + a, mid + a), dim);
+    float end = p.x + width - fs * 0.25f;
+    dl->AddTriangleFilled(ImVec2(end - a, mid - a), ImVec2(end - a, mid + a), ImVec2(end, mid), dim);
+    return step;
+}
+
+/* Returns true when the search changed. */
+static bool search_keys(void) {
+    /* Space would press the row under the cursor */
+    ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID("search"));
+    const size_t before = SDL_strlen(item_search);
+    size_t n = before;
+    char typed = 0;
+    for (int i = 0; i < 26; ++i)
+        if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A + i), false))
+            typed = (char)('a' + i);
+    if (n && ImGui::IsKeyPressed(ImGuiKey_Space, 0, ImGui::GetID("search")))
+        typed = ' ';
+    if (ImGui::IsKeyPressed(ImGuiKey_Backspace) && n)
+        item_search[--n] = 0;
+    if (typed && n + 1 < sizeof(item_search)) {
+        item_search[n] = typed;
+        item_search[n + 1] = 0;
+    }
+    return SDL_strlen(item_search) != before;
+}
+
+static void draw_item_picker(void) {
+    if (search_keys()) {
+        focus_picker = true; /* the row the cursor was on may be gone */
+        item_note[0] = 0;
+    }
+    int count = 0;
+    while (cheats_member(count))
+        ++count;
+    if (!count) {
+        item_picker_close();
+        return;
+    }
+    item_member = SDL_clamp(item_member, 0, count - 1);
+    char who[16], text[64];
+    cheats_member_name(cheats_member(item_member), who, sizeof(who));
+    SDL_snprintf(text, sizeof(text), "%s (%d free)", who, cheats_free_slots(cheats_member(item_member)));
+    if (int step = stepper_row("Give to", text)) {
+        item_member = (item_member + step + count) % count;
+        item_note[0] = 0;
+    }
+    int step = 0;
+    if (item_search[0]) {
+        SDL_snprintf(text, sizeof(text), "\"%s\"", item_search);
+        if (stepper_row("Search", text, false)) {
+            item_search[0] = 0;
+            focus_picker = true;
+        }
+    } else {
+        step = stepper_row("Group", item_groups[item_group]);
+    }
+    if (focus_picker) {
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_picker = false;
+    }
+    const ImGuiID group_row = ImGui::GetItemID();
+    ImGuiWindow *const window = ImGui::GetCurrentWindow();
+    const float row = ImGui::GetFrameHeightWithSpacing();
+    const float room = ImGui::GetMainViewport()->Size.y - ImGui::GetCursorPosY() - 4 * row;
+    /* A search result and each group start at the top */
+    ImGui::PushID(item_search[0] ? item_search : item_groups[item_group]);
+    ImGui::BeginChild("items", ImVec2(0, SDL_max(row, SDL_min(room, 6 * row))), ImGuiChildFlags_NavFlattened);
+    bool any = false;
+    for (const CheatItem &item : cheat_items) {
+        if (item_search[0] ? !SDL_strcasestr(item.name, item_search) : item.group != item_group)
+            continue;
+        any = true;
+        ImGui::PushID(item.id);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        bool pressed = ImGui::InvisibleButton("item", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight()),
+                                              ImGuiButtonFlags_EnableNav);
+        if (int turn = item_search[0] ? 0 : row_direction())
+            step = turn;
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(p.x + 0.6f * ImGui::GetFontSize(), p.y + ImGui::GetStyle().FramePadding.y),
+            ImGui::GetColorU32(ImGuiCol_Text), item.name);
+        item_cursor(true);
+        if (pressed) {
+            if (cheats_give_item(cheats_member(item_member), item.id))
+                SDL_snprintf(item_note, sizeof(item_note), "%s got %s.", who, item.name);
+            else
+                SDL_snprintf(item_note, sizeof(item_note), "%s's bag is full.", who);
+        }
+        ImGui::PopID();
+    }
+    if (!any)
+        ImGui::TextDisabled("No item has that name.");
+    ImGui::EndChild();
+    ImGui::PopID();
+    if (step) {
+        item_group = (item_group + step + ITEMS_GROUP_COUNT) % ITEMS_GROUP_COUNT;
+        ImGui::SetFocusID(group_row, window);
+    }
+    const char *hint = input_last_device() == INPUT_DEVICE_PAD ? " "
+                       : item_search[0]                         ? "Backspace changes the search."
+                                                                : "Type a name to search.";
+    ImGui::TextDisabled("%s", item_note[0] ? item_note : hint);
 }
 
 static bool allow_setup;
@@ -1343,14 +1571,20 @@ static void draw_menu(void) {
                 current_tab = (current_tab + count - 1) % count;
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false))
                 current_tab = (current_tab + 1) % count;
-            if (ImGui::IsKeyPressed(pad_back, false))
-                close_requested = true;
+            if (ImGui::IsKeyPressed(pad_back, false)) {
+                if (picking_item)
+                    item_picker_close();
+                else
+                    close_requested = true;
+            }
         }
         ImVec2 tab_cursor = draw_tab_row();
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
         const char *tab = tabs[current_tab];
+        if (SDL_strcmp(tab, "Cheats") != 0)
+            picking_item = focus_give_row = false;
         const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
         if (enhancements)
             ImGui::TextWrapped("Optional conveniences. With them off, it plays like the original.");
@@ -1377,7 +1611,7 @@ static void draw_menu(void) {
             if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE || i == SETTING_SKIP_SELECTOR)
                 continue;
 #endif
-            if (info->tab && SDL_strcmp(info->tab, tab) == 0) {
+            if (!picking_item && info->tab && SDL_strcmp(info->tab, tab) == 0) {
                 setting_widget((SettingId)i);
                 shown++;
             }
@@ -1388,6 +1622,13 @@ static void draw_menu(void) {
             shown++;
         }
 #endif
+        if (picking_item) {
+            draw_item_picker();
+            shown++;
+        } else if (SDL_strcmp(tab, "Cheats") == 0) {
+            money_row();
+            give_row();
+        }
         if (SDL_strcmp(tab, "Controls") == 0) {
             draw_controls();
             shown++;
@@ -1425,7 +1666,12 @@ static void draw_menu(void) {
             ImGui::SameLine(0, ImGui::GetFontSize());
         } else
 #endif
-        if (!states) {
+        if (picking_item) {
+            if (ImGui::Button("Back"))
+                item_picker_close();
+            item_cursor();
+            ImGui::SameLine(0, ImGui::GetFontSize());
+        } else if (!states) {
             if (ImGui::Button("Reset settings")) {
                 for (int i = 0; i < SETTING_COUNT; i++) {
                     const SettingInfo *info = settings_info((SettingId)i);

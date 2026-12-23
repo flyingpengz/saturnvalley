@@ -34,9 +34,9 @@ Tested on an Android 15 virtual device at both Galaxy Z Fold7 display sizes
 with a virtual Xbox-style gamepad. Physical device testing is still pending.
 [Android build instructions](port/android/README.md)
 
-### Windows v0.4.1
+### Windows v0.5.0
 
-Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.4.1/SaturnValley-Windows-x64.zip)
+Extract [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.5.0/SaturnValley-Windows-x64.zip)
 and launch `SaturnValley.exe`. Windows includes MaternalBound Redux.
 
 **Upgrading on Windows?** Save in game, close SaturnValley and back up
@@ -60,7 +60,7 @@ Setup leaves your ROM and saves unchanged.
 ### Windows features
 
 - **Native Windows build** with first-launch setup that extracts game data from your own ROM.
-- **In-game F1 menu** with video, audio, controls, enhancements, save states and mod settings.
+- **In-game F1 menu** with video, audio, controls, enhancements, cheats, save states and mod settings.
 - **Mouse, keyboard and gamepad support** with rebindable controls and Xbox, PlayStation and Switch prompts.
 - **Drop-in asset mods** loaded from folders.
 - **Optional [enhancements](#settings)**: Run button, Faster text, Context
@@ -74,8 +74,11 @@ port runs on Windows and awaits a full playthrough.
 
 On Windows, choose **EarthBound** or **MaternalBound Redux**. MaternalBound Redux is a built-in game: setup prepares both games
 automatically from your original EarthBound ROM, with no Redux download or
-patch import. Use Up/Down and
-Enter, the controller D-pad and Start, or click an entry.
+patch import. Move with the arrow keys and press
+Enter, use the controller D-pad or stick and A, or click an entry.
+
+**What's the difference?** under the two games compares them. **Museum** shows the
+characters, objects and battle art of both games and plays their music.
 
 Open **Options** on the selector to reduce motion, enable high contrast,
 or turn menu music and navigation sounds on or off. These settings
@@ -230,6 +233,20 @@ persist under `[gameplay]` in `settings.ini`.
 - **Start pauses** (on by default) freezes the game with a Paused banner;
   Start again resumes. The SNES game has no use for Start once you are
   playing, so this changes nothing else.
+
+**F1 > Cheats** works in EarthBound and MaternalBound Redux. Everything there is
+off by default.
+
+- **Infinite HP** and **Infinite PP** keep the party topped up, in and out of battle.
+  Someone already unconscious still needs reviving.
+- **Walk through walls** lets you cross walls, water and people. Doors still work.
+  Step back onto open ground before you turn it off, or you will be stuck in the wall.
+- **No wild enemies** stops roaming enemies from appearing or starting a fight.
+  Story battles still happen.
+- **Battle EXP** gives 2x, 4x or 8x experience.
+- **Add $1,000** puts money in your wallet.
+- **Give item** lists every item in groups such as Weapons, Food and Key items.
+  Left and Right change the group, and typing a name searches them all.
 
 The aspect ratio sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),

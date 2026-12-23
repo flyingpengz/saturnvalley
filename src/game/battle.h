@@ -934,6 +934,14 @@ extern void btlact_pray_rending_sound(void);
 extern const uint8_t *battle_sprites_pointers_data;
 
 
+/* A battle sprite's 4bpp graphics (32x32 blocks, left to right, then down)
+ * and 16-color palette, for the Museum. */
+typedef struct {
+    int width, height;
+    const uint8_t *gfx, *palette;
+} BattleSpriteView;
+bool battle_sprite_read(uint16_t sprite_id, uint8_t palette_id, BattleSpriteView *out);
+
 /* FIND_BATTLE_SPRITE_FOR_ENEMY: Search for enemy in sprite slots, return index or 0. */
 uint16_t find_battle_sprite_for_enemy(uint16_t enemy_id);
 

@@ -12,6 +12,7 @@
  *   25_percent_variance.asm, 50_percent_variance.asm,
  *   calc_psi_damage_modifiers.asm, calc_psi_resistance_modifiers.asm
  */
+#include "game/cheats.h"
 #include "game/battle.h"
 #include "core/lost_frame_check.h"
 #include "game/battle_internal.h"
@@ -1433,6 +1434,8 @@ void battle_set_hp(Battler *target, uint16_t new_hp) {
 
     if (target->ally_or_enemy == 0) {
         if (target->npc_id == 0) {
+            if (cheat_infinite_hp && !bt.hppp_meter_flipout_mode)
+                new_hp = target->hp_max;
             /* Player character — update hp_target; rolling meter handles display */
             target->hp_target = new_hp;
             /* Sync to char_struct */
@@ -1466,6 +1469,8 @@ void battle_set_pp(Battler *target, uint16_t new_pp) {
 
     if (target->ally_or_enemy == 0) {
         if (target->npc_id == 0) {
+            if (cheat_infinite_pp && !bt.hppp_meter_flipout_mode)
+                new_pp = target->pp_max;
             /* Player character */
             target->pp_target = new_pp;
             uint16_t char_idx = target->row;
@@ -2008,6 +2013,15 @@ static void ko_player_possession(Battler *target) {
 /* pc 10: player/NPC KO. Possession, KO status, then the NPC death text
  * (resume at 11) or the player's collapse text (resume at 12). */
 static EB_NOINLINE bool ko_player(BattleKoState *s, Battler *target, StepResult *out) {
+    /* Attacks that skip HP, such as PSI Flash, come here directly. */
+    if (cheat_infinite_hp && target->npc_id == 0) {
+        battle_set_hp(target, target->hp_max);
+        if (party_characters[target->row].current_hp == 0)
+            party_characters[target->row].current_hp = 1;
+        *out = STEP_RESULT_POP(0);
+        return true;
+    }
+
     ko_player_possession(target);
 
     /* Set UNCONSCIOUS status and clear all other afflictions */
@@ -5000,7 +5014,7 @@ static void btl_victory_money_exp(void) {
         if (alive_count == 0)
             bt.battle_exp_scratch = (dividend & 0x80000000u) ? 1u : 0xFFFFFFFFu;
         else
-            bt.battle_exp_scratch = dividend / alive_count;
+            bt.battle_exp_scratch = dividend / alive_count * (uint32_t)cheat_exp_multiplier;
     }
 }
 
@@ -6722,7 +6736,8 @@ static void iw_victory_setup(void) {
     /* Divide EXP evenly among alive party members (ceiling division) */
     uint16_t alive_count = battle_count_chars(0);
     if (alive_count > 0) {
-        bt.battle_exp_scratch = (bt.battle_exp_scratch + (uint32_t)(alive_count - 1)) / (uint32_t)alive_count;
+        bt.battle_exp_scratch = (bt.battle_exp_scratch + (uint32_t)(alive_count - 1)) / (uint32_t)alive_count *
+                                (uint32_t)cheat_exp_multiplier;
     }
 }
 

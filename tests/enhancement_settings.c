@@ -29,11 +29,14 @@ int main(void) {
     if (fd < 0 || close(fd) != 0)
         return 1;
 
-    /* Exactly these four sit on the Enhancements tab, and all start off. */
+    /* Exactly these four and Start pauses (on) sit on the Enhancements
+     * tab. These four and every cheat start off. */
     size_t shown = 0;
     for (int i = 0; i < SETTING_COUNT; ++i) {
         const SettingInfo *info = settings_info((SettingId)i);
-        if (info->tab && strcmp(info->tab, "Enhancements") == 0) {
+        if (info->tab && strcmp(info->tab, "Cheats") == 0)
+            assert(info->def == 0);
+        if (i != SETTING_START_PAUSE && info->tab && strcmp(info->tab, "Enhancements") == 0) {
             bool listed = false;
             for (size_t k = 0; k < KEPT; ++k)
                 listed |= kept[k] == (SettingId)i;

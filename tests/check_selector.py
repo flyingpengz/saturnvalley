@@ -1,0 +1,228 @@
+"""Game selector regression: keyboard, mouse and controller navigation.
+
+Needs the QA build (-DSV_ISOLATED_TEST) with its game data set up:
+
+    python tests/check_selector.py [SHOT_DIR]
+
+Runs without a window. Every step goes through real SDL events, and the
+selector prints the row it lands on. Nothing is launched and no setting is
+saved. With SHOT_DIR it also saves a picture at several window sizes.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = Path(os.environ.get("EB_BIN") or ROOT / "port/unix/build/isolated/earthbound.exe")
+EARTHBOUND, REDUX, COMPARE, MUSEUM, REMEMBER, OPTIONS, QUIT = range(7)
+SIZES = ["256 224", "800 448", "768 672", "1280 720", "1920 1080", "2340 1080", "1080 1920"]
+
+
+def tap(button):
+    return [f"vpad {button} 1", "wait 3", f"vpad {button} 0", "wait 3"]
+
+
+def pad(kind, confirm, back):
+    """Every pad family: d-pad, stick, confirm and back by label."""
+    return [
+        ([f"vpad {kind}", "wait 5", *tap("dpdown")], "main", REDUX),
+        (tap("dpdown"), "main", COMPARE),
+        (tap(confirm), "compare", 0),
+        (tap("dpdown"), "compare", 0),
+        (tap(back), "main", COMPARE),
+        (tap(confirm), "compare", 0),
+        (tap(confirm), "main", COMPARE),
+        (tap("dpdown"), "main", REMEMBER),
+        (tap("dpright"), "main", OPTIONS),
+        (tap("dpleft"), "main", REMEMBER),
+        (["vpad leftx 30000", "wait 5", "vpad leftx 0", "wait 3"], "main", OPTIONS),
+        (tap(confirm), "options", 0),
+        (["vpad lefty 30000", "wait 5", "vpad lefty 0", "wait 3"], "options", 1),
+        (tap(back), "main", OPTIONS),
+        (tap(back), "main", QUIT),
+        (tap("dpup"), "main", MUSEUM),
+        (tap("dpleft"), "main", COMPARE),
+        (tap("dpright"), "main", MUSEUM),
+        (tap(confirm), "museum", 0),
+        (tap(confirm), "sprites", 0),
+        (tap("dpright"), "sprites", 1),
+        ([*tap("dpright"), "vpad dpright 1", "wait 60", "vpad dpright 0", "wait 3", *tap("dpleft")], "sprites", None),
+        (tap(back), "museum", 0),
+        (tap(back), "main", MUSEUM),
+    ]
+
+
+def pointer(width, height):
+    """Points in the 256x224 layout, scaled the way the selector scales it."""
+    scale = max(1, min(width // 256, height // 224))
+    left, top = width // 2 - 128 * scale, height // 2 - 112 * scale
+
+    def at(x, y):
+        return f"{left + x * scale} {top + y * scale}"
+
+    def museum(x, y):
+        """The Museum's pages are a step smaller from scale 3."""
+        small = scale - 1 if scale >= 3 else scale
+        return f"{width // 2 + (x - 128) * small} {height // 2 + (y - 112) * small}"
+
+    return [
+        ([f"size {width} {height}", "wait 3", f"mouse {at(120, 118)}", "wait 3"], "main", REDUX),
+        ([f"mouse {at(120, 73)}", "wait 3"], "main", EARTHBOUND),
+        ([f"mouse {at(120, 95)}", "wait 3"], "main", EARTHBOUND),  # the gap keeps the choice
+        ([f"mouse {at(80, 172)}", "wait 3"], "main", REMEMBER),
+        ([f"mouse {at(217, 172)}", "wait 3"], "main", QUIT),
+        ([f"click {at(176, 172)}", "wait 3"], "options", 0),
+        ([f"mouse {at(120, 121)}", "wait 3"], "options", 2),
+        ([f"click {at(120, 161)}", "wait 3"], "main", OPTIONS),
+        ([f"click {at(128, 151)}", "wait 3"], "compare", 0),
+        ([f"click {at(128, 100)}", "wait 3"], "compare", 0),  # only Back closes it
+        ([f"click {at(128, 202)}", "wait 3"], "main", COMPARE),
+        ([f"click {at(198, 151)}", "wait 3"], "museum", 0),
+        ([f"click {museum(128, 70)}", "wait 3"], "sprites", 0),
+        ([f"mouse {museum(83, 90)}", "wait 3"], "sprites", 8),
+        ([f"click {museum(210, 100)}", "wait 3"], "sprites", 8),  # the big picture does nothing
+        ([f"click {museum(128, 209)}", "wait 3"], "museum", 1),
+        ([f"click {museum(128, 139)}", "wait 3"], "music", 0),
+        ([f"click {museum(100, 54)}", "wait 3", "song"], "song", 23),  # a heading does not play
+        (["wait 1"], "music", 0),
+        ([f"click {museum(100, 86)}", "wait 3"], "music", 1),
+        ([f"click {museum(128, 209)}", "wait 3"], "museum", 5),
+        ([f"click {museum(128, 160)}", "wait 3"], "main", MUSEUM),
+    ]
+
+
+def key(name):
+    return [f"key {name}", "wait 3"]
+
+
+CASES = {
+    "keyboard": [
+        ([], "main", EARTHBOUND),
+        (key("Left"), "main", EARTHBOUND),
+        (key("Down"), "main", REDUX),
+        (key("Down"), "main", COMPARE),
+        (key("Right"), "main", MUSEUM),
+        (key("Right"), "main", MUSEUM),
+        (key("Down"), "main", OPTIONS),
+        (key("Up"), "main", MUSEUM),
+        (key("Left"), "main", COMPARE),
+        (key("Return"), "compare", 0),
+        (key("Escape"), "main", COMPARE),
+        (key("Down"), "main", REMEMBER),
+        (key("Left"), "main", REMEMBER),
+        (key("Right"), "main", OPTIONS),
+        (key("Right"), "main", QUIT),
+        (key("Right"), "main", QUIT),
+        (key("Down"), "main", EARTHBOUND),
+        (key("Up"), "main", REMEMBER),
+        (key("Up"), "main", COMPARE),
+        (key("Up"), "main", REDUX),
+        (key("Escape"), "main", QUIT),
+        (key("Left"), "main", OPTIONS),
+        (key("Return"), "options", 0),
+        (key("Up"), "options", 4),
+        (key("Return"), "main", OPTIONS),
+        (key("Space"), "options", 0),
+        (key("Escape"), "main", OPTIONS),
+    ],
+    "museum": [
+        ([*key("Down"), *key("Down"), *key("Right"), *key("Return")], "museum", 0),
+        (key("Up"), "museum", 6),  # Back; no Game row without native Redux
+        (key("Up"), "museum", 5),
+        (key("Return"), "music", 0),
+        (key("Down"), "music", 1),
+        (key("Return"), "music", 1),
+        (["song"], "song", 17),
+        (key("Return"), "music", 1),
+        (["song"], "song", 65535),
+        (key("Left"), "music", 0),
+        (key("Up"), "music", 188),
+        (key("Right"), "music", 188),  # the last group
+        (key("Down"), "music", 0),
+        (key("Right"), "music", 52),  # the next group
+        (key("Up"), "music", 51),
+        (key("Right"), "music", 52),
+        (key("Down"), "music", 53),
+        (key("Left"), "music", 52),  # the start of this one, then the one before
+        (key("Left"), "music", 0),
+        (key("Escape"), "museum", 5),
+        ([*key("Up"), *key("Return")], "sprites", 0),
+        (key("Left"), "sprites", 169),
+        (key("Up"), "sprites", 165),
+        (key("Down"), "sprites", 169),
+        (key("Down"), "sprites", 169),
+        (key("Return"), "sprites", 169),
+        (key("Escape"), "museum", 4),
+        ([*key("Up"), *key("Return"), *key("Down")], "sprites", 6),
+        (key("Up"), "sprites", 0),
+        (key("Up"), "sprites", 0),
+        (key("Escape"), "museum", 3),
+        (key("Escape"), "main", MUSEUM),
+        (key("Return"), "museum", 0),
+        ([*key("Up"), *key("Return")], "main", MUSEUM),
+    ],
+    "pad-xbox": pad("xbox", "a", "b"),
+    "pad-ps5": pad("ps5", "a", "b"),
+    "pad-switch2": pad("switch2", "b", "a"),
+    **{f"mouse-{w}x{h}": pointer(w, h) for w, h in [(800, 448), (1920, 1080), (768, 672), (1080, 1920)]},
+}
+
+
+def run(name, lines, folder):
+    script = folder / f"{name}.txt"
+    script.write_text("\n".join(["wait 3", *lines, "quit"]) + "\n")
+    env = {
+        **os.environ,
+        "EB_SELECTOR_SCRIPT": str(script),
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1",
+    }
+    env.pop("SATURNVALLEY_ACTIVE", None)
+    proc = subprocess.run([str(EXE)], cwd=folder, env=env, capture_output=True, text=True, timeout=60)  # noqa: S603
+    assert proc.returncode == 0, f"{name}: exit {proc.returncode}\n{proc.stderr[-1000:]}"
+    return [line for line in proc.stdout.splitlines() if line.startswith("SELECTOR")]
+
+
+def check(name, folder):
+    lines, want = [], []
+    for steps, screen, row in CASES[name]:
+        lines += [*steps] if screen == "song" else [*steps, "state"]
+        want.append(f"SELECTOR song {row}" if screen == "song" else f"SELECTOR {screen} row={row}")
+    got = run(name, lines, folder)
+    for i, expected in enumerate(want):
+        actual = got[i] if i < len(got) else "nothing"
+        if CASES[name][i][2] is None:  # held: only that it moved on
+            assert int(actual.rpartition("=")[2]) > 3, f"{name}, step {i}: got {actual}"
+            continue
+        assert actual == expected, f"{name}, step {i} {CASES[name][i][0]}: want {expected}, got {actual}"
+    return len(want)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="selector-") as scratch:
+        folder = Path(scratch)
+        with ThreadPoolExecutor(4) as pool:
+            total = sum(pool.map(lambda name: check(name, folder), CASES))
+        if len(sys.argv) > 1:
+            out = Path(sys.argv[1]).resolve()
+            out.mkdir(parents=True, exist_ok=True)
+            lines = []
+            for size in SIZES:
+                lines += [f"size {size}", "wait 5", f"shot {out.as_posix()}/{size.replace(' ', 'x')}.bmp", "wait 2"]
+            shots = run("shots", lines, folder)
+            assert sum(" shot ok " in line for line in shots) == len(SIZES), shots
+    print(f"{total} navigation checks in {len(CASES)} runs")
+    print("selector check passed")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except AssertionError as e:
+        print(f"FAIL: {e}")
+        sys.exit(1)

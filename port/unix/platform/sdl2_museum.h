@@ -1,0 +1,45 @@
+#ifndef SDL2_MUSEUM_H
+#define SDL2_MUSEUM_H
+
+#include <stdbool.h>
+#include "core/types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* What the selector's Museum shows. Pictures, enemy names and songs are read
+ * from the player's own game pack; nothing here ships with the port. */
+typedef enum {
+    /* map sprites, sorted by the lists in sdl2_museum.c */
+    MUSEUM_PARTY, MUSEUM_PEOPLE, MUSEUM_CREATURES, MUSEUM_OBJECTS,
+    MUSEUM_ENEMIES, MUSEUM_MUSIC, MUSEUM_KINDS
+} MuseumKind;
+#define MUSEUM_SONG_GROUPS 5
+
+typedef struct {
+    int width, height;
+    uint8_t pixels[128 * 128]; /* row by row, width pixels each; 0 is clear */
+    uint16_t palette[16];      /* BGR555 */
+} MuseumPicture;
+
+/* Read one game's pack and list what it holds. Another game than the running
+ * one is only visited: museum_leave() puts the running game's pack back.
+ * Both may move the audio data, so the caller restarts the audio. */
+bool museum_visit(bool redux);
+void museum_leave(void);
+int museum_count(MuseumKind kind);
+const char *museum_name(MuseumKind kind, int index);
+/* Songs come sorted into groups (0 to MUSEUM_SONG_GROUPS-1), none empty */
+int museum_song_group(int index);
+const char *museum_song_group_name(int group);
+/* The sprite, enemy or song number in the game's data */
+int museum_id(MuseumKind kind, int index);
+/* facing (0 up, 1 right, 2 down, 3 left) and step (0, 1) only turn map sprites */
+bool museum_picture(MuseumKind kind, int index, int facing, int step, MuseumPicture *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

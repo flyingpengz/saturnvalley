@@ -6,6 +6,7 @@
 #include "sdl2_audio.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
+#include "game/cheats.h"
 #include "game/qol.h"
 #include "core/mode_stack.h"
 #include <SDL.h>
@@ -325,11 +326,6 @@ static void run_menu(void) {
 /* Start-button pause (F1 > Enhancements, on by default). Only in play: the
  * title and file select use Start. Start again (or the key bound to it)
  * resumes; F1 still opens the settings while paused. */
-static bool in_play(void) {
-    return g_mode_stack.depth >= 1 && g_mode_stack.mode[0] == GAME_MODE_OVERWORLD &&
-           g_mode_stack.state[0].overworld.phase < OWP_BOOT_SETUP;
-}
-
 static bool is_start_press(const SDL_Event *e) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat)
         return bindings_key_is(ACT_START, e->key.keysym.scancode);
@@ -507,7 +503,7 @@ void platform_input_poll(void) {
     static bool start_held;
     bool start_now = (pad & PAD_START) != 0;
     if (start_now && !start_held && !was_in_menu && !platform_headless &&
-        settings_get(SETTING_START_PAUSE) && in_play()) {
+        settings_get(SETTING_START_PAUSE) && game_in_play()) {
         run_pause();
         was_in_menu = true;
         pad = PAD_START; /* this frame: nothing but the (masked) Start */

@@ -5,22 +5,22 @@
 #include "entity/sprite.h"
 #include "include/binary.h"
 
-bool read_overworld_portrait(uint16_t id, OverworldPortrait *out) {
+bool read_overworld_frame(uint16_t id, int facing, int step, OverworldPortrait *out) {
     if (!sprite_grouping_ptr_table || !sprite_grouping_data_buf || id >= sprite_grouping_ptr_count)
         return false;
     uint16_t address = read_u16_le(sprite_grouping_ptr_table + id * 4);
     if (address < 0x1A7F)
         return false;
     size_t offset = address - 0x1A7F;
-    // First down-facing frame of the overworld group.
-    size_t pose = SPRITE_GROUPING_HEADER_SIZE + sprite_direction_mapping_8dir[4] * 4;
+    // Each group lists two frames for up, right, down and left first.
+    size_t pose = SPRITE_GROUPING_HEADER_SIZE + (facing & 3) * 4 + (step & 1) * 2;
     if (offset + pose + 2 > sprite_grouping_data_size)
         return false;
     const uint8_t *group = sprite_grouping_data_buf + offset;
     int cols = group[1] >> 4, rows = group[0];
     uint32_t bank_size = 0;
     const uint8_t *bank = sprite_bank_data(group[8], &bank_size);
-    if (!cols || cols > 3 || !rows || rows > 3 || !bank)
+    if (!cols || cols * 8 > PORTRAIT_MAX_WIDTH || !rows || rows * 8 > PORTRAIT_MAX_HEIGHT || !bank)
         return false;
     uint16_t ptr = read_u16_le(group + pose);
     size_t start = ptr & 0xFFF0;
@@ -47,4 +47,8 @@ bool read_overworld_portrait(uint16_t id, OverworldPortrait *out) {
     for (int i = 0; i < 16; ++i)
         out->palette[i] = read_u16_le(colors + i * 2);
     return true;
+}
+
+bool read_overworld_portrait(uint16_t id, OverworldPortrait *out) {
+    return read_overworld_frame(id, 2, 0, out) && out->width <= 24 && out->height <= 24;
 }

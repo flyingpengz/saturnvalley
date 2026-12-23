@@ -18,6 +18,7 @@
 #include "entity/entity.h"
 #include "entity/script.h"
 #include "entity/buffer_layout.h"
+#include "game/cheats.h"
 #include "game/text.h"
 #include "game/variant.h"
 #include "entity/sprite.h"
@@ -1940,6 +1941,9 @@ int16_t callroutine_dispatch(uint32_t rom_addr, int16_t entity_offset,
          * through INSTANT_WIN_HANDLER, while BATTLE_MODE_FLAG is 0 there. */
         if (ow.battle_mode != 0) return 0;
         if (dr.using_door != 0) return 0;
+        if (cheat_no_enemies && ow.battle_swirl_countdown == 0 && ow.enemy_has_been_touched == 0 &&
+            entities.enemy_ids[slot] != ENEMY_MAGIC_BUTTERFLY)
+            return 0;
 
         /* If swirl is active AND this is the touching enemy, skip straight to collision */
         int skip_collision_check = 0;
