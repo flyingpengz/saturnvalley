@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Build SaturnValley and package it for Linux (AppImage) or macOS (zipped app).
+#
+#   tools/package_unix.sh VERSION [OUT_DIR]
+#
+# Builds everything from pinned sources in build/package: libusb and SDL3 (with
+# the Switch 2 controller driver, as on Windows), sdl2-compat, the game and the
+# setup tool. Nothing here needs a ROM. Run it on the oldest system to support:
+# an AppImage needs at least the glibc it was built with (see docs/building.md).
+set -euo pipefail
+
+version=${1:?usage: tools/package_unix.sh VERSION [OUT_DIR]}
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$root/build/package
+out=${2:-$work}
+prefix=$work/deps
+game=$work/game
+package=$root/port/unix/package
+export MACOSX_DEPLOYMENT_TARGET=11.0
+
+SDL3_VERSION=3.4.22
+SDL2_COMPAT_VERSION=2.32.76
+LIBUSB_VERSION=1.0.29
+LIBUSB_SHA256=5977fc950f8d1395ccea9bd48c06b3f808fd3c2c961b44b0c2e6e29fc3a70a85
+REDUX_COMMIT=ee106660fd44e0212642a49b3b4c9860fbc59fe1
+RUNTIME_VERSION=20251108
+RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+
+mkdir -p "$work" "$out"
+out=$(cd "$out" && pwd)
+system=$(uname -s)
+
+fetch() { # URL FILE SHA256
+    [ -f "$2" ] || curl -fsSL -o "$2" "$1"
+    echo "$3  $2" | shasum -a 256 -c - >/dev/null || { echo "Checksum mismatch: $2" >&2; exit 1; }
+}
+
+clone() { # REPO TAG
+    [ -d "$work/$1" ] || git clone -q -c advice.detachedHead=false --depth 1 --branch "release-$2" \
+        "https://github.com/libsdl-org/$1.git" "$work/$1"
+}
+
+build_deps() {
+    [ -f "$prefix/.done" ] && return
+    fetch "https://github.com/libusb/libusb/releases/download/v$LIBUSB_VERSION/libusb-$LIBUSB_VERSION.tar.bz2" \
+        "$work/libusb.tar.bz2" "$LIBUSB_SHA256"
+    tar -xjf "$work/libusb.tar.bz2" -C "$work"
+    clone SDL "$SDL3_VERSION"
+    clone sdl2-compat "$SDL2_COMPAT_VERSION"
+    # On Linux SDL opens libusb when it needs it. On macOS it is linked in, so
+    # the app has no library to look for.
+    local usb=(--disable-static) sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=ON)
+    if [ "$system" = Darwin ]; then
+        usb=(--disable-shared)
+        sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=OFF -DCMAKE_SHARED_LINKER_FLAGS="-framework Security -framework IOKit -framework CoreFoundation")
+    fi
+    (cd "$work/libusb-$LIBUSB_VERSION" && ./configure -q --prefix="$prefix" "${usb[@]}" && make -s -j4 install)
+    export PKG_CONFIG_PATH=$prefix/lib/pkgconfig
+    # shellcheck disable=SC2016 # $ORIGIN is for the dynamic linker
+    local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
+        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_INSTALL_RPATH='$ORIGIN')
+    cmake -S "$work/SDL" -B "$work/SDL/build" "${common[@]}" -DSDL_HIDAPI_LIBUSB=ON "${sdl[@]}" \
+        -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+    cmake --build "$work/SDL/build" --target install
+    cmake -S "$work/sdl2-compat" -B "$work/sdl2-compat/build" "${common[@]}" -DSDL2COMPAT_TESTS=OFF
+    cmake --build "$work/sdl2-compat/build" --target install
+    local lib
+    lib=$(ls "$prefix"/lib/libSDL3.so.0 "$prefix"/lib/libSDL3.0.dylib 2>/dev/null || true)
+    grep -aq HIDAPI_DriverSwitch2 "$lib" || { echo "SDL3 has no Switch 2 driver: is libusb missing?" >&2; exit 1; }
+    touch "$prefix/.done"
+}
+
+build_game() {
+    # shellcheck disable=SC2016
+    local rpath='$ORIGIN/../lib' link="-static-libstdc++ -static-libgcc"
+    if [ "$system" = Darwin ]; then
+        rpath=@executable_path/../Frameworks
+        link=
+    fi
+    cmake -S "$root/port/unix" -B "$game" -G Ninja -DCMAKE_BUILD_TYPE=Release -DEB_RUNTIME_ASSETS=ON -DEB_WERROR=OFF \
+        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH="$rpath" \
+        -DCMAKE_EXE_LINKER_FLAGS="$link"
+    cmake --build "$game"
+}
+
+build_setup_tool() {
+    fetch "https://raw.githubusercontent.com/ShadowOne333/MaternalBound-Redux/$REDUX_COMMIT/Patches/MaternalBound-Redux.bps" \
+        "$work/MaternalBound-Redux.bps" f36806e3f7c675b71321bbd102aa888df7b867380e78f67038a91d697a35eca1
+    export UV_PROJECT_ENVIRONMENT=$work/venv
+    cd "$root"
+    [ -d "$work/venv" ] || uv venv -q --managed-python --python 3.12 "$work/venv"
+    VIRTUAL_ENV=$work/venv uv pip install -q . pyinstaller
+    "$work/venv/bin/python" tools/setup_tool/build.py --dest "$game" \
+        --redux-bps "$work/MaternalBound-Redux.bps" --no-preview
+    # It exits with its usage when given no files
+    local usage
+    usage=$("$game/saturnvalley-setup" 2>&1 || true)
+    case $usage in
+        *"Redux patch: bundled"*) ;;
+        *) echo "The setup tool does not run: $usage" >&2; exit 1 ;;
+    esac
+}
+
+copy_licenses() { # DIR
+    mkdir -p "$1"
+    cp "$root/LICENSE" "$1/GPL-3.0.txt"
+    cp "$root/third_party/MaternalBound-Redux/LICENSE" "$1/MaternalBound-Redux.txt"
+    cp "$root/third_party/MaternalBound-Redux/README.md" "$1/MaternalBound-Redux-credits.md"
+    cp "$root/src/vendor/tamp/LICENSE" "$1/tamp.txt"
+    cp "$root/port/unix/vendor/imgui/LICENSE.txt" "$1/ImGui.txt"
+    cp "$root/src/vendor/lakesnes/LICENSE.txt" "$1/LakeSnes.txt"
+    cp "$work/SDL/LICENSE.txt" "$1/SDL3.txt"
+    cp "$work/sdl2-compat/LICENSE.txt" "$1/sdl2-compat.txt"
+    cp "$work/libusb-$LIBUSB_VERSION/COPYING" "$1/libusb.txt"
+}
+
+package_linux() {
+    local app=$work/AppDir arch
+    arch=$(uname -m)
+    [ "$arch" = x86_64 ] || { echo "Only x86_64 AppImages are set up" >&2; exit 1; }
+    rm -rf "$app"
+    mkdir -p "$app/usr/bin" "$app/usr/lib"
+    cp "$game/earthbound" "$app/usr/bin/saturnvalley"
+    cp "$game/saturnvalley-setup" "$app/usr/bin/"
+    strip "$app/usr/bin/saturnvalley"
+    cp -L "$prefix"/lib/{libSDL2-2.0.so.0,libSDL3.so.0,libusb-1.0.so.0} "$app/usr/lib/"
+    strip "$app"/usr/lib/*
+    copy_licenses "$app/usr/share/licenses/saturnvalley"
+    cp "$package/saturnvalley.desktop" "$app/"
+    "$work/venv/bin/python" "$package/make_icon.py" "$app/saturnvalley.png"
+    ln -s saturnvalley.png "$app/.DirIcon"
+    ln -s usr/bin/saturnvalley "$app/AppRun"
+
+    fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$arch" \
+        "$work/runtime" "$RUNTIME_SHA256"
+    local image=$out/SaturnValley-Linux-x86_64.AppImage
+    rm -f "$work/app.squashfs"
+    mksquashfs "$app" "$work/app.squashfs" -root-owned -noappend -comp zstd -quiet -no-progress
+    cat "$work/runtime" "$work/app.squashfs" >"$image"
+    chmod +x "$image"
+    echo "Wrote $image"
+}
+
+package_macos() {
+    local folder=$work/SaturnValley app=$work/SaturnValley/SaturnValley.app
+    rm -rf "$folder"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
+    cp "$game/earthbound" "$app/Contents/MacOS/SaturnValley"
+    # SDL_GetBasePath() is the Resources folder in an app
+    cp "$game/saturnvalley-setup" "$app/Contents/Resources/"
+    cp -L "$prefix/lib/libSDL2-2.0.0.dylib" "$app/Contents/Frameworks/"
+    cp -L "$prefix/lib/libSDL3.0.dylib" "$app/Contents/Frameworks/libSDL3.dylib"
+    copy_licenses "$app/Contents/Resources/licenses"
+    sed -e "s/@VERSION@/$version/" -e "s/@MACOS@/$MACOSX_DEPLOYMENT_TARGET/" "$package/Info.plist" >"$app/Contents/Info.plist"
+    "$work/venv/bin/python" "$package/make_icon.py" "$app/Contents/Resources/SaturnValley.icns"
+    cp "$package/start-here-mac.txt" "$folder/START HERE.txt"
+    # Apple silicon only runs signed code. "-" is a signature without an identity.
+    codesign --force --sign - "$app"/Contents/Frameworks/*.dylib
+    codesign --force --sign - "$app"
+    codesign --verify --deep --strict "$app"
+    local zip=$out/SaturnValley-Mac-arm64.zip
+    rm -f "$zip"
+    ditto -c -k --keepParent "$folder" "$zip"
+    echo "Wrote $zip"
+}
+
+build_deps
+build_game
+build_setup_tool
+if [ "$system" = Darwin ]; then package_macos; else package_linux; fi

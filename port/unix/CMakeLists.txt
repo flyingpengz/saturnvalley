@@ -66,10 +66,10 @@ endif()
 # platform/ has no subdirectories, so this is equivalent to a flat glob.
 file(GLOB_RECURSE PLATFORM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platform/*.c")
 if(ANDROID)
-    add_library(earthbound SHARED main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
+    add_library(earthbound SHARED main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp platform/sdl2_setup.cpp)
     set_target_properties(earthbound PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp)
+    add_executable(earthbound main.c ${PLATFORM_SOURCES} platform/sdl2_menu.cpp platform/sdl2_setup.cpp)
 endif()
 
 # SDL supplies UTF-8 filenames. Use the same encoding for UCRT and Win32 file APIs.
@@ -77,6 +77,13 @@ if(MINGW)
     enable_language(RC)
     target_sources(earthbound PRIVATE earthbound.rc)
     set_source_files_properties(earthbound.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/earthbound.manifest")
+endif()
+
+# The setup screen's file dialog
+if(APPLE)
+    enable_language(OBJC)
+    target_sources(earthbound PRIVATE platform/sdl2_setup_mac.m)
+    target_link_libraries(earthbound "-framework Cocoa" "-framework UniformTypeIdentifiers")
 endif()
 
 target_link_libraries(earthbound earthbound_game)

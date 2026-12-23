@@ -15,6 +15,9 @@
 #else
 #include <unistd.h>
 #endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include "platform/sdl2_settings.h"
 #include "platform/sdl2_bindings.h"
 #include "core/viewport.h"
@@ -83,6 +86,15 @@ static int restart_game(char **argv) {
         return 0;
     }
 #else
+    /* argv[0] can be a bare name or, in an AppImage, the AppImage itself */
+#ifdef __APPLE__
+    char exe[4096];
+    uint32_t size = sizeof(exe);
+    if (_NSGetExecutablePath(exe, &size) == 0)
+        execv(exe, argv);
+#elif defined(__linux__)
+    execv("/proc/self/exe", argv);
+#endif
     execvp(argv[0], argv);
 #endif
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
@@ -310,7 +322,7 @@ int main(int argc, char *argv[]) {
         if (profile_redux_ready()) variant = GAME_REDUX;
         else startup = START_ASK;
     }
-#if defined(_WIN32) && defined(EB_RUNTIME_ASSETS)
+#if !defined(__ANDROID__) && defined(EB_RUNTIME_ASSETS)
     menu_allow_setup(!custom_paths);
     const char *setup_once = SDL_getenv("SATURNVALLEY_SETUP_ONCE");
     if (interactive && !custom_paths && setup_once && !strcmp(setup_once, "1")) {
@@ -385,6 +397,11 @@ int main(int argc, char *argv[]) {
     settings_init();
     if (startup != START_LEGACY)
         settings_override(SETTING_SKIP_SELECTOR, startup == (variant == GAME_REDUX ? START_REDUX : START_EARTHBOUND));
+    /* Steam Deck's Game Mode stretches a window to fill the screen, so draw at
+     * the screen's own resolution there */
+    const char *desktop = SDL_getenv("XDG_CURRENT_DESKTOP");
+    if (interactive && desktop && !strcmp(desktop, "gamescope"))
+        fullscreen_arg = true;
     if (fullscreen_arg)
         settings_override(SETTING_FULLSCREEN, 1);
     if (run_button_arg)

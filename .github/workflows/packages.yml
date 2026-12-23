@@ -1,0 +1,90 @@
+name: Packages
+
+# Builds the Linux and Mac downloads with tools/package_unix.sh and keeps them as
+# artifacts for a week. Started by hand: macOS minutes cost about ten times what
+# Linux minutes do on a private repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number, such as 0.6.0
+        required: true
+      linux:
+        type: boolean
+        default: true
+      mac:
+        type: boolean
+        default: true
+  push: # TEMPORARY, until this file is on main and can be started by hand
+    branches: [claude/project-thread-4ldx5i]
+    paths: [.github/workflows/packages.yml]
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || '0.6.0' }}
+
+jobs:
+  linux:
+    if: inputs.linux
+    runs-on: ubuntu-22.04 # the oldest system the AppImage should run on
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install build deps
+        run: >
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends
+          clang cmake ninja-build pkg-config squashfs-tools libudev-dev libasound2-dev libpulse-dev
+          libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
+          libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev
+          libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev
+      - run: tools/package_unix.sh "$VERSION" out
+        env:
+          CC: clang
+          CXX: clang++
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SaturnValley-Linux
+          path: out/*.AppImage
+          retention-days: 7
+
+  mac:
+    if: inputs.mac || github.event_name == 'push'
+    runs-on: macos-15 # Apple silicon
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: command -v ninja || brew install --quiet ninja
+      - run: tools/package_unix.sh "$VERSION" out
+      - name: Open the finished app
+        run: |
+          mkdir check && ditto -x -k out/SaturnValley-Mac-arm64.zip check
+          app=check/SaturnValley/SaturnValley.app
+          "$app/Contents/MacOS/SaturnValley" --profile-info
+          "$app/Contents/MacOS/SaturnValley" --list-controllers
+          open "$app" && sleep 8
+          pgrep -l SaturnValley
+          screencapture -x out/first-launch.png
+          pkill SaturnValley
+          # A blank file of the right size: setup must start and turn it down
+          head -c 3145728 /dev/zero >"$HOME/Library/Application Support/SaturnValley/SaturnValley/blank.sfc"
+          "$app/Contents/MacOS/SaturnValley" >out/setup.log 2>&1 &
+          sleep 25
+          screencapture -x out/bad-rom.png
+          pkill SaturnValley || true
+          cat out/setup.log
+          grep "is not a clean EarthBound" out/setup.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: SaturnValley-Mac
+          path: out
+          retention-days: 7

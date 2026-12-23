@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SaturnValley
+Comment=EarthBound and MaternalBound Redux, running natively
+Exec=saturnvalley
+Icon=saturnvalley
+Categories=Game;RolePlaying;
+Terminal=false

@@ -15,6 +15,7 @@ savestate.bin.*
 !**/CMakeLists.txt
 !tests/c/battle_cases.txt
 !src/data/runtime/asset_list.txt
+!port/unix/package/start-here-mac.txt
 # Runtime asset packs are built from a ROM: never commit them
 *.svpack
 *.svpack.tmp

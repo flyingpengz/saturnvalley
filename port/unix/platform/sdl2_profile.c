@@ -58,8 +58,40 @@ bool profile_locate(GameProfile *result, GameVariant variant) {
     return ok;
 }
 
+/* A macOS app or an AppImage: one read-only file that a desktop starts from
+ * any folder, so saves can't stay in the working directory. */
+static bool packaged_app(void) {
+    bool packaged = false;
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
+    char *base = SDL_GetBasePath();
+#ifdef __APPLE__
+    packaged = base && strstr(base, ".app/Contents/");
+#else
+    /* A program started from another AppImage inherits these variables */
+    const char *image = SDL_getenv("APPIMAGE"), *dir = SDL_getenv("APPDIR");
+    size_t len = dir ? strlen(dir) : 0;
+    packaged = base && image && *image && len && !strncmp(base, dir, len) && strchr("/", base[len]);
+#endif
+    SDL_free(base);
+#endif
+    return packaged;
+}
+
 bool profile_init(GameVariant variant) {
-    return profile_locate(&profile, variant);
+    if (!profile_locate(&profile, variant))
+        return false;
+    if (variant == GAME_EARTHBOUND && packaged_app()) {
+        /* profile_paths() left room for these names */
+        size_t len = strlen(profile.dir);
+        const struct { char *path; const char *name; } files[] = {
+            {profile.save, "earthbound.srm"}, {profile.states, "savestate.bin"}, {profile.snapshots, "snaps"},
+        };
+        for (size_t i = 0; i < SDL_arraysize(files); i++) {
+            memcpy(files[i].path, profile.dir, len);
+            strcpy(files[i].path + len, files[i].name);
+        }
+    }
+    return true;
 }
 
 bool profile_redux_ready(void) {

@@ -563,7 +563,8 @@ static void draw_controls(void) {
  * menu is the same size on screen in a window and in fullscreen. */
 static void update_scale(void) {
     int w = 0, h = 0;
-    SDL_GetRendererOutputSize(menu_renderer, &w, &h);
+    /* ImGui lays out in window units and scales up to a high-DPI display itself */
+    SDL_GetWindowSize(menu_window, &w, &h);
     float scale = h > 0 ? (float)h / 720.0f : 1.0f;
     scale = SDL_min(scale, (float)w / 768);
     if (scale < 0.5f) scale = 0.5f;

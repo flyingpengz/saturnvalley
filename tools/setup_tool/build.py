@@ -31,6 +31,21 @@ RESOURCES = [
 ]
 
 
+def preview_delta(ap: argparse.ArgumentParser, args: argparse.Namespace) -> bytes:
+    """Work out the preview's update from the two reference packs and check it."""
+    from ebtools.redux_preview import apply_delta
+    from tools.setup_tool.redux_delta import build_delta
+
+    if not args.base_pack.is_file() or not args.redux_pack.is_file():
+        ap.error("Provide verified developer inputs with --base-pack and --redux-pack (see docs/building.md)")
+    base = args.base_pack.read_bytes()
+    target = args.redux_pack.read_bytes()
+    delta = build_delta(base, target)
+    if apply_delta(base, delta) != target:
+        ap.error("Redux pack reconstruction failed")
+    return delta
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dest", type=Path, default=ROOT / "port" / "unix" / "build")
@@ -42,11 +57,17 @@ def main() -> int:
         type=Path,
         help="Patches/MaternalBound-Redux.bps from the pinned upstream checkout (enables --native-redux)",
     )
+    ap.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="Leave out the old Redux preview's delta, so no reference packs are needed (needs --redux-bps)",
+    )
     args = ap.parse_args()
     sys.path.insert(0, str(ROOT))
     import hashlib
 
     from ebtools.redux_pack import PATCH_NAME
+    from ebtools.redux_preview import DELTA_NAME
     from ebtools.redux_reference import PINNED_PATCH_SHA256
 
     if args.redux_bps is not None:
@@ -54,16 +75,9 @@ def main() -> int:
             ap.error(f"{args.redux_bps} is not the pinned upstream Redux patch")
     else:
         print("note: no --redux-bps given; this setup tool can only build the Redux preview", file=sys.stderr)
-    from ebtools.redux_preview import DELTA_NAME, apply_delta
-    from tools.setup_tool.redux_delta import build_delta
-
-    if not args.base_pack.is_file() or not args.redux_pack.is_file():
-        ap.error("Provide verified developer inputs with --base-pack and --redux-pack (see docs/building.md)")
-    base = args.base_pack.read_bytes()
-    target = args.redux_pack.read_bytes()
-    delta = build_delta(base, target)
-    if apply_delta(base, delta) != target:
-        ap.error("Redux pack reconstruction failed")
+    if args.no_preview and args.redux_bps is None:
+        ap.error("--no-preview needs --redux-bps")
+    delta = None if args.no_preview else preview_delta(ap, args)
 
     try:
         import PyInstaller.__main__ as pyinstaller
@@ -94,9 +108,10 @@ def main() -> int:
             "--exclude-module",
             "tkinter",
         ]
-        resource = work / DELTA_NAME
-        resource.write_bytes(delta)
-        argv += ["--add-data", f"{resource}{os.pathsep}resources"]
+        if delta is not None:
+            resource = work / DELTA_NAME
+            resource.write_bytes(delta)
+            argv += ["--add-data", f"{resource}{os.pathsep}resources"]
         if args.redux_bps is not None:
             patch = work / PATCH_NAME
             shutil.copyfile(args.redux_bps, patch)

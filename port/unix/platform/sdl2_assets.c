@@ -3,7 +3,8 @@
  *
  * The game embeds no assets. At startup it loads assets.svpack from the SDL
  * preferences directory. If that is missing or was built for a different
- * asset set, interactive Windows launches ask for a ROM.
+ * asset set, interactive launches ask for a ROM in a setup window
+ * (win_setup.inl on Windows, sdl2_setup.cpp on Linux and macOS).
  * Otherwise it looks for the player's ROM (*.sfc / *.smc next to the
  * executable, then in the preferences directory, then earthbound.sfc in the
  * working directory for development checkouts), runs the bundled setup tool
@@ -218,6 +219,18 @@ static bool build_pack(const char *base_dir, const char *rom, const char *pack, 
 
 #ifdef _WIN32
 #include "win_setup.inl"
+#elif !defined(__ANDROID__)
+#include "sdl2_setup.h"
+
+typedef struct {
+    const char *base, *pack, *redux;
+    bool redux_only;
+} SetupBuild;
+
+static bool setup_build(void *arg, const char *rom) {
+    const SetupBuild *b = arg;
+    return build_pack(b->base, rom, b->pack, b->redux, b->redux_only);
+}
 #endif
 
 /* ---- Mods: mods/<mod name>/<asset path> files replace pack assets ---- */
@@ -571,7 +584,7 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
         goto done;
     }
     bool manual = false;
-#ifdef _WIN32
+#ifndef __ANDROID__
     const char *once = SDL_getenv("SATURNVALLEY_SETUP_ONCE");
     manual = !platform_headless && !pack_override && !rom_override && once && !strcmp(once,"1");
     if (manual) SDL_setenv("SATURNVALLEY_SETUP_ONCE", "0", 1);
@@ -617,6 +630,25 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
             snprintf(rom, sizeof(rom), "earthbound.sfc");
             have_rom = file_exists(rom);
         }
+#if !defined(_WIN32) && !defined(__ANDROID__)
+        /* A ROM found beside the game is used without asking, except when the
+         * player opened Setup & Repair to choose one. */
+        if (!platform_headless && !rom_override && (need_eb || interactive || manual)) {
+            SetupBuild build = {
+                .base = base_dir, .pack = pack, .redux = need_redux ? redux_pack : NULL,
+                .redux_only = !need_eb && !manual,
+            };
+            SetupRequest request = {
+                .build = setup_build, .arg = &build,
+                .rom = have_rom && !manual ? rom : NULL,
+                .optional = !need_eb,
+                .repair = manual || probe != ASSET_PACK_MISSING,
+            };
+            SetupResult result = setup_screen(&request);
+            if (result == SETUP_CLOSED && need_eb) goto done;
+            if (result != SETUP_UNAVAILABLE) goto load_existing;
+        }
+#endif
         if (!have_rom) {
             if (need_eb) {
                 snprintf(msg, sizeof(msg),
@@ -640,7 +672,7 @@ bool platform_assets_init(const char *pack_override, const char *rom_override, c
         }
     }
 
-#ifdef _WIN32
+#ifndef __ANDROID__
 load_existing:;
 #endif
     AssetPackStatus st = asset_pack_load(pack, err, sizeof(err));

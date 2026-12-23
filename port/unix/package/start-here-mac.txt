@@ -1,0 +1,21 @@
+SATURNVALLEY   /   Mac with Apple silicon (macOS 11 or later)
+
+1. Drag SaturnValley to your Applications folder.
+2. Open it. Because the app isn't registered with Apple, macOS blocks it
+   the first time. Click Done, NOT "Move to Trash".
+3. Open System Settings > Privacy & Security, scroll down to Security and
+   click Open Anyway next to SaturnValley. Enter your password if asked,
+   then choose Open Anyway again. You only do this once.
+4. Select your own unmodified US EarthBound ROM (.sfc or .smc).
+   Setup takes a few minutes, once.
+
+If there is no Open Anyway button, a work or school may manage this Mac and
+block apps like this one. Ask whoever manages it.
+
+Use arrows or WASD to move, X to confirm, Z to cancel, Enter to pause and
+F1 for settings and mods (Fn+F1 on most Mac keyboards). Controllers work too.
+
+Saves, settings, game data and mods are in your Library folder, under
+Application Support/SaturnValley. In Finder, choose Go > Go to Folder and
+enter ~/Library/Application Support/SaturnValley
+Replacing the app keeps them. No ROM or save is included.

@@ -466,6 +466,9 @@ bool platform_video_init(void) {
         EB_VIEWPORT_WIDTH * settings_get(SETTING_WINDOW_SCALE),
         EB_VIEWPORT_HEIGHT * settings_get(SETTING_WINDOW_SCALE),
         SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE |
+#if !defined(_WIN32) && !defined(__ANDROID__)
+            SDL_WINDOW_ALLOW_HIGHDPI | /* draw in real pixels on a Retina or scaled display */
+#endif
             (settings_get(SETTING_FULLSCREEN) ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0)
     );
     if (!window) return false;
