@@ -870,6 +870,14 @@ static void tooltip(const SettingInfo *info) {
 
 static bool focus_marked; /* the arrow marks the focused row, not the one under the mouse */
 
+/* Move to the last item, on a page that just opened. After a click ImGui leaves
+ * the mark off, and the first Enter only shows it. */
+static void focus_row(void) {
+    ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+    ImGui::SetNavCursorVisible(true);
+    ImGui::GetCurrentContext()->NavHighlightItemUnderNav = true;
+}
+
 // Keep vertical navigation in ImGui. Horizontal input edits the focused row.
 static int row_direction(void) {
     if (!ImGui::IsItemFocused())
@@ -1109,7 +1117,7 @@ static void give_row(void) {
     if (ImGui::InvisibleButton("give", ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav))
         item_picker_open();
     if (focus_give_row) {
-        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_row();
         focus_give_row = false;
     }
     p.y += ImGui::GetStyle().FramePadding.y;
@@ -1200,7 +1208,7 @@ static void draw_item_picker(void) {
         step = stepper_row("Group", item_groups[item_group]);
     }
     if (focus_picker) {
-        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_row();
         focus_picker = false;
     }
     const ImGuiID group_row = ImGui::GetItemID();
@@ -1619,7 +1627,7 @@ static void backups_row(void) {
         picking_backup = focus_backups = true;
     }
     if (focus_backups_row) {
-        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_row();
         focus_backups_row = false;
     }
     item_cursor();
@@ -1672,7 +1680,7 @@ static void draw_backups(void) {
             open = true;
         }
         if (focus_backups) {
-            ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+            focus_row();
             focus_backups = false;
         }
         p = ImVec2(p.x + 0.6f * fs, p.y + ImGui::GetStyle().FramePadding.y);
@@ -1725,7 +1733,7 @@ static void effects_row(void) {
         choosing_effects = focus_effects = true;
     /* A window that comes back picks a row by itself first */
     if (focus_effects_row && !ImGui::IsWindowAppearing()) {
-        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_row();
         focus_effects_row = false;
     }
     const int screen = settings_get(SETTING_EFFECT_SCREEN);
@@ -1764,7 +1772,7 @@ static void draw_effects_page(void) {
             setting_widget((SettingId)i);
             ImGui::EndDisabled();
             if (focus_effects) {
-                ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+                focus_row();
                 focus_effects = false;
             }
         }

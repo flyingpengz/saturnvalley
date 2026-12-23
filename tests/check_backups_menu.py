@@ -4,7 +4,8 @@
 
 Runs without a window or the network, like check_cheats_menu.py, and needs the
 same isolated build, REDUX_PACK and SV_PLAYTEST_SAVES. In both games it saves,
-then goes back to an older backup by keyboard and by controller. With SHOT_DIR
+then goes back to an older backup by keyboard, by controller, and by
+keyboard after opening the list with the mouse. With SHOT_DIR
 it keeps the pictures.
 """
 
@@ -18,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from check_cheats import SAVE
-from check_cheats_menu import key, shot, tap
+from check_cheats_menu import click, key, shot, tap
 from check_redux_dialogue import EXE, LOAD, PACK, playtest_saves
 
 STATES_TAB = 6
@@ -35,6 +36,7 @@ OPEN = {
         *shot("states"),
         *tap("a"),
     ],
+    "mouse": [*key("F1"), "wait 10", *click(901, 69), *click(612, 328)],
 }
 # Out of the list and in again, then the second backup. The pop-up starts on Cancel.
 PICK = {
@@ -42,8 +44,11 @@ PICK = {
     + [*shot("ask"), *key("Right"), *key("Return")],
     "pad": [*tap("b"), *tap("a"), *tap("dpdown"), *shot("list"), *tap("a"), "wait 5"]
     + [*shot("ask"), *tap("dpright"), *tap("a")],
+    # The first Enter after the click has to count
+    "mouse": [*key("Return"), "wait 5", *key("Escape"), *key("Down"), *shot("list"), *key("Return"), "wait 5"]
+    + [*shot("ask"), *key("Right"), *key("Return")],
 }
-SIZES = {"keyboard": ("3", "3"), "pad": ("1", "1")}  # aspect, window size
+SIZES = {"keyboard": ("3", "3"), "pad": ("1", "1"), "mouse": ("3", "3")}  # aspect, window size
 
 
 def save_path(game, work):
