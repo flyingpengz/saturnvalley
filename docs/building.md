@@ -86,6 +86,9 @@ the development packages listed in `.github/workflows/packages.yml`. Run it on
 Ubuntu 22.04 with `CC=clang CXX=clang++`, because an AppImage only runs on
 systems at least as new as the one that built it.
 
+On a Mac, `bash tools/build_mac.sh` gets those tools itself and then runs the
+same script. It only needs Apple's command line tools.
+
 The **Packages** workflow does both on GitHub. Start it by hand from the Actions
 tab. The Mac app is signed without an Apple identity, so players have to allow
 it once.

@@ -16,15 +16,12 @@ on:
       mac:
         type: boolean
         default: true
-  push: # TEMPORARY, until this file is on main and can be started by hand
-    branches: [claude/project-thread-4ldx5i]
-    paths: [.github/workflows/packages.yml]
 
 permissions:
   contents: read
 
 env:
-  VERSION: ${{ inputs.version || '0.6.0' }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
   linux:
@@ -54,7 +51,7 @@ jobs:
           retention-days: 7
 
   mac:
-    if: inputs.mac || github.event_name == 'push'
+    if: inputs.mac
     runs-on: xcode-27 # Apple silicon. In late 2026 the macos-15 and macos-26 pools often have no machines
     timeout-minutes: 25
     steps:

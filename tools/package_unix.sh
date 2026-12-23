@@ -93,6 +93,8 @@ build_setup_tool() {
     cd "$root"
     "$work/venv/bin/python" --version >/dev/null 2>&1 ||
         uv venv -q --clear --managed-python --python 3.12 "$work/venv"
+    # ebtools takes its version from git, which a downloaded copy of the source lacks
+    [ -e "$root/.git" ] || export SETUPTOOLS_SCM_PRETEND_VERSION=$version
     VIRTUAL_ENV=$work/venv uv pip install -q . pyinstaller
     "$work/venv/bin/python" tools/setup_tool/build.py --dest "$game" \
         --redux-bps "$work/MaternalBound-Redux.bps" --no-preview
@@ -206,6 +208,8 @@ package_macos() {
     sed -e "s/@VERSION@/$version/" -e "s/@MACOS@/$MACOSX_DEPLOYMENT_TARGET/" "$package/Info.plist" >"$app/Contents/Info.plist"
     "$work/venv/bin/python" "$package/make_icon.py" "$app/Contents/Resources/SaturnValley.icns"
     cp "$package/start-here-mac.txt" "$folder/START HERE.txt"
+    # codesign refuses files with Finder information attached
+    xattr -cr "$app"
     # Apple silicon only runs signed code. "-" is a signature without an identity.
     codesign --force --sign - "$app"/Contents/Frameworks/*.dylib
     codesign --force --sign - "$app"
