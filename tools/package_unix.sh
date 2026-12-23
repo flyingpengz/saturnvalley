@@ -66,7 +66,8 @@ build_deps() {
         usb=(--disable-shared ac_cv_func_pipe2=no --host="${arch/arm64/aarch64}-apple-darwin" CC="clang -arch $arch")
         sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=OFF -DCMAKE_SHARED_LINKER_FLAGS="-framework Security -framework IOKit -framework CoreFoundation")
     fi
-    (cd "$work/libusb-$LIBUSB_VERSION" && ./configure -q --prefix="$prefix" "${usb[@]}" && make -s -j4 install)
+    # Without its default -g, which leaves the builder's folder names in the Mac app
+    (cd "$work/libusb-$LIBUSB_VERSION" && ./configure -q --prefix="$prefix" CFLAGS=-O2 "${usb[@]}" && make -s -j4 install)
     export PKG_CONFIG_PATH=$prefix/lib/pkgconfig
     # shellcheck disable=SC2016 # $ORIGIN is for the dynamic linker
     local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
