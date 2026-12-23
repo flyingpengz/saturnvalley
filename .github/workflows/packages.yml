@@ -55,7 +55,7 @@ jobs:
 
   mac:
     if: inputs.mac || github.event_name == 'push'
-    runs-on: macos-15 # Apple silicon
+    runs-on: macos-26 # Apple silicon
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7

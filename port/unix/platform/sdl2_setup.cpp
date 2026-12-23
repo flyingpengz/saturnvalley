@@ -136,6 +136,7 @@ public:
                 thread = nullptr;
                 if (ok) return SETUP_DONE;
                 error = "Setup failed. Is it an unmodified US ROM?";
+                focus_list = true;
             }
             draw((now - begin) * .001f);
             if (leave) return SETUP_CLOSED;
@@ -264,10 +265,10 @@ private:
         ImGui::PopStyleColor();
         ImGui::BeginChild("files", ImVec2(0, -(ImGui::GetTextLineHeightWithSpacing() + 2 * u)),
                           ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+        /* Mark the first entry (a ROM, if there is one), so Enter or A picks it */
         if (focus_list) {
             ImGui::SetScrollY(0);
-            ImGui::SetKeyboardFocusHere();
-            focus_list = false;
+            if (entries.empty()) ImGui::SetKeyboardFocusHere();
         }
         if (dir != "/" && ImGui::Selectable("[..] Up one folder")) next = parent(dir);
         bool any = false;
@@ -277,6 +278,7 @@ private:
             any |= !entry.dir;
             ImGui::PushID((int)i);
             if (!entry.dir) ImGui::PushStyleColor(ImGuiCol_Text, GOLD);
+            if (focus_list && i == 0) ImGui::SetKeyboardFocusHere();
             /* The name is a label here, so "##" in it must not hide the rest */
             const ImVec2 at = ImGui::GetCursorScreenPos();
             if (ImGui::Selectable("##entry")) (entry.dir ? next : picked) = path;
@@ -285,6 +287,8 @@ private:
             if (!entry.dir) ImGui::PopStyleColor();
             ImGui::PopID();
         }
+        if (focus_list) ImGui::SetNavCursorVisible(true);
+        focus_list = false;
         if (!any) ImGui::TextDisabled("No .sfc or .smc files in this folder");
         ImGui::EndChild();
         ImGui::TextDisabled("You can also drop the file onto this window");
