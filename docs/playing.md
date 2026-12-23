@@ -118,22 +118,35 @@ To see the selector on every launch, turn off Skip main menu in F1 > More.
 ### Randomizer
 
 **Randomizer > New adventure** starts EarthBound or Redux from the beginning with
-things moved around. Turn each kind on or off:
+things moved around. Each kind of thing can be **Off**, **Fair** or **Chaos**, and
+**All of them** changes every one at once.
 
-- **Presents**: what is inside presents and trash cans.
-- **Shops**: what shops sell. Every item keeps its price.
-- **Enemy drops**: what enemies leave behind.
-- **Wild enemies**: which enemies you meet where.
+| Kind | Fair | Chaos |
+| --- | --- | --- |
+| **Presents**, **Shops**, **Enemy drops** | Trade things of similar worth | Anything can turn up anywhere |
+| **Shop prices** | 70% to 140% | A third to three times as much |
+| **Starting items** | Three cheap things and $20 to $200 | Three of anything and $0 to $999 |
+| **Wild enemies** | Trade places with enemies of similar strength | The strength can differ more |
+| **Enemy stats** | 80% to 125%, bosses too | Half to double. The first enemies stay beatable |
+| **EXP and money** | 70% to 140% | A third to three times as much |
+| **Level-ups** | Each stat grows a bit faster or slower | Everyone's stats trade places |
+| **PSI levels** | Similar levels trade, and alpha comes before beta | Any of their own PSI at any of their levels |
+| **Party looks** | The four look like other people | They may look like enemies |
+| **Townspeople** | People trade looks | Enemies on the map join in |
+| **Enemy colors**, **Backgrounds** | Trade places in battles without a boss | Boss battles join in |
+| **Music** | Places trade songs, and so do battles | Battle songs in towns too |
 
-With **Style** on **Fair**, items trade places with items worth about the same, and
-enemies with enemies of about the same strength. With **Anything goes**, any item
-can turn up anywhere and enemies vary more, but the first ones stay beatable. In
-both, bosses and the items the story asks for stay where they are.
+The items the story asks for never move, bosses stay in their places, and the last battle
+is not touched, so the story can always be finished.
 
-Every adventure has a code such as `0000-047Y`. A friend can type or paste it in
-**Randomizer > Enter a code** to play the same one. The code holds the options too.
+Every adventure has a code such as `0000-1000-490F`. A friend can type or paste it in
+**Randomizer > Enter a code** to play the same one. The code holds the choices too.
 F1 > More shows the code of the adventure you are playing. Mods load before
 the shuffle, so use the same mods to get the same adventure.
+
+**F1 > More > Spoilers** opens a text file with everything the randomizer changed:
+what every present holds, what shops sell, who looks like whom and so on. It is
+`spoilers.txt` in the adventure's folder.
 
 Each adventure has its own saves, quick saves and backups, and your normal game is never
 touched. Settings and mods are shared with it. After your first in-game save, the

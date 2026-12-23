@@ -1,4 +1,4 @@
-"""Play randomizer adventures: open presents, visit shops and meet enemies everywhere.
+"""Play randomizer adventures: open presents, visit shops, meet enemies everywhere.
 
     python tests/check_randomizer_play.py
 
@@ -18,8 +18,22 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from check_randomizer import ENEMIES, ITEMS, NPCS, PLACE_PTRS, STORES, Game, Options, build, word
+from check_randomizer import (
+    CHAOS,
+    ENEMIES,
+    FAIR,
+    ITEMS,
+    NPCS,
+    PLACE_PTRS,
+    SPRITES,
+    STORES,
+    Game,
+    build,
+    options,
+    word,
+)
 from check_redux_dialogue import EXE, LOAD, playtest_saves
+from PIL import Image
 
 from ebtools.redux_preview import pack_assets
 
@@ -50,6 +64,8 @@ def play(game, code, save, lines):
     args += ["--headless", "--no-mods", "--pack", packs(game), "--input", "t.play"]
     proc = subprocess.run(args, cwd=work, env=env, capture_output=True, timeout=300)  # noqa: S603
     log = (proc.stdout + proc.stderr).decode("utf-8", "replace")
+    told = (Path(paths["save"]).parent / "spoilers.txt").read_text(encoding="ascii")
+    assert code in told and told.count("\n") > 15 and "?" not in told, told[:300]
     assert proc.returncode == 0 and "STATE end" in log, f"{game} {code} {save}: exit {proc.returncode}\n{log[-2000:]}"
     shutil.rmtree(work)
     return log
@@ -76,6 +92,18 @@ def check_shop(game, code, tables, shop):
     stock = [item_name(tables, i) for i in tables[STORES][shop * 7 : shop * 7 + 7] if i]
     missing = [name for name in stock if name not in log]
     assert stock and not missing, f"{game} {code} shop {shop}: no {missing}\n{log[-1500:]}"
+
+
+def check_looks(game, code, plain):
+    """The four look like other people on the map, and so do the ones they meet."""
+    pictures = []
+    for number, each in enumerate((plain, code)):
+        shot = Path(tempfile.mkdtemp(prefix="looks-")) / f"{number}.png"
+        play(game, each, ALL_FOUR, ["flag 11 1", "teleport 2700 3600 4", "wait 10", "40 RIGHT", f"shot {shot}"])
+        pictures.append(Image.open(shot).convert("RGB").tobytes())
+        shutil.rmtree(shot.parent)
+    changed = sum(a != b for a, b in zip(*pictures, strict=True))
+    assert 100 < changed < len(pictures[0]) / 10, f"{game} {code}: {changed} bytes of the picture changed"
 
 
 def check_enemies(game, code, rules, tables, part):
@@ -128,12 +156,17 @@ def main():
     with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
         for game in ("earthbound", "redux"):
             rules = Game(library, game)
-            for wild in (False, True):
-                options = Options(20261223, True, True, True, True, wild, rules.redux)
-                text = ctypes.create_string_buffer(10)
-                rules.lib.randomizer_code(ctypes.byref(options), text)
-                code, tables = text.value.decode(), rules.shuffle(options)
-                assert tables[ENEMIES] != rules.old[ENEMIES]
+            text = ctypes.create_string_buffer(15)
+            looks = options(77, rules.redux, party=FAIR, people=FAIR)
+            rules.lib.randomizer_code(ctypes.byref(looks), text)
+            dressed = text.value.decode()
+            rules.lib.randomizer_code(ctypes.byref(options(77, rules.redux)), text)
+            jobs.append(pool.submit(check_looks, game, dressed, text.value.decode()))
+            for style in (FAIR, CHAOS):
+                chosen = options(20261223, rules.redux, style)
+                rules.lib.randomizer_code(ctypes.byref(chosen), text)
+                code, tables = text.value.decode(), rules.shuffle(chosen)
+                assert tables[ENEMIES] != rules.old[ENEMIES] and len(tables[SPRITES]) > len(rules.old[SPRITES])
                 jobs += [pool.submit(check_present, game, code, tables, case) for case in PRESENTS]
                 jobs += [pool.submit(check_shop, game, code, tables, shop) for shop in SHOPS]
                 for part in range(PARTS):

@@ -44,7 +44,7 @@ def pad(kind, confirm, back):
         (tap(confirm), "random", 0),
         ([*tap("dpdown"), *tap(confirm)], "random-code", 0),
         ([*tap("dpup"), *tap("dpright"), *tap("dpdown"), *tap(confirm)], "random-code", 2),
-        (["random"], "random", "0Z      ,none"),
+        (["random"], "random", "0Z          ,none"),
         (["vpad dpup 1", "wait 60", "vpad dpup 0", "wait 3"], "random-code", 2),
         (tap(back), "random", 1),
         (tap(back), "main", RANDOM),
@@ -103,14 +103,17 @@ def pointer(width, height):
         ([f"click {museum(128, 160)}", "wait 3"], "main", MUSEUM),
         ([f"click {at(92, 154)}", "wait 3"], "random", 0),
         ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
-        ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
-        ([f"mouse {at(128, 118)}", "wait 3"], "random-new", 4),
-        ([f"click {at(128, 156)}", "wait 3"], "random", 0),
+        (["styles"], "styles", "110101000000000,earthbound"),
+        ([f"click {at(68, 48)}", "wait 3"], "random-new", 0),
+        ([f"click {at(187, 78)}", "wait 3"], "random-new", 10),
+        (["styles"], "styles", "210101000010000,earthbound"),
+        ([f"mouse {at(68, 93)}", "wait 3"], "random-new", 3),
+        ([f"click {at(217, 172)}", "wait 3"], "random", 0),
         ([f"click {at(128, 70)}", "wait 3"], "random-code", 0),
-        ([f"click {at(80, 84)}", "wait 3"], "random-code", 2),  # the arrow above the third letter
-        ([f"click {at(47, 120)}", "wait 3"], "random-code", 0),  # and the one below the first
-        ([f"click {at(47, 100)}", "wait 3"], "random-code", 0),  # the letter itself changes nothing
-        (["random"], "random", "Z 0     ,none"),
+        ([f"click {at(64, 84)}", "wait 3"], "random-code", 2),  # the arrow above the third letter
+        ([f"click {at(32, 120)}", "wait 3"], "random-code", 0),  # and the one below the first
+        ([f"click {at(32, 100)}", "wait 3"], "random-code", 0),  # the letter itself changes nothing
+        (["random"], "random", "Z 0         ,none"),
         ([f"click {at(166, 154)}", "wait 3"], "random", 1),
         ([f"click {at(128, 91)}", "wait 3"], "main", RANDOM),
     ]
@@ -120,8 +123,15 @@ def key(name):
     return [f"key {name}", "wait 3"]
 
 
-# Codes of the original game, seeds 0 to 5
-ADVENTURES = ["0000-007X", "0000-047Y", "0000-087P", "0000-0C7G", "0000-0G7Q", "0000-0M7J"]
+# Codes of the original game, seeds 0 to 5, last played first
+ADVENTURES = [
+    "0000-0000-4906",
+    "0000-1000-490F",
+    "0000-2000-4904",
+    "0000-3000-4907",
+    "0000-4000-4903",
+    "0000-56TY-9N0C",  # everything in chaos
+]
 
 
 CASES = {
@@ -195,56 +205,69 @@ CASES = {
         ([*key("Down"), *key("Right"), *key("Return")], "random", 0),
         (key("Up"), "random", 2),  # Back; no adventures yet
         ([*key("Down"), *key("Return")], "random-new", 0),
-        (key("Up"), "random-new", 6),  # Back; no Game row without native Redux
-        # Start does nothing with every switch off
-        (4 * [*key("Down"), *key("Return")], "random-new", 3),
-        ([*key("Down"), *key("Down"), *key("Return")], "random-new", 5),
+        # Two columns with the kinds, and a row with Game, Start and Back
+        (key("Up"), "random-new", 16),
+        (key("Return"), "random-new", 16),  # no other game without native Redux
+        (["styles"], "styles", "110101000000000,earthbound"),
+        (key("Left"), "random-new", 18),
+        (key("Up"), "random-new", 15),
+        (key("Down"), "random-new", 17),
+        (key("Down"), "random-new", 8),
+        (key("Right"), "random-new", 0),
+        (key("Left"), "random-new", 8),
+        (key("Return"), "random-new", 8),  # off, fair, chaos and off again
+        (["styles"], "styles", "110101001000000,earthbound"),
+        ([*key("Return"), "styles"], "styles", "110101002000000,earthbound"),
+        ([*key("Return"), "styles"], "styles", "110101000000000,earthbound"),
+        # All of them: mixed goes to off. Start does nothing then.
+        ([*key("Up"), *key("Up"), *key("Return")], "random-new", 15),
+        (["styles"], "styles", "000000000000000,earthbound"),
+        ([*key("Down"), *key("Return")], "random-new", 17),
+        ([*key("Up"), *key("Return"), *key("Return"), "styles"], "styles", "222222222222222,earthbound"),
         (key("Escape"), "random", 0),
         ([*key("Down"), *key("Return")], "random-code", 0),
         ([*key("k"), *key("3"), *key("o"), *key("l")], "random-code", 4),  # o is 0 and l is 1
-        (["random"], "random", "K301    ,none"),
+        (["random"], "random", "K301        ,none"),
         (key("u"), "random-code", 4),  # never part of a code
         ([*key("Backspace"), *key("Backspace")], "random-code", 2),
-        (["random"], "random", "K3      ,none"),
+        (["random"], "random", "K3          ,none"),
         (key("Down"), "random-code", 2),
         (key("Return"), "random-code", 3),
-        (["random"], "random", "K3Z     ,none"),
-        (["copy K3F7-0000", *key("Ctrl+V")], "random-code", 8),
-        (["random"], "random", "K3F70000,none"),
-        (key("Return"), "random-code", 8),  # a typo does not start
-        (key("Up"), "random-code", 7),
-        ([*key("Right"), *key("Right")], "random-code", 9),
+        (["random"], "random", "K3Z         ,none"),
+        (["copy K3F7-0000-1234", *key("Ctrl+V")], "random-code", 12),
+        (["random"], "random", "K3F700001234,none"),
+        (key("Return"), "random-code", 12),  # a typo does not start
+        (key("Up"), "random-code", 11),
+        ([*key("Right"), *key("Right")], "random-code", 13),
         (key("Right"), "random-code", 0),
-        (key("Left"), "random-code", 9),
+        (key("Left"), "random-code", 13),
         (key("Return"), "random", 1),
         (key("Escape"), "main", RANDOM),
     ],
-    # With Redux there is a Game row, and its codes are fine too
+    # With Redux the game can be changed, and its codes are fine too
     "random-redux": [
         ([*key("Down"), *key("Right"), *key("Return"), *key("Return")], "random-new", 0),
-        (key("Up"), "random-new", 7),
-        ([*key("Down"), *key("Return")], "random-new", 0),
-        (key("Left"), "random-new", 0),
-        (key("Return"), "random-new", 0),
+        ([*key("Up"), *key("Return"), "styles"], "styles", "110101000000000,redux"),
+        ([*key("Return"), "styles"], "styles", "110101000000000,earthbound"),
         (key("Escape"), "random", 0),
-        ([*key("Down"), *key("Return"), "copy 0000-04zh", *key("Ctrl+V")], "random-code", 8),
-        (["random"], "random", "000004ZH,none"),
+        ([*key("Down"), *key("Return"), "copy 0000-1000-490t", *key("Ctrl+V")], "random-code", 12),
+        (["random"], "random", "00001000490T,none"),
     ],
     # Six adventures: four in view, the last one played on top
     "random-saved": [
         ([*key("Down"), *key("Right"), *key("Return")], "random", 2),
-        (["random"], "random", f"        ,{ADVENTURES[0]}"),
+        (["random"], "random", f"            ,{ADVENTURES[0]}"),
         (key("Down") * 3, "random", 5),
         (key("Down"), "random", 5),
-        (["random"], "random", f"        ,{ADVENTURES[1]}"),
+        (["random"], "random", f"            ,{ADVENTURES[1]}"),
         (key("Down"), "random", 5),
         (key("Down"), "random", 6),
-        (["random"], "random", f"        ,{ADVENTURES[2]}"),
+        (["random"], "random", f"            ,{ADVENTURES[2]}"),
         (key("Up") * 4, "random", 2),
         (key("Up"), "random", 2),
-        (["random"], "random", f"        ,{ADVENTURES[1]}"),
-        (["wheel -5", "wait 3", "random"], "random", f"        ,{ADVENTURES[2]}"),
-        (["wheel 5", "wait 3", "random"], "random", f"        ,{ADVENTURES[0]}"),
+        (["random"], "random", f"            ,{ADVENTURES[1]}"),
+        (["wheel -5", "wait 3", "random"], "random", f"            ,{ADVENTURES[2]}"),
+        (["wheel 5", "wait 3", "random"], "random", f"            ,{ADVENTURES[0]}"),
         ([*key("Up"), *key("Up"), *key("Up")], "random", 6),
         (key("Return"), "main", RANDOM),
     ],

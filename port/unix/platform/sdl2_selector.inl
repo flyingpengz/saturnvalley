@@ -428,36 +428,47 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         const SDL_Rect r = l.item(0);
         highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
         label("Back", r.x + r.w/2.f, r.y+2, 16, picked);
-    } else if (random && page != PAGE_RANDOM_CODE) {
-        const SDL_Rect last = l.item(l.rows-1);
-        window(36, 38, 184, last.y+last.h - 30, 1);
+    } else if (page == PAGE_RANDOM_NEW) {
+        window(6, 34, 244, 150, 1);
         const RandomizerOptions &next = randoms.next;
         for (int i = 0; i < l.rows; ++i) {
-            const char *code = page == PAGE_RANDOM ? random_saved(i) : nullptr;
-            RandomizerOptions o = {};
-            if (code && randomizer_parse(code, &o)) {
-                list_row(i, code, o.redux ? "Redux" : "EarthBound", false);
-            } else if (page == PAGE_RANDOM) {
-                list_row(i, i == RANDOM_NEW ? "New adventure" : i == RANDOM_ENTER ? "Enter a code" : "Back", "", false);
-            } else {
-                const char *names[] = {"Game", "Presents", "Shops", "Enemy drops", "Wild enemies", "Style", "Start", "Back"};
-                const bool on[] = {true, next.presents, next.shops, next.drops, next.enemies, true};
-                const int item = random_new_row(i);
-                list_row(i, names[item], item >= NEW_START ? "" : item == NEW_GAME ? next.redux ? "Redux" : "EarthBound" :
-                         item == NEW_STYLE ? next.wild ? "Anything goes" : "Fair" : on[item] ? "On" : "Off",
-                         item < NEW_START && on[item]);
+            const SDL_Rect r = l.item(i);
+            const bool on = row == i;
+            const int style = i < NEW_ALL ? next.style[i] : random_all(next);
+            if (on) highlight(r, 0, fill);
+            if (i >= NEW_START) {
+                label(i == NEW_START ? "Start" : "Back", r.x + r.w/2.f, r.y, 16, on ? picked : ink);
+                continue;
             }
+            label(i == NEW_GAME ? "Game" : i == NEW_ALL ? "All of them" : randomizer_kind_name((RandomizerKind)i),
+                  r.x+4, r.y - (i < NEW_GAME ? .5f : 0), 16, on ? picked : ink, 0);
+            label(i == NEW_GAME ? next.redux ? "Redux" : "EarthBound" : random_style_name(style), r.x+r.w-4, r.y - (i < NEW_GAME ? .5f : 0), 16,
+                  on ? picked : i == NEW_GAME ? ink : style == RANDOM_CHAOS && !contrast ? gold : style ? ink : quiet, 1);
+        }
+        dl->AddRectFilled(l.at(12,162), l.at(244,163), quiet);
+        random_status(page, row, native, random_line, sizeof(random_line));
+        status = random_line;
+    } else if (page == PAGE_RANDOM) {
+        const SDL_Rect last = l.item(l.rows-1);
+        window(28, 38, 200, last.y+last.h - 30, 1);
+        for (int i = 0; i < l.rows; ++i) {
+            const char *code = random_saved(i);
+            RandomizerOptions o = {};
+            if (code && randomizer_parse(code, &o))
+                list_row(i, code, o.redux ? "Redux" : "EarthBound", false);
+            else
+                list_row(i, i == RANDOM_NEW ? "New adventure" : i == RANDOM_ENTER ? "Enter a code" : "Back", "", false);
         }
         /* Where the list of adventures is, beside it */
-        if (page == PAGE_RANDOM && randoms.count > RANDOM_VIEW) {
+        if (randoms.count > RANDOM_VIEW) {
             const float top = l.item(RANDOM_SAVED).y, height = 16*RANDOM_VIEW;
-            dl->AddRectFilled(l.at(214, top + height*randoms.top/randoms.count),
-                              l.at(216, top + height*(randoms.top+RANDOM_VIEW)/randoms.count), ink);
+            dl->AddRectFilled(l.at(222, top + height*randoms.top/randoms.count),
+                              l.at(224, top + height*(randoms.top+RANDOM_VIEW)/randoms.count), ink);
         }
         random_status(page, row, native, random_line, sizeof(random_line));
         status = random_line;
     } else if (random) {
-        window(24, 64, 208, 108, 1);
+        window(16, 64, 224, 108, 1);
         RandomizerOptions o;
         const bool good = !random_code_problem(native, &o);
         for (int i = 0; i < CODE_LETTERS; ++i) {
@@ -468,13 +479,13 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             const SDL_Rect box = {r.x, r.y+13, r.w, 22};
             if (on) highlight(box, 1, fill);
             label(letter, middle, box.y+3, 16, on ? picked : contrast ? ink : gold);
-            dl->AddRectFilled(l.at(r.x+4,box.y+20), l.at(r.x+r.w-4,box.y+21), on ? picked : quiet);
+            dl->AddRectFilled(l.at(r.x+2,box.y+20), l.at(r.x+r.w-2,box.y+21), on ? picked : quiet);
             /* Turns the letter up and down */
             const ImU32 color = on ? contrast ? ink : gold : quiet;
             dl->AddTriangleFilled(l.at(middle-4,r.y+9), l.at(middle+4,r.y+9), l.at(middle,r.y+4), color);
             dl->AddTriangleFilled(l.at(middle-4,r.y+39), l.at(middle+4,r.y+39), l.at(middle,r.y+44), color);
         }
-        dl->AddRectFilled(l.at(125,101), l.at(131,102), quiet);
+        for (int x = 89; x <= 161; x += 72) dl->AddRectFilled(l.at(x,101), l.at(x+6,102), quiet);
         for (int i = CODE_START; i < CODE_ROWS; ++i) {
             const SDL_Rect r = l.item(i);
             if (row == i) highlight(r, 0, fill);
@@ -618,7 +629,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             label(small[i], r.x + r.w/2.f, r.y+1, 16, on ? picked : ink);
         }
         status = row == ROW_COMPARE ? "What's different in Redux" :
-                 row == ROW_RANDOM ? randoms.allowed ? "Shuffle items, shops and enemies" : "Not available for this launch" :
+                 row == ROW_RANDOM ? randoms.allowed ? "Shuffle items, enemies, looks and more" : "Not available for this launch" :
                  row == ROW_MUSEUM ? "Look at sprites and play the music" :
                  row == ROW_OPTIONS ? "Startup, sound and accessibility" :
                  row == ROW_QUIT ? "Close SaturnValley" :
@@ -632,7 +643,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             label(text, r.x + r.w/2.f, r.y, 16, on ? picked : ink);
         }
     }
-    label(status, 128, page == PAGE_OPTIONS ? 182 : random && page != PAGE_RANDOM_CODE ? 185 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
+    label(status, 128, page == PAGE_OPTIONS ? 182 : page == PAGE_RANDOM_NEW ? 186 : page == PAGE_RANDOM ? 185 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
 
     const int foot = l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
     /* Prompts use the same key caps and buttons as F1 */
@@ -988,7 +999,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 cue = 3;
                 continue;
             }
-            if (page != PAGE_MAIN) {
+            if (page == PAGE_RANDOM_NEW) {
+                row = random_step(row, move, slide);
+            } else if (page != PAGE_MAIN) {
                 row = (row + move + count) % count;
             } else if (!click && (move || slide)) {
                 /* Left and right walk along the cards or the bar; up and down switch between them */
@@ -1031,15 +1044,15 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 continue;
             }
             if (page == PAGE_RANDOM_NEW) {
-                const int item = random_new_row(row);
-                static bool *const switches[] = {&randoms.next.redux, &randoms.next.presents, &randoms.next.shops,
-                                                 &randoms.next.drops, &randoms.next.enemies, &randoms.next.wild};
-                if (back || (confirm && item == NEW_BACK)) {
+                if (back || (confirm && row == NEW_BACK)) {
                     page = PAGE_RANDOM;
                     row = RANDOM_NEW;
                     cue = 2;
-                } else if (item < NEW_START && (confirm || slide)) {
-                    *switches[item] = !*switches[item];
+                } else if (confirm && row == NEW_GAME) {
+                    randoms.next.redux = randoms.both && !randoms.next.redux;
+                    cue = randoms.both ? 122 : 125;
+                } else if (confirm && row < NEW_GAME) {
+                    random_cycle(&randoms.next, row);
                     cue = 122;
                 } else if (confirm && !random_any(randoms.next)) {
                     cue = 125;

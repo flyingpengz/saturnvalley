@@ -1,4 +1,5 @@
 #include "sdl2_randomizer.h"
+#include "sdl2_backups.h"
 #include "sdl2_fs.h"
 #include "sdl2_profile.h"
 #include "data/asset_pack.h"
@@ -14,6 +15,7 @@
 
 static RandomizerOptions active;
 static char active_code[RANDOMIZER_CODE_SIZE];
+static char spoilers[1024];
 
 const RandomizerOptions *randomizer_active(void) { return active_code[0] ? &active : NULL; }
 const char *randomizer_active_code(void) { return active_code; }
@@ -37,6 +39,7 @@ bool randomizer_begin(const char *code) {
     snprintf(profile.save, sizeof(profile.save), "%.900s/%s", folder, active.redux ? "redux.srm" : "earthbound.srm");
     snprintf(profile.states, sizeof(profile.states), "%.900s/savestate.bin", folder);
     snprintf(profile.snapshots, sizeof(profile.snapshots), "%.900s/snaps", folder);
+    snprintf(spoilers, sizeof(spoilers), "%.900s/spoilers.txt", folder);
     return true;
 }
 
@@ -45,7 +48,7 @@ bool randomizer_apply(void) {
     enum { TABLES = sizeof(RandomizerTables) / sizeof(RandomizerTable) };
     /* In the order of RandomizerTables */
     static const struct { int id; bool changes; } sources[] = {
-        {ASSET_DATA_ITEM_CONFIGURATION_TABLE_BIN, false},
+        {ASSET_DATA_ITEM_CONFIGURATION_TABLE_BIN, true},
         {ASSET_DATA_NPC_CONFIG_TABLE_BIN, true},
         {ASSET_DATA_STORE_TABLE_BIN, true},
         {ASSET_DATA_ENEMY_CONFIGURATION_TABLE_BIN, true},
@@ -53,27 +56,38 @@ bool randomizer_apply(void) {
         {ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN, false},
         {ASSET_DATA_ENEMY_PLACEMENT_GROUPS_PTR_TABLE_BIN, false},
         {ASSET_DATA_ENEMY_PLACEMENT_GROUPS_BIN, true},
-        {ASSET_OVERWORLD_SPRITES_SPRITE_GROUPING_PTR_TABLE_BIN, false},
-        {ASSET_OVERWORLD_SPRITES_SPRITE_GROUPING_DATA_BIN, false},
+        {ASSET_OVERWORLD_SPRITES_SPRITE_GROUPING_PTR_TABLE_BIN, true},
+        {ASSET_OVERWORLD_SPRITES_SPRITE_GROUPING_DATA_BIN, true},
+        {ASSET_DATA_INITIAL_STATS_BIN, true},
+        {ASSET_DATA_STATS_GROWTH_VARS_BIN, true},
+        {ASSET_DATA_PSI_ABILITY_TABLE_BIN, true},
+        {ASSET_DATA_BTL_ENTRY_BG_TABLE_BIN, true},
+        {ASSET_DATA_OVERWORLD_EVENT_MUSIC_TABLE_BIN, true},
     };
     _Static_assert(SDL_arraysize(sources) == TABLES, "one source for each table");
-    union {
+    typedef union {
         RandomizerTables named;
         RandomizerTable all[TABLES];
-    } t;
+    } Tables;
+    Tables before, t;
     bool ok = true;
     for (int i = 0; i < TABLES; i++) {
         const size_t size = ASSET_SIZE(sources[i].id);
-        t.all[i] = (RandomizerTable){(uint8_t *)ASSET_DATA(sources[i].id), size};
+        before.all[i] = t.all[i] = (RandomizerTable){(uint8_t *)ASSET_DATA(sources[i].id), size};
         if (!sources[i].changes)
             continue;
-        t.all[i].data = malloc(size ? size : 1);
+        t.all[i].data = malloc(size + RANDOMIZER_SPRITE_ROOM);
         if (t.all[i].data)
-            memcpy(t.all[i].data, ASSET_DATA(sources[i].id), size);
+            memcpy(t.all[i].data, before.all[i].data, size);
         else
             ok = false;
     }
     ok = ok && randomizer_shuffle(&active, &t.named);
+    FILE *f = ok ? fopen(spoilers, "w") : NULL;
+    if (f) {
+        randomizer_spoilers(f, &active, &before.named, &t.named);
+        fclose(f);
+    }
     for (int i = 0; i < TABLES; i++)
         if (sources[i].changes && (!ok || !asset_pack_override(sources[i].id, t.all[i].data, t.all[i].size)))
             free(t.all[i].data);
@@ -82,6 +96,8 @@ bool randomizer_apply(void) {
     return false;
 #endif
 }
+
+void randomizer_open_spoilers(void) { open_folder(spoilers); }
 
 /* The folder of one game's adventures, or of one of them */
 static bool adventure_path(char *out, size_t size, GameVariant variant, const char *code) {

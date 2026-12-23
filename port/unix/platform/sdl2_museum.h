@@ -35,6 +35,9 @@ int museum_song_group(int index);
 const char *museum_song_group_name(int group);
 /* The sprite, enemy or song number in the game's data */
 int museum_id(MuseumKind kind, int index);
+/* Without a visit, for any number. False if nobody named it. name holds 48. */
+bool museum_sprite_name(int id, bool redux, char *name);
+void museum_song_name(int id, bool redux, char *name);
 /* facing (0 up, 1 right, 2 down, 3 left) and step (0, 1) only turn map sprites */
 bool museum_picture(MuseumKind kind, int index, int facing, int step, MuseumPicture *out);
 

@@ -35,16 +35,52 @@ TABLES = [
     "data/enemy_placement_groups.bin",
     "overworld_sprites/sprite_grouping_ptr_table.bin",
     "overworld_sprites/sprite_grouping_data.bin",
+    "data/initial_stats.bin",
+    "data/stats_growth_vars.bin",
+    "data/psi_ability_table.bin",
+    "data/btl_entry_bg_table.bin",
+    "data/overworld_event_music_table.bin",
 ]
-ITEMS, NPCS, STORES, ENEMIES, GROUP_PTRS, GROUPS, PLACE_PTRS, PLACES = range(8)
-SWITCHES = ("presents", "shops", "drops", "enemies")
+(ITEMS, NPCS, STORES, ENEMIES, GROUP_PTRS, GROUPS, PLACE_PTRS, PLACES, SPRITE_PTRS, SPRITES) = range(10)
+START, GROWTH, PSI, BACKGROUNDS, MUSIC = range(10, 15)
+KINDS = [
+    "presents",
+    "shops",
+    "prices",
+    "drops",
+    "start",
+    "enemies",
+    "strength",
+    "rewards",
+    "growth",
+    "psi",
+    "party",
+    "people",
+    "colors",
+    "backgrounds",
+    "music",
+]
+OFF, FAIR, CHAOS = range(3)
+SPRITE_ROOM = 512
+SEEDS = 1 << 25
+HEROES = [
+    [1, 6, 437, 466, 470, 471, 17, 21],
+    [2, 467, 18, 22],
+    [3, 468, 19, 23],
+    [4, 469, 20, 24],
+]
 # The same code has to give the same game in every later version. A new number here
 # breaks every adventure someone has started: raise RANDOMIZER_VERSION instead.
-KNOWN = {"earthbound": "0ea85d9f299cc5fb", "redux": "fb986290134b900c"}
+KNOWN = {"earthbound": "df537bf1b3a39622", "redux": "371e51567cf01326"}
 
 
 class Options(ctypes.Structure):
-    _fields_ = [("seed", ctypes.c_uint32), *((n, ctypes.c_bool) for n in (*SWITCHES, "wild", "redux"))]
+    _fields_ = [("seed", ctypes.c_uint32), ("style", ctypes.c_uint8 * len(KINDS)), ("redux", ctypes.c_bool)]
+
+
+def options(seed, redux, style=OFF, **styles):
+    """Every kind in one style, except the ones named."""
+    return Options(seed, (ctypes.c_uint8 * len(KINDS))(*(styles.get(k, style) for k in KINDS)), redux)
 
 
 class Table(ctypes.Structure):
@@ -53,6 +89,11 @@ class Table(ctypes.Structure):
 
 def word(data, at):
     return struct.unpack_from("<H", data, at)[0]
+
+
+def percent(was, now, low, high, least=1, most=1 << 32):
+    """Now is was times something between low and high percent, rounded."""
+    return now == was or max(least, was * low // 100 - 10) <= now <= max(least, min(most, was * high // 100 + 10))
 
 
 class Game:
@@ -74,12 +115,14 @@ class Game:
         return [int(n) for n in re.findall(r"\d+", re.sub(r"/\*.*?\*/", "", body))]
 
     def shuffle(self, options):
-        buffers = [ctypes.create_string_buffer(t, len(t)) for t in self.old]
+        buffers = [ctypes.create_string_buffer(t, len(t) + SPRITE_ROOM) for t in self.old]
         tables = (Table * len(TABLES))()
-        for t, b in zip(tables, buffers, strict=True):
-            t.data, t.size = ctypes.cast(b, ctypes.POINTER(ctypes.c_uint8)), len(b)
+        for t, b, old in zip(tables, buffers, self.old, strict=True):
+            t.data, t.size = ctypes.cast(b, ctypes.POINTER(ctypes.c_uint8)), len(old)
         assert self.lib.randomizer_shuffle(ctypes.byref(options), tables)
-        return [b.raw for b in buffers]
+        assert all(t.size == len(old) or i == SPRITES for i, (t, old) in enumerate(zip(tables, self.old, strict=True)))
+        assert tables[SPRITES].size <= len(self.old[SPRITES]) + SPRITE_ROOM
+        return [b.raw[: t.size] for b, t in zip(buffers, tables, strict=True)]
 
     def placed(self, tables):
         """Every group reference, as (offset, group)."""
@@ -107,39 +150,40 @@ class Game:
 
     def check(self, options):
         new = self.shuffle(options)
+        style = dict(zip(KINDS, options.style, strict=True))
         may_change = [set() for _ in TABLES]
         old = self.old
         worth = lambda t, v: v - 256 if v >= 256 else word(t[ITEMS], v * 39 + 26)  # noqa: E731
 
-        def traded(slots, read):
+        def traded(kind, slots, read):
             before, after = [read(old, s) for s in slots], [read(new, s) for s in slots]
             assert Counter(before) == Counter(after), "something went missing"
             for b, a in zip(before, after, strict=True):
                 if b != a:
                     assert not {b, a} & (self.story | {0, 256}), f"story item moved: {b} {a}"
-                    if not options.wild and worth(old, a) and worth(old, b):
+                    if style[kind] == FAIR and worth(old, a) and worth(old, b):
                         low, high = sorted(max(30, worth(old, v)) for v in (a, b))
                         assert high <= low * 4, f"not a fair trade: {b} {a}"
             return sum(b != a for b, a in zip(before, after, strict=True))
 
         moved = {}
-        if options.presents:
+        if style["presents"]:
             boxes = [i * 17 + 13 for i in range(len(old[NPCS]) // 17) if old[NPCS][i * 17] == 2]
-            moved["presents"] = traded(boxes, lambda t, at: word(t[NPCS], at))
+            moved["presents"] = traded("presents", boxes, lambda t, at: word(t[NPCS], at))
             may_change[NPCS] = {at + n for at in boxes for n in (0, 1)}
-        if options.shops:
+        if style["shops"]:
             shelves = range(len(old[STORES]))
-            moved["shops"] = traded(shelves, lambda t, at: t[STORES][at])
+            moved["shops"] = traded("shops", shelves, lambda t, at: t[STORES][at])
             may_change[STORES] = set(shelves)
             for at in range(0, len(new[STORES]), 7):
                 was, now = (Counter(t[STORES][at : at + 7]) for t in (old, new))
                 assert all(n == 1 or not i or n <= was[i] for i, n in now.items()), "sold twice in one shop"
                 assert all(worth(new, i) or i in was for i in now), "something is free"
-        if options.drops:
+        if style["drops"]:
             drops = [i * 94 + 88 for i in range(len(old[ENEMIES]) // 94)]
-            moved["drops"] = traded(drops, lambda t, at: t[ENEMIES][at])
-            may_change[ENEMIES] = {at for at in drops if not old[ENEMIES][at - 2]}
-        if options.enemies:
+            moved["drops"] = traded("drops", drops, lambda t, at: t[ENEMIES][at])
+            may_change[ENEMIES] |= {at for at in drops if not old[ENEMIES][at - 2]}
+        if style["enemies"]:
             before, after = self.placed(old), self.placed(new)
             moved["enemies"] = sum(b != a for b, a in zip(before, after, strict=True))
             becomes = {}
@@ -157,10 +201,167 @@ class Game:
                     assert len({old[ENEMIES][i * 94 + 32] for i in ids}) == 1, "wrong ground"
                     may_change[GROUP_PTRS] |= {a * 8 + n for n in (4, 5, 6)}
                 assert new[GROUP_PTRS][a * 8 + 4 : a * 8 + 7] == old[GROUP_PTRS][b * 8 + 4 : b * 8 + 7], "when to run"
+        for kind in KINDS:
+            if style[kind] and kind not in moved:
+                n = getattr(self, f"check_{kind}")(new, style[kind] == CHAOS, may_change)
+                assert n, f"{kind} changed nothing"
+                moved[kind] = n
         for name, b, a, allowed in zip(TABLES, old, new, may_change, strict=True):
-            changed = {i for i, (x, y) in enumerate(zip(b, a, strict=True)) if x != y} if b != a else set()
+            changed = {i for i, (x, y) in enumerate(zip(b, a[: len(b)], strict=True)) if x != y} if b != a else set()
             assert changed <= allowed, f"{name} changed at {sorted(changed - allowed)[:5]}"
         return moved, new
+
+    def check_prices(self, new, chaos, may_change):
+        old, changed = self.old[ITEMS], 0
+        for i in range(len(old) // 39):
+            at = i * 39 + 26
+            was, now = word(old, at), word(new[ITEMS], at)
+            if i in self.story or not was:
+                assert was == now, f"price of {i}"
+            assert percent(was, now, *((33, 300) if chaos else (70, 140)), 2, 9999), f"price of {i}: {was} {now}"
+            may_change[ITEMS] |= {at, at + 1}
+            changed += was != now
+        return changed
+
+    def check_start(self, new, chaos, may_change):
+        old, now = self.old[START], new[START]
+        given = [i for b, i in zip(old[10:20], now[10:20], strict=True) if b != i]
+        assert len(given) == len(set(given)) == 3 and not set(given) & (self.story | {0}), given
+        assert old[10:20].rstrip(b"\0") == now[10:20][: len(old[10:20].rstrip(b"\0"))], "lost something"
+        assert word(now, 4) < 1000 if chaos else 20 <= word(now, 4) <= 200
+        assert chaos or all(word(self.old[ITEMS], i * 39 + 26) <= 300 for i in given)
+        may_change[START] = {4, 5, *range(10, 20)}
+        return 3
+
+    def scaled(self, new, may_change, limits, fields):
+        """Enemies' numbers stay within limits(old row), and twins stay twins."""
+        changed, twins = 0, {}
+        for i in range(len(self.old[ENEMIES]) // 94):
+            was, now = (t[ENEMIES][i * 94 : i * 94 + 94] for t in (self.old, new))
+            low, high, cap = limits(was)
+            for at, size in fields:
+                b, a = (int.from_bytes(t[at : at + size], "little") for t in (was, now))
+                if was[55] in (0, 72, 73, 105):
+                    assert a == b, f"enemy {i} is not to be changed"
+                assert percent(b, a, low, high, 0, max(b, cap(size))), f"enemy {i} at {at}: {b} {a}"
+                assert b == a == 0 or a or size == 1, f"enemy {i} at {at} became 0"
+                changed += a != b
+                key = (was[1:27], was[54], b, at)
+                assert twins.setdefault(key, a) == a, f"enemy {i} differs from its twin"
+                may_change[ENEMIES] |= {i * 94 + at + n for n in range(size)}
+        return changed
+
+    def check_strength(self, new, chaos, may_change):
+        high = lambda e: 200 if chaos and word(e, 56) > 20 else 125  # noqa: E731
+        fields = [(33, 2), (56, 2), (58, 2), (60, 1)]
+        return self.scaled(new, may_change, lambda e: (50 if chaos else 80, high(e), lambda size: 9999), fields)
+
+    def check_rewards(self, new, chaos, may_change):
+        limits = (33, 300) if chaos else (70, 140)
+        return self.scaled(new, may_change, lambda e: (*limits, lambda size: 1 << 32), [(37, 4), (41, 2)])
+
+    def check_growth(self, new, chaos, may_change):
+        old, now = self.old[GROWTH], new[GROWTH]
+        for who in range(0, 28, 7):
+            if chaos:
+                assert sorted(old[who : who + 7]) == sorted(now[who : who + 7])
+        assert chaos or all(max(2, b * 0.66) <= a <= b * 1.5 for b, a in zip(old, now, strict=True))
+        assert max(now) <= max(old)
+        may_change[GROWTH] = set(range(28))
+        return sum(b != a for b, a in zip(old, now, strict=True))
+
+    def check_psi(self, new, chaos, may_change):
+        old, now, changed = self.old[PSI], new[PSI], 0
+        for at in (6, 7, 8):
+            rows = [(old[i], old[i + at], now[i + at]) for i in range(0, len(old), 15) if old[i]]
+            assert sorted(b for _, b, _ in rows) == sorted(a for *_, a in rows), "a level went missing"
+            for family, b, a in rows:
+                assert bool(b) == bool(a) and (family != 17 or a == b), "learns something new"
+                changed += a != b
+                if chaos:
+                    continue
+                assert max(a, b, 10) <= 2 * max(10, min(a, b)), (b, a)
+                assert all(a < a2 for f, b2, a2 in rows if f == family and b and b < b2), "beta before alpha"
+            may_change[PSI] |= {i + at for i in range(0, len(old), 15)}
+        return changed
+
+    def sprite(self, tables, number):
+        at = (word(tables[SPRITE_PTRS], number * 4) - 0x1A7F) & 0xFFFF
+        return tables[SPRITES][at : at + 41]
+
+    def check_party(self, new, chaos, may_change):
+        assert new[SPRITES].startswith(self.old[SPRITES]), "somebody else's pictures changed"
+        count = len(self.old[SPRITE_PTRS]) // 4
+        hostile = {word(self.old[ENEMIES], i * 94 + 30) for i in range(len(self.old[ENEMIES]) // 94)}
+        looks, palettes = [], set()
+        for ids in HEROES:
+            walk, climb = (self.sprite(new, i) for i in (ids[0], ids[-1]))
+            palettes.add(walk[3])
+            everyone = [i for i in range(33, count) if self.sprite(self.old, i)[:25] == walk[:25]]
+            assert len(walk) == 41 and everyone, "nobody has these pictures"
+            assert chaos or any(i not in hostile for i in everyone), "a fair hero looks like an enemy"
+            assert walk[25:41] == walk[13:17] * 2 + walk[21:25] * 2 and climb[9:41] == walk[9:13] * 8
+            for i in ids:
+                if i < count:
+                    assert self.sprite(self.old, i)[:3] == walk[:3], f"sprite {i} is another size"
+                    assert self.sprite(new, i) == (climb if 17 <= i <= 24 else walk)
+                    may_change[SPRITE_PTRS] |= {i * 4, i * 4 + 1}
+            looks.append(walk)
+        assert len(set(looks)) == 4 and len(palettes) == 1
+        return 4
+
+    def check_people(self, new, chaos, may_change):
+        heroes = {i for ids in HEROES for i in ids}
+        hostile = {word(self.old[ENEMIES], i * 94 + 30) for i in range(len(self.old[ENEMIES]) // 94)}
+        before, after = Counter(), Counter()
+        for i in range(len(self.old[SPRITE_PTRS]) // 4):
+            was, now = self.sprite(self.old, i), self.sprite(new, i)
+            pointers = [t[SPRITE_PTRS][i * 4 : i * 4 + 4] for t in (self.old, new)]
+            if i in heroes or pointers[0] == pointers[1]:
+                continue
+            assert was[:3] == now[:3] and was[4:8] == now[4:8], f"sprite {i} is another size"
+            assert len({now[at : at + 2] for at in range(9, 25, 2)}) == 8, f"sprite {i} can't walk"
+            assert i > 32 and (chaos or i not in hostile)
+            before[pointers[0]] += 1
+            after[pointers[1]] += 1
+            may_change[SPRITE_PTRS] |= {i * 4, i * 4 + 1}
+        assert before == after, "somebody went missing"
+        return sum(before.values())
+
+    def check_colors(self, new, chaos, may_change):
+        old, now, changed = self.old[ENEMIES], new[ENEMIES], 0
+        for at in range(0, len(old), 94):
+            if old[at + 55] in (0, 72, 73, 105) or (old[at + 86] and not chaos):
+                assert old[at + 53] == now[at + 53]
+            changed += old[at + 53] != now[at + 53]
+            may_change[ENEMIES].add(at + 53)
+        assert set(old[53::94]) >= set(now[53::94])
+        return changed
+
+    def check_backgrounds(self, new, chaos, may_change):
+        old, now, changed = self.old[BACKGROUNDS], new[BACKGROUNDS], 0
+        rows = lambda t: [t[i : i + 4] for i in range(0, len(t), 4)]  # noqa: E731
+        assert Counter(rows(old)) == Counter(rows(now))
+        for i, (b, a) in enumerate(zip(rows(old), rows(now), strict=True)):
+            if b != a:
+                fighters = [self.old[ENEMIES][e * 94 : e * 94 + 94] for _, e in self.group(i)]
+                assert not any(e[55] in (0, 72, 73, 105) or (e[86] and not chaos) for e in fighters), i
+                changed += 1
+                may_change[BACKGROUNDS] |= set(range(i * 4, i * 4 + 4))
+        return changed
+
+    def check_music(self, new, chaos, may_change):
+        becomes, battles = {}, {*range(96, 105), 141, 148}
+        tracks = [(t[MUSIC][2::4], t[ENEMIES][55::94]) for t in (self.old, new)]
+        for b, a in zip(*(area + fight for area, fight in tracks), strict=True):
+            assert becomes.setdefault(b, a) == a, "a song became two"
+            assert chaos or (a in battles) == (b in battles)
+        assert len(set(becomes.values())) == len(becomes), "two songs became one"
+        for still in (0, *range(30, 40), 42, 69, 70, 72, 73, 105, *range(160, 170)):
+            assert becomes.get(still, still) == still, f"song {still} changed"
+        may_change[MUSIC] = set(range(2, len(self.old[MUSIC]), 4))
+        may_change[ENEMIES] |= set(range(55, len(self.old[ENEMIES]), 94))
+        return sum(b != a for b, a in becomes.items())
 
     def check_story(self):
         """Every item a script looks for, takes or compares is on the list."""
@@ -181,35 +382,47 @@ def run(job):
     game = Game(library, name)
     totals = Counter()
     for seed in range(start, start + count):
-        mask = 15 if seed % 3 else random.Random(seed).randrange(1, 16)  # noqa: S311
-        options = Options(seed * 7919 % (1 << 28), *(bool(mask >> i & 1) for i in range(4)), seed & 1, game.redux)
-        moved, _ = game.check(options)
-        for key, n in moved.items():
-            assert n > 20, (key, n)
-            totals[key, "wild" if options.wild else "fair"] += n
-            totals[key, "wild" if options.wild else "fair", "runs"] += 1
+        rng = random.Random(seed)  # noqa: S311
+        styles = [rng.randrange(3) for _ in KINDS] if seed % 3 == 0 else [1 + seed % 2] * len(KINDS)
+        chosen = options(seed * 7919 % SEEDS, game.redux, **dict(zip(KINDS, styles, strict=True)))
+        moved, _ = game.check(chosen)
+        for kind, n in moved.items():
+            key = (kind, ("off", "fair", "chaos")[styles[KINDS.index(kind)]])
+            totals[key] += n
+            totals[(*key, "runs")] += 1
     return totals
+
+
+def check_alone(game):
+    """A kind does the same whatever else is on, so nothing can be stuck to anything else."""
+    for style in (FAIR, CHAOS):
+        for kind in KINDS:
+            game.check(options(99, game.redux, **{kind: style}))
+    everything = game.shuffle(options(99, game.redux, CHAOS))
+    for kind, table in (("presents", NPCS), ("shops", STORES), ("psi", PSI), ("backgrounds", BACKGROUNDS)):
+        assert game.shuffle(options(99, game.redux, **{kind: CHAOS}))[table] == everything[table], kind
 
 
 def check_codes(library):
     lib = ctypes.CDLL(library)
     lib.randomizer_parse.restype = ctypes.c_bool
-    out = ctypes.create_string_buffer(10)
+    out = ctypes.create_string_buffer(15)
     rng = random.Random(1)  # noqa: S311
+    letter = "[0-9A-HJKMNP-TV-Z]"
     slips = 0
     for _ in range(20000):
-        a = Options(rng.randrange(1 << 28), *(rng.random() < 0.5 for _ in range(6)))
+        a = options(rng.randrange(SEEDS), rng.random() < 0.5, **{k: rng.randrange(3) for k in KINDS})
         lib.randomizer_code(ctypes.byref(a), out)
         code = out.value.decode()
-        assert re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}", code), code
+        assert re.fullmatch(f"{letter}{{4}}-{letter}{{4}}-{letter}{{4}}", code), code
         for typed in (code, code.lower().replace("-", ""), code.replace("0", "o").replace("1", "l")):
             b = Options()
             assert lib.randomizer_parse(typed.encode(), ctypes.byref(b)) and bytes(a) == bytes(b), typed
-        at = rng.choice([0, 1, 2, 3, 5, 6, 7, 8])
+        at = rng.choice([i for i in range(14) if i not in (4, 9)])
         wrong = code[:at] + rng.choice("0123456789ABCDEFGHJKMNPQRSTVWXYZ".replace(code[at], "")) + code[at + 1 :]
         slips += lib.randomizer_parse(wrong.encode(), ctypes.byref(b))
     assert slips < 20000 / 12, slips  # one in 16 slips through
-    for bad in ("", "ABCD", "ABCD-EFGH-1", "UUUU-UUUU", "ABC!-EFGH"):
+    for bad in ("", "ABCD", "ABCD-EFGH", "ABCD-EFGH-ABCD-1", "UUUU-UUUU-UUUU", "ABC!-EFGH-ABCD"):
         assert not lib.randomizer_parse(bad.encode(), ctypes.byref(Options())), bad
 
 
@@ -228,7 +441,8 @@ def main():
     for name in KNOWN:
         game = Game(library, name)
         game.check_story()
-        styles = [game.check(Options(12345, True, True, True, True, wild, game.redux))[1] for wild in (False, True)]
+        check_alone(game)
+        styles = [game.check(options(12345, game.redux, style))[1] for style in (FAIR, CHAOS)]
         digest = hashlib.sha256(b"".join(styles[0] + styles[1])).hexdigest()[:16]
         assert digest == KNOWN[name], f"{name}: seed 12345 now gives another game ({digest})"
     workers = os.cpu_count() or 1

@@ -30,7 +30,8 @@ int backups_list(SaveBackup *out, int max);
 bool backups_restore(const char *file);
 /* The folder with the save and its backups */
 void backups_open_folder(void);
-/* Show a folder in the desktop's file manager. Takes a full path. */
+/* Show a folder in the desktop's file manager, or a file in its own program.
+ * Takes a full path. */
 void open_folder(const char *folder);
 
 /* Windows releases up to 0.6.1 kept the EarthBound save beside the game. Copy

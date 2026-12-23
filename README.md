@@ -36,8 +36,9 @@ first time you start. No ROM is included.
 - **Save states.** Four slots and a quick save, alongside the game's own saves.
 - **Save backups.** Dated copies of your in-game saves, and a menu to go back to one.
 - **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
-- **Randomizer.** Shuffle presents, shops, enemy drops and wild enemies in either
-  game, and share a short code so a friend can play the same adventure.
+- **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
+  in either game, each as much as you like, and share a code so a friend can play
+  the same adventure.
 - **Museum.** Browse the characters, objects and battle art of both games, and
   play their music.
 - **Optional extras.** A run button, faster text, fast-forward, one-button talk

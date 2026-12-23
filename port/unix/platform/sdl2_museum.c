@@ -87,6 +87,15 @@ static void replace_all(char *name, const char *from, const char *to) {
     SDL_strlcpy(name, out, NAME_SIZE);
 }
 
+bool museum_sprite_name(int id, bool redux, char *name) {
+    if (id < 0 || id >= (int)SDL_arraysize(sprite_names) || !sprite_names[id])
+        return false;
+    SDL_strlcpy(name, sprite_names[id], NAME_SIZE);
+    if (redux)
+        replace_all(name, "Pokey", "Porky");
+    return true;
+}
+
 static Entry *add(MuseumKind kind, int id, const char *name) {
     if (counts[kind] >= MAX_ENTRIES)
         return NULL;
@@ -152,13 +161,9 @@ static void load_characters(bool redux) {
         if (!character_picture(id, 2, 0, &picture) || blank(&picture))
             continue;
         char name[NAME_SIZE];
-        if (id < (int)SDL_arraysize(sprite_names) && sprite_names[id])
-            SDL_strlcpy(name, sprite_names[id], sizeof(name));
-        else
+        const bool captioned = museum_sprite_name(id, redux, name);
+        if (!captioned)
             SDL_snprintf(name, sizeof(name), "Sprite %d", id);
-        if (redux)
-            replace_all(name, "Pokey", "Porky");
-        const bool captioned = id < (int)SDL_arraysize(sprite_names) && sprite_names[id];
         add(LISTED(id, party_sprites) ? MUSEUM_PARTY : LISTED(id, creature_sprites) ? MUSEUM_CREATURES :
             !captioned || LISTED(id, object_sprites) ? MUSEUM_OBJECTS : MUSEUM_PEOPLE, id, name);
     }
@@ -193,7 +198,7 @@ static void load_enemies(void) {
     }
 }
 
-static void load_music(bool redux) {
+void museum_song_name(int id, bool redux, char *name) {
     static const char *const spelling[][2] = {
         {"Nesss", "Ness's"}, {"Pokeys", "Pokey's"}, {"Paulas", "Paula's"}, {"Jackies", "Jackie's"},
         {"Neighbours", "Neighbor's"}, {"Dr Andonuts Lab", "Dr. Andonuts's Lab"}, {"Vs ", "Vs. "},
@@ -203,17 +208,21 @@ static void load_music(bool redux) {
         {"Soundstone Recording", "Sound Stone:"}, {"Soundstone", "Sound Stone"},
         {"Peaceful Rest Valley2", "Peaceful Rest Valley 2"},
     };
+    SDL_strlcpy(name, id >= 0 && id < MUSIC_TRACK_COUNT ? MUSIC_TRACK_NAMES[id] : "", NAME_SIZE);
+    for (size_t j = 0; j < SDL_arraysize(spelling); j++)
+        replace_all(name, spelling[j][0], spelling[j][1]);
+    if (redux)
+        replace_all(name, "Pokey", "Porky");
+}
+
+static void load_music(bool redux) {
     int songs = SDL_min(MUSIC_TRACK_COUNT, (int)(ASSET_SIZE(ASSET_MUSIC_DATASET_TABLE_BIN) / 3) + 1);
     for (int i = 0; i < songs * MUSEUM_SONG_GROUPS; i++) {
         const int id = i % songs; /* every group in turn */
         if (id == 0 || id == MUSIC_NONE2 || song_group(id) != i / songs)
             continue;
         char name[NAME_SIZE];
-        SDL_strlcpy(name, MUSIC_TRACK_NAMES[id], sizeof(name));
-        for (size_t j = 0; j < SDL_arraysize(spelling); j++)
-            replace_all(name, spelling[j][0], spelling[j][1]);
-        if (redux)
-            replace_all(name, "Pokey", "Porky");
+        museum_song_name(id, redux, name);
         add(MUSEUM_MUSIC, id, name);
     }
 }

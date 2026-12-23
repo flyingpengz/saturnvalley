@@ -2,18 +2,19 @@
 namespace {
 /* PAGE_RANDOM: New adventure, Enter a code, the adventures so far, Back */
 enum { RANDOM_NEW, RANDOM_ENTER, RANDOM_SAVED, RANDOM_VIEW = 4 };
-/* PAGE_RANDOM_NEW. Without Redux, Game is left out and the rest moves up. */
-enum { NEW_GAME, NEW_PRESENTS, NEW_SHOPS, NEW_DROPS, NEW_ENEMIES, NEW_STYLE, NEW_START, NEW_BACK, NEW_ROWS };
+/* PAGE_RANDOM_NEW: two columns with every kind and All of them, then one row with the rest */
+enum { NEW_ALL = RANDOM_KINDS, NEW_GAME, NEW_START, NEW_BACK, NEW_ROWS, NEW_LINES = (NEW_ALL + 1) / 2 };
+static_assert(NEW_LINES * 2 == NEW_ALL + 1, "both columns are full");
 /* PAGE_RANDOM_CODE: one row for each letter, then these */
-enum { CODE_LETTERS = RANDOMIZER_CODE_SIZE - 2, CODE_START = CODE_LETTERS, CODE_BACK, CODE_ROWS };
+enum { CODE_LETTERS = RANDOMIZER_LETTERS, CODE_START = CODE_LETTERS, CODE_BACK, CODE_ROWS };
 
 struct RandomPages {
     char saved[200][RANDOMIZER_CODE_SIZE] = {};
     int count = 0, top = 0;     /* adventures so far, and the first one in view */
     bool both = false;    /* Redux can be picked too */
     bool allowed = false; /* not when the launch names its own files */
-    RandomizerOptions next = {0, true, true, true, true, false, false};
-    char typed[CODE_LETTERS + 1] = "        ";
+    RandomizerOptions next = {};
+    char typed[CODE_LETTERS + 1] = "            ";
     char start[RANDOMIZER_CODE_SIZE] = ""; /* the adventure to play */
 } randoms;
 
@@ -23,47 +24,113 @@ const char *random_saved(int row) {
     row -= RANDOM_SAVED;
     return row >= 0 && row < random_view() ? randoms.saved[randoms.top + row] : nullptr;
 }
-int random_new_row(int row) { return row + !randoms.both; }
 
 int random_rows(int page) {
-    return page == PAGE_RANDOM ? RANDOM_SAVED + random_view() + 1 : page == PAGE_RANDOM_NEW ? NEW_ROWS - !randoms.both : (int)CODE_ROWS;
+    return page == PAGE_RANDOM ? RANDOM_SAVED + random_view() + 1 : page == PAGE_RANDOM_NEW ? (int)NEW_ROWS : (int)CODE_ROWS;
 }
 
 SDL_Rect random_item(int page, int row) {
     if (page == PAGE_RANDOM) {
         /* Gaps set the adventures and Back apart */
         const int gaps = (row >= RANDOM_SAVED && randoms.count) + (row >= RANDOM_SAVED + random_view());
-        return {44, 46 + 16*row + 5*gaps, 168, 16};
+        return {36, 46 + 16*row + 5*gaps, 184, 16};
     }
-    if (page == PAGE_RANDOM_NEW) return {44, 42 + 16*row + 4*(random_new_row(row) >= NEW_START), 168, 16};
-    if (row < CODE_LETTERS) return {36 + 22*row + 8*(row >= CODE_LETTERS/2), 78, 22, 48};
+    if (page == PAGE_RANDOM_NEW) {
+        if (row < NEW_GAME) return {10 + 119*(row / NEW_LINES), 41 + 15*(row % NEW_LINES), 117, 15};
+        const int x[] = {10, 129, 188, 246};
+        return {x[row - NEW_GAME], 164, x[row - NEW_GAME + 1] - x[row - NEW_GAME] - 1, 16};
+    }
+    if (row < CODE_LETTERS) return {24 + 16*row + 8*(row/4), 78, 16, 48};
     return {row == CODE_START ? 66 : 142, 144, 48, 20};
 }
 
-bool random_any(const RandomizerOptions &o) { return o.presents || o.shops || o.drops || o.enemies; }
-
-/* "Presents, shops and drops. Fair" */
-void random_describe(const RandomizerOptions &o, char *out, size_t size) {
-    const bool on[] = {o.presents, o.shops, o.drops, o.enemies};
-    int left = o.presents + o.shops + o.drops + o.enemies;
-    out[0] = 0;
-    if (left == 4) {
-        SDL_strlcpy(out, "Everything shuffled", size);
-    } else {
-        const char *names[] = {"presents", "shops", "drops", "enemies"};
-        for (int i = 0; i < 4; ++i) {
-            if (!on[i]) continue;
-            SDL_strlcat(out, names[i], size);
-            if (--left) SDL_strlcat(out, left == 1 ? " and " : ", ", size);
-        }
-        out[0] = (char)SDL_toupper(out[0]);
+/* Where the arrows go on the page with two columns */
+int random_step(int row, int move, int slide) {
+    if (row >= NEW_GAME) {
+        if (slide) return NEW_GAME + (row - NEW_GAME + slide + 3) % 3;
+        if (!move) return row;
+        const int column = row > NEW_GAME ? NEW_LINES : 0;
+        return column + (move < 0 ? NEW_LINES - 1 : 0);
     }
-    SDL_strlcat(out, o.wild ? ". Anything goes" : ". Fair", size);
+    if (slide) return (row + NEW_LINES) % (NEW_LINES * 2);
+    const int line = row % NEW_LINES + move;
+    if (line < 0 || line >= NEW_LINES) return row < NEW_LINES ? NEW_GAME : NEW_START;
+    return row + move;
+}
+
+/* How many kinds have each style */
+void random_tally(const RandomizerOptions &o, int out[RANDOM_STYLES]) {
+    out[RANDOM_OFF] = out[RANDOM_FAIR] = out[RANDOM_CHAOS] = 0;
+    for (uint8_t style : o.style) ++out[style];
+}
+bool random_any(const RandomizerOptions &o) {
+    int tally[RANDOM_STYLES];
+    random_tally(o, tally);
+    return tally[RANDOM_OFF] < RANDOM_KINDS;
+}
+/* The style of every kind, or -1 */
+int random_all(const RandomizerOptions &o) {
+    int tally[RANDOM_STYLES];
+    random_tally(o, tally);
+    return tally[o.style[0]] == RANDOM_KINDS ? o.style[0] : -1;
+}
+const char *random_style_name(int style) {
+    static const char *const names[] = {"Off", "Fair", "Chaos"};
+    return style < 0 ? "Mixed" : names[style];
+}
+
+/* Off, fair, chaos and round, for one kind or for all of them */
+void random_cycle(RandomizerOptions *o, int row) {
+    const int now = row == NEW_ALL ? random_all(*o) : o->style[row];
+    const uint8_t next = (uint8_t)((now + 1) % RANDOM_STYLES);
+    if (row != NEW_ALL) o->style[row] = next;
+    else SDL_memset(o->style, next, sizeof(o->style));
+}
+
+/* "4 fair, 2 chaos, 9 off" */
+void random_describe(const RandomizerOptions &o, char *out, size_t size) {
+    const int all = random_all(o);
+    if (all >= 0) {
+        SDL_snprintf(out, size, "Everything: %s", all == RANDOM_CHAOS ? "chaos" : all ? "fair" : "off");
+        return;
+    }
+    int tally[RANDOM_STYLES];
+    random_tally(o, tally);
+    const int order[] = {RANDOM_FAIR, RANDOM_CHAOS, RANDOM_OFF};
+    const char *const names[] = {"off", "fair", "chaos"};
+    out[0] = 0;
+    for (int style : order) {
+        if (!tally[style]) continue;
+        const size_t used = SDL_strlen(out);
+        SDL_snprintf(out + used, size - used, "%s%d %s", used ? ", " : "", tally[style], names[style]);
+    }
+}
+
+/* What a kind is, and what each style does to it */
+const char *random_kind_help(int kind, int style) {
+    static const char *const help[RANDOM_KINDS][RANDOM_STYLES] = {
+        {"What is inside presents and trash cans", "Presents hold things of similar worth", "Any present can hold anything"},
+        {"What shops sell", "Shops sell things of similar worth", "Any shop can sell anything"},
+        {"What things cost", "Prices go up or down a little", "From a third to three times the price"},
+        {"What enemies leave behind", "Enemies drop things of similar worth", "Any enemy can drop anything"},
+        {"What Ness has at the start", "Three cheap things and some money", "Three of anything, and up to $999"},
+        {"Which enemies you meet where", "Enemies of similar strength trade places", "Weaker and stronger ones trade too"},
+        {"HP, offense, defense and speed", "Up or down by a fifth or so", "From half to double, bosses too"},
+        {"What you win in battle", "A bit more or a bit less", "From a third to three times as much"},
+        {"Which stats grow the fastest", "Each a bit faster or slower", "Everyone's stats trade places"},
+        {"When PSI is learned", "Similar levels trade, alpha before beta", "Any of their PSI at any of their levels"},
+        {"Who the four look like", "Four people from around the world", "People, or even enemies"},
+        {"Who everyone else looks like", "People trade looks", "People and enemies trade looks"},
+        {"The colors of enemies in battle", "Enemies trade colors, bosses don't", "Bosses trade colors too"},
+        {"What battles look like", "Backgrounds trade places, not the bosses'", "Bosses' backgrounds trade too"},
+        {"What plays in places and battles", "Towns trade songs, and so do battles", "Battle songs in towns, and town songs in battles"},
+    };
+    return help[kind][style];
 }
 
 /* What the letters say so far. NULL when they are a code this copy can play. */
 const char *random_code_problem(bool redux_ready, RandomizerOptions *o) {
-    if (SDL_strchr(randoms.typed, ' ')) return "Eight letters and numbers";
+    if (SDL_strchr(randoms.typed, ' ')) return "Twelve letters and numbers";
     if (!randomizer_parse(randoms.typed, o)) return "There is a typo in this code";
     if (o->redux && !redux_ready) return "This one needs MaternalBound Redux";
     return nullptr;
@@ -82,15 +149,10 @@ void random_status(int page, int row, bool redux_ready, char *out, size_t size) 
                    row == RANDOM_ENTER ? "Play the same adventure as a friend" : "";
         }
     } else if (page == PAGE_RANDOM_NEW) {
-        switch (random_new_row(row)) {
-        case NEW_GAME: text = "Which game to shuffle"; break;
-        case NEW_PRESENTS: text = "What is inside presents and trash cans"; break;
-        case NEW_SHOPS: text = "What shops sell. Prices stay the same"; break;
-        case NEW_DROPS: text = "What enemies leave behind"; break;
-        case NEW_ENEMIES: text = "Which enemies you meet where"; break;
-        case NEW_STYLE: text = randoms.next.wild ? "Any item can turn up anywhere" : "Things trade places with similar things"; break;
-        case NEW_START: text = random_any(randoms.next) ? "Bosses and story items stay put" : "Turn something on first"; break;
-        }
+        text = row < NEW_ALL ? random_kind_help(row, randoms.next.style[row]) :
+               row == NEW_ALL ? "Change every one at once" :
+               row == NEW_GAME ? randoms.both ? "Which game to shuffle" : "Redux isn't set up yet" :
+               row == NEW_START ? random_any(randoms.next) ? "The story can always be finished" : "Turn something on first" : "";
     } else if (row != CODE_BACK) {
         text = random_code_problem(redux_ready, &o);
         if (!text) return random_describe(o, out, size);
@@ -155,6 +217,14 @@ void random_open(bool redux_ready) {
     randoms.next.redux = redux_ready && game_variant == GAME_REDUX;
     randoms.count = randomizer_list(randoms.saved, IM_ARRAYSIZE(randoms.saved));
     randoms.top = 0;
+    /* Start from what was picked last time */
+    static bool picked;
+    if (picked) return;
+    picked = true;
+    RandomizerOptions last;
+    const uint8_t usual[] = {RANDOM_PRESENTS, RANDOM_SHOPS, RANDOM_DROPS, RANDOM_ENEMIES};
+    if (randoms.count && randomizer_parse(randoms.saved[0], &last)) SDL_memcpy(randoms.next.style, last.style, sizeof(last.style));
+    else for (uint8_t kind : usual) randoms.next.style[kind] = RANDOM_FAIR;
 }
 } // namespace
 

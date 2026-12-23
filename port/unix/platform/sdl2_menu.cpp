@@ -2031,6 +2031,12 @@ static void draw_menu(void) {
             if (on("More")) {
                 update_rows();
 #ifndef __ANDROID__
+                if (randomizer_active()) {
+                    if (link_row("Spoilers", "Open..."))
+                        randomizer_open_spoilers();
+                    item_cursor();
+                    row_help("A text file with everything the randomizer changed in this adventure.");
+                }
                 if (link_row("Screenshots", "Open folder..."))
                     screenshot_open_folder();
                 item_cursor();

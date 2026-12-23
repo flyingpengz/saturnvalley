@@ -1,7 +1,9 @@
 /*
- * Randomizer: shuffles what presents hold, what shops sell, what enemies drop
- * and which wild enemies live where. It only trades places inside the game's
- * own tables, so everything that was in the game still is, somewhere.
+ * Randomizer: shuffles what presents hold, what shops sell, which wild enemies
+ * live where, what everyone looks like and more. Each kind of thing has a style
+ * of its own: off, fair or chaos. Nearly everything only trades places inside
+ * the game's own tables, so what was in the game still is, somewhere. Numbers
+ * such as prices are multiplied, within limits.
  *
  * Whatever the story asks for never moves, so every shuffle can be finished:
  * see story_item() and the group checks in randomizer.c.
@@ -22,15 +24,27 @@ extern "C" {
 #endif
 
 #define RANDOMIZER_VERSION 0u    /* 0 to 3 */
-#define RANDOMIZER_SEEDS (1u << 28)
-#define RANDOMIZER_CODE_SIZE 10  /* "K3F7-Q9TB" and its terminator */
+#define RANDOMIZER_SEEDS (1u << 25)
+#define RANDOMIZER_LETTERS 12
+#define RANDOMIZER_CODE_SIZE 15  /* "K3F7-Q9TB-20VX" and its terminator */
+
+/* What can be shuffled. A code has room for 16. */
+typedef enum {
+    RANDOM_PRESENTS, RANDOM_SHOPS, RANDOM_PRICES, RANDOM_DROPS, RANDOM_START,
+    RANDOM_ENEMIES, RANDOM_STRENGTH, RANDOM_REWARDS,
+    RANDOM_GROWTH, RANDOM_PSI, RANDOM_PARTY, RANDOM_PEOPLE, RANDOM_COLORS, RANDOM_BACKGROUNDS, RANDOM_MUSIC,
+    RANDOM_KINDS
+} RandomizerKind;
+enum { RANDOM_OFF, RANDOM_FAIR, RANDOM_CHAOS, RANDOM_STYLES };
 
 typedef struct {
-    uint32_t seed; /* below RANDOMIZER_SEEDS */
-    bool presents, shops, drops, enemies;
-    bool wild;     /* anything goes, instead of things of similar worth */
-    bool redux;    /* the game the code is for */
+    uint32_t seed;               /* below RANDOMIZER_SEEDS */
+    uint8_t style[RANDOM_KINDS]; /* off, fair or chaos */
+    bool redux;                  /* the game the code is for */
 } RandomizerOptions;
+
+/* "Wild enemies" */
+const char *randomizer_kind_name(RandomizerKind kind);
 
 void randomizer_code(const RandomizerOptions *options, char out[RANDOMIZER_CODE_SIZE]);
 /* Takes small letters, O for 0, I and L for 1, and a missing dash. False for a
@@ -44,7 +58,7 @@ typedef struct {
 
 /* The tables from the player's pack. Those marked with a star are changed. */
 typedef struct {
-    RandomizerTable items;          /* item_configuration_table */
+    RandomizerTable items;          /* item_configuration_table * */
     RandomizerTable npcs;           /* npc_config_table * */
     RandomizerTable stores;         /* store_table * */
     RandomizerTable enemies;        /* enemy_configuration_table * */
@@ -52,9 +66,17 @@ typedef struct {
     RandomizerTable groups;         /* enemy_battle_groups_table */
     RandomizerTable placement_ptrs; /* enemy_placement_groups_ptr_table */
     RandomizerTable placements;     /* enemy_placement_groups * */
-    RandomizerTable sprite_ptrs;    /* sprite_grouping_ptr_table */
-    RandomizerTable sprites;        /* sprite_grouping_data */
+    RandomizerTable sprite_ptrs;    /* sprite_grouping_ptr_table * */
+    RandomizerTable sprites;        /* sprite_grouping_data * */
+    RandomizerTable start;          /* initial_stats * */
+    RandomizerTable growth;         /* stats_growth_vars * */
+    RandomizerTable psi;            /* psi_ability_table * */
+    RandomizerTable backgrounds;    /* btl_entry_bg_table * */
+    RandomizerTable music;          /* overworld_event_music_table * */
 } RandomizerTables;
+
+/* The sprites grow: their table needs this many spare bytes after its size */
+#define RANDOMIZER_SPRITE_ROOM 512
 
 /* False, with nothing useful in the tables, if there is no memory for it */
 bool randomizer_shuffle(const RandomizerOptions *options, RandomizerTables *tables);

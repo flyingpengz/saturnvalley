@@ -9,6 +9,7 @@
  * the program with the code in SATURNVALLEY_ACTIVE, where the game's name goes. */
 
 #include <stdbool.h>
+#include <stdio.h>
 #include "game/randomizer.h"
 
 #ifdef __cplusplus
@@ -20,6 +21,10 @@ extern "C" {
 bool randomizer_begin(const char *code);
 /* Shuffle the loaded pack. After the mods, so they can be part of it. */
 bool randomizer_apply(void);
+/* randomizer_apply() writes what it changed to spoilers.txt, beside the save */
+void randomizer_spoilers(FILE *f, const RandomizerOptions *options, const RandomizerTables *before,
+                         const RandomizerTables *after);
+void randomizer_open_spoilers(void);
 /* The adventure being played, or NULL. Its code too. */
 const RandomizerOptions *randomizer_active(void);
 const char *randomizer_active_code(void);

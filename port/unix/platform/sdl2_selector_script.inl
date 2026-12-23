@@ -2,7 +2,8 @@
 // drives the game selector through real SDL events. One command per line:
 //   wait N | key NAME | mouse X Y | click X Y | vpad KIND|remove|CONTROL [VALUE]
 //   wheel N | copy TEXT (to the clipboard) | size W H | set KEY VALUE (this run only)
-//   shot FILE.bmp | state | song | random (the letters typed, the first adventure) | quit
+//   shot FILE.bmp | state | song | random (the letters typed, the first adventure) |
+//   styles (of a new adventure: one digit for each kind, 0 to 2, and its game) | quit
 // EB_SELECTOR_REDUX=missing|preview|native shows that card without the pack.
 // Used by tests/check_selector.py.
 namespace {
@@ -58,6 +59,13 @@ bool selector_script_step(int row, int page) {
         }
         if (!SDL_strcmp(cmd, "random")) { /* the letters typed, and the first adventure in view */
             printf("SELECTOR random %s,%s\n", randoms.typed, randoms.count ? randoms.saved[randoms.top] : "none");
+            fflush(stdout);
+            continue;
+        }
+        if (!SDL_strcmp(cmd, "styles")) {
+            printf("SELECTOR styles ");
+            for (uint8_t style : randoms.next.style) printf("%d", style);
+            printf(",%s\n", randoms.next.redux ? "redux" : "earthbound");
             fflush(stdout);
             continue;
         }
