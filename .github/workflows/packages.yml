@@ -55,7 +55,7 @@ jobs:
 
   mac:
     if: inputs.mac || github.event_name == 'push'
-    runs-on: macos-26 # Apple silicon
+    runs-on: xcode-27 # Apple silicon. In late 2026 the macos-15 and macos-26 pools often have no machines
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
