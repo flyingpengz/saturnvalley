@@ -1161,11 +1161,6 @@ static int32_t adjust_position(int16_t direction, uint16_t surface_flags,
         delta = speed;
     }
 
-    /* QOL run button: double the step while walking normally (not in demos,
-     * on stairs, ladders, the bicycle or while locked by a scene). */
-    if (qol_run_held && ws == WALKING_STYLE_NORMAL && !ow.demo_frames_left)
-        delta *= 2;
-
     /* ADD_INT_ASSIGN wraps the fixed-point position modulo 32 bits. */
     uint32_t result_bits = (uint32_t)pos + (uint32_t)delta;
     int32_t result;
@@ -1479,80 +1474,12 @@ void check_hotspot_exit(uint16_t hotspot_idx) {
 }
 
 /*
- * update_overworld_player_input — handle d-pad movement for normal walking.
+ * step_leader — move the leader one step, if the tiles and NPCs allow it.
  *
- * Port of UPDATE_OVERWORLD_PLAYER_INPUT (asm/overworld/update_overworld_player_input.asm).
- * Reads d-pad input, converts to direction, applies speed tables,
- * checks collision, and updates leader position in game_state.
- *
- * Called from update_leader_movement() for non-bicycle, non-escalator
- * walking styles.
+ * Lines 105-225 of UPDATE_OVERWORLD_PLAYER_INPUT. Returns whether the leader
+ * moved.
  */
-static void update_overworld_player_input(void) {
-    /* Line 14: Clear leader_moved */
-    game_state.leader_moved = 0;
-
-    /* Lines 15-17: Mushroomization d-pad swap */
-    if (ow.mushroomized_walking_flag)
-        mushroomization_movement_swap();
-
-    /* Lines 19-22: Map d-pad to direction using walking_style */
-    int16_t direction = map_input_to_direction(game_state.walking_style);
-
-    /* Lines 24-38: Battle swirl countdown */
-    if (ow.battle_swirl_countdown) {
-        ow.battle_swirl_countdown--;
-        if (ow.battle_swirl_countdown == 0) {
-            ow.battle_mode = 0xFFFF; /* -1: trigger battle; no NPC check */
-            return;
-        }
-        npc_collision_check(game_state.leader_x_coord,
-                           game_state.leader_y_coord,
-                           game_state.current_party_members);
-        return;
-    }
-
-    /* Lines 40-47: No direction input → return */
-    if (direction == -1) {
-        npc_collision_check(game_state.leader_x_coord,
-                           game_state.leader_y_coord,
-                           game_state.current_party_members);
-        return;
-    }
-
-    /* Lines 48-98: Direction forcing for STAIRS walking style.
-     * Assembly compares walking_style == 13 (STAIRS). When on stairs,
-     * the input direction is forced to diagonal and facing is set.
-     * STAIRS_DIRECTION 0x0100 and 0x0200 both use the "up/right" path;
-     * other values use the "down/left" path. */
-    if (game_state.walking_style == WALKING_STYLE_STAIRS) {
-        if (ow.stairs_direction == 0x0100 || ow.stairs_direction == 0x0200) {
-            /* Force UP_RIGHT (1) or DOWN_LEFT (5) */
-            if (direction > 3)
-                direction = 5;
-            else
-                direction = 1;
-        } else {
-            /* Force DOWN_RIGHT (3) or UP_LEFT (7) */
-            if (((direction - 1) & 7) > 3)
-                direction = 7;
-            else
-                direction = 3;
-        }
-        /* Set facing based on forced direction (assembly lines 82-92) */
-        if ((uint16_t)direction >= 4)
-            game_state.leader_direction = 6;  /* LEFT */
-        else
-            game_state.leader_direction = 2;  /* RIGHT */
-    } else if (!(ow.player_movement_flags & 0x0001)) {
-        /* Normal direction update (assembly lines 93-98) */
-        game_state.leader_direction = (uint16_t)direction;
-    }
-
-    /* Lines 99-104: INC PLAYER_HAS_MOVED_SINCE_MAP_LOAD, set leader_moved */
-    ow.player_has_moved_since_map_load++;
-    game_state.leader_moved = 1;
-
+static bool step_leader(int16_t direction) {
     /* Lines 105-128: Load current position and apply speed adjustments.
      * game_state.leader_x_frac + leader_x_coord form a 32-bit fixed-point X.
      * game_state.leader_y_frac + leader_y_coord form a 32-bit fixed-point Y. */
@@ -1635,8 +1562,94 @@ static void update_overworld_player_input(void) {
         game_state.leader_x_coord = (uint16_t)((uint32_t)new_x >> 16);
         game_state.leader_y_frac = (uint16_t)(new_y & 0xFFFF);
         game_state.leader_y_coord = (uint16_t)((uint32_t)new_y >> 16);
-    } else {
+    }
+    return can_move != 0;
+}
+
+/*
+ * update_overworld_player_input — handle d-pad movement for normal walking.
+ *
+ * Port of UPDATE_OVERWORLD_PLAYER_INPUT (asm/overworld/update_overworld_player_input.asm).
+ * Reads d-pad input, converts to direction, applies speed tables,
+ * checks collision, and updates leader position in game_state.
+ *
+ * Called from update_leader_movement() for non-bicycle, non-escalator
+ * walking styles.
+ */
+static void update_overworld_player_input(void) {
+    /* Line 14: Clear leader_moved */
+    game_state.leader_moved = 0;
+
+    /* Lines 15-17: Mushroomization d-pad swap */
+    if (ow.mushroomized_walking_flag)
+        mushroomization_movement_swap();
+
+    /* Lines 19-22: Map d-pad to direction using walking_style */
+    int16_t direction = map_input_to_direction(game_state.walking_style);
+
+    /* Lines 24-38: Battle swirl countdown */
+    if (ow.battle_swirl_countdown) {
+        ow.battle_swirl_countdown--;
+        if (ow.battle_swirl_countdown == 0) {
+            ow.battle_mode = 0xFFFF; /* -1: trigger battle; no NPC check */
+            return;
+        }
+        npc_collision_check(game_state.leader_x_coord,
+                           game_state.leader_y_coord,
+                           game_state.current_party_members);
+        return;
+    }
+
+    /* Lines 40-47: No direction input → return */
+    if (direction == -1) {
+        npc_collision_check(game_state.leader_x_coord,
+                           game_state.leader_y_coord,
+                           game_state.current_party_members);
+        return;
+    }
+
+    /* Lines 48-98: Direction forcing for STAIRS walking style.
+     * Assembly compares walking_style == 13 (STAIRS). When on stairs,
+     * the input direction is forced to diagonal and facing is set.
+     * STAIRS_DIRECTION 0x0100 and 0x0200 both use the "up/right" path;
+     * other values use the "down/left" path. */
+    if (game_state.walking_style == WALKING_STYLE_STAIRS) {
+        if (ow.stairs_direction == 0x0100 || ow.stairs_direction == 0x0200) {
+            /* Force UP_RIGHT (1) or DOWN_LEFT (5) */
+            if (direction > 3)
+                direction = 5;
+            else
+                direction = 1;
+        } else {
+            /* Force DOWN_RIGHT (3) or UP_LEFT (7) */
+            if (((direction - 1) & 7) > 3)
+                direction = 7;
+            else
+                direction = 3;
+        }
+        /* Set facing based on forced direction (assembly lines 82-92) */
+        if ((uint16_t)direction >= 4)
+            game_state.leader_direction = 6;  /* LEFT */
+        else
+            game_state.leader_direction = 2;  /* RIGHT */
+    } else if (!(ow.player_movement_flags & 0x0001)) {
+        /* Normal direction update (assembly lines 93-98) */
+        game_state.leader_direction = (uint16_t)direction;
+    }
+
+    /* Lines 99-104: INC PLAYER_HAS_MOVED_SINCE_MAP_LOAD, set leader_moved */
+    ow.player_has_moved_since_map_load++;
+    game_state.leader_moved = 1;
+
+    /* Lines 105-225: Take the step. */
+    if (!step_leader(direction)) {
         game_state.leader_moved = 0;
+    } else if (qol_run_held && game_state.walking_style == WALKING_STYLE_NORMAL && !ow.demo_frames_left) {
+        /* QOL run button: a second step while walking normally (not in demos,
+         * on stairs, ladders, the bicycle or while locked by a scene). Two
+         * checked steps, not one long one, which can jump past the edge of a
+         * wall or slide into it. */
+        step_leader(direction);
     }
 
     /* Lines 226-243: Hotspot exit checks.
