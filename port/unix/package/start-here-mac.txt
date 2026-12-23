@@ -1,4 +1,4 @@
-SATURNVALLEY   /   Mac with Apple silicon (macOS 11 or later)
+SATURNVALLEY   /   @KIND@ (macOS 11 or later)
 
 1. Drag SaturnValley to your Applications folder.
 2. Open it. Because the app isn't registered with Apple, macOS blocks it

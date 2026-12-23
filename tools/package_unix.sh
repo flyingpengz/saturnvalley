@@ -11,7 +11,13 @@ set -euo pipefail
 
 version=${1:?usage: tools/package_unix.sh VERSION [OUT_DIR]}
 root=$(cd "$(dirname "$0")/.." && pwd)
+system=$(uname -s)
+machine=$(uname -m)
+# MAC_ARCH=x86_64 builds for Intel on an Apple silicon Mac. The setup tool then
+# needs Rosetta, because PyInstaller only packs the Python it runs in.
+arch=${MAC_ARCH:-$machine}
 work=$root/build/package
+[ "$arch" = "$machine" ] || work+=-$arch
 out=${2:-$work}
 prefix=$work/deps
 game=$work/game
@@ -29,9 +35,11 @@ LIBFUSE_SHA256=70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0
 SQUASHFUSE_VERSION=0.5.2
 SQUASHFUSE_SHA256=db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3
 
+mac_arch= # CMake only takes this on a Mac
+[ "$system" != Darwin ] || mac_arch=$arch
+
 mkdir -p "$work" "$out"
 out=$(cd "$out" && pwd)
-system=$(uname -s)
 
 fetch() { # URL FILE SHA256
     [ -f "$2" ] || curl -fsSL -o "$2" "$1"
@@ -55,7 +63,7 @@ build_deps() {
     local usb=(--disable-static) sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=ON)
     if [ "$system" = Darwin ]; then
         # pipe2 is new in macOS 27, and calling it crashes on older versions
-        usb=(--disable-shared ac_cv_func_pipe2=no)
+        usb=(--disable-shared ac_cv_func_pipe2=no --host="${arch/arm64/aarch64}-apple-darwin" CC="clang -arch $arch")
         sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=OFF -DCMAKE_SHARED_LINKER_FLAGS="-framework Security -framework IOKit -framework CoreFoundation")
     fi
     (cd "$work/libusb-$LIBUSB_VERSION" && ./configure -q --prefix="$prefix" "${usb[@]}" && make -s -j4 install)
@@ -63,6 +71,7 @@ build_deps() {
     # shellcheck disable=SC2016 # $ORIGIN is for the dynamic linker
     local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
         -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_INSTALL_RPATH='$ORIGIN'
+        -DCMAKE_OSX_ARCHITECTURES="$mac_arch"
         # SDL's error messages name its source files: leave out the builder's folders
         -DCMAKE_C_FLAGS="-ffile-prefix-map=$work/=" -DCMAKE_OBJC_FLAGS="-ffile-prefix-map=$work/=")
     cmake -S "$work/SDL" -B "$work/SDL/build" "${common[@]}" -DSDL_HIDAPI_LIBUSB=ON "${sdl[@]}" \
@@ -85,7 +94,7 @@ build_game() {
     fi
     cmake -S "$root/port/unix" -B "$game" -G Ninja -DCMAKE_BUILD_TYPE=Release -DEB_RUNTIME_ASSETS=ON -DEB_WERROR=OFF \
         -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH="$rpath" \
-        -DCMAKE_EXE_LINKER_FLAGS="$link"
+        -DCMAKE_EXE_LINKER_FLAGS="$link" -DCMAKE_OSX_ARCHITECTURES="$mac_arch"
     cmake --build "$game"
 }
 
@@ -94,8 +103,10 @@ build_setup_tool() {
         "$work/MaternalBound-Redux.bps" f36806e3f7c675b71321bbd102aa888df7b867380e78f67038a91d697a35eca1
     export UV_PROJECT_ENVIRONMENT=$work/venv
     cd "$root"
+    local python=3.12
+    [ "$arch" = "$machine" ] || python=cpython-3.12-macos-$arch-none
     "$work/venv/bin/python" --version >/dev/null 2>&1 ||
-        uv venv -q --clear --managed-python --python 3.12 "$work/venv"
+        uv venv -q --clear --managed-python --python "$python" "$work/venv"
     # ebtools takes its version from git, which a downloaded copy of the source lacks
     [ -e "$root/.git" ] || export SETUPTOOLS_SCM_PRETEND_VERSION=$version
     VIRTUAL_ENV=$work/venv uv pip install -q . pyinstaller
@@ -171,8 +182,7 @@ build_runtime() {
 }
 
 package_linux() {
-    local app=$work/AppDir arch
-    arch=$(uname -m)
+    local app=$work/AppDir
     [ "$arch" = x86_64 ] || { echo "Only x86_64 AppImages are set up" >&2; exit 1; }
     rm -rf "$app"
     mkdir -p "$app/usr/bin" "$app/usr/lib"
@@ -201,7 +211,8 @@ package_linux() {
 package_macos() {
     # Put together outside the source folder: iCloud keeps adding attributes to
     # files on the Desktop or in Documents, and codesign refuses those
-    local stage folder app
+    local stage folder app name=AppleSilicon kind="Mac with Apple silicon"
+    [ "$arch" = arm64 ] || { name=Intel; kind="Mac with an Intel processor"; }
     stage=$(mktemp -d)
     folder=$stage/SaturnValley
     app=$folder/SaturnValley.app
@@ -214,14 +225,14 @@ package_macos() {
     copy_licenses "$app/Contents/Resources/licenses"
     sed -e "s/@VERSION@/$version/" -e "s/@MACOS@/$MACOSX_DEPLOYMENT_TARGET/" "$package/Info.plist" >"$app/Contents/Info.plist"
     "$work/venv/bin/python" "$package/make_icon.py" "$app/Contents/Resources/SaturnValley.icns"
-    cp "$package/start-here-mac.txt" "$folder/START HERE.txt"
+    sed "s/@KIND@/$kind/" "$package/start-here-mac.txt" >"$folder/START HERE.txt"
     # Not xattr -r, which macOS 27 no longer has
     find "$app" -exec xattr -c {} +
     # Apple silicon only runs signed code. "-" is a signature without an identity.
     codesign --force --sign - "$app"/Contents/Frameworks/*.dylib
     codesign --force --sign - "$app"
     codesign --verify --deep --strict "$app"
-    local zip=$out/SaturnValley-Mac-arm64.zip
+    local zip=$out/SaturnValley-Mac-$name.zip
     rm -f "$zip"
     ditto -c -k --keepParent "$folder" "$zip"
     rm -rf "$work/SaturnValley"

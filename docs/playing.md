@@ -42,8 +42,10 @@ replace the AppImage with a newer one.
 
 ## Mac
 
-The app needs a Mac with Apple silicon and macOS 11 or later. It isn't
-registered with Apple, so macOS blocks it the first time:
+There are two downloads: one for Macs with Apple silicon (M1 and later) and one
+for Macs with an Intel processor. **Apple menu > About This Mac** says which you
+have. Both need macOS 11 or later. The app isn't registered with Apple, so macOS
+blocks it the first time:
 
 1. Drag SaturnValley to Applications and open it. Click **Done**.
 2. Open **System Settings > Privacy & Security**, scroll to **Security** and

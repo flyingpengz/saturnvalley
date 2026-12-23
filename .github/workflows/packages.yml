@@ -63,7 +63,7 @@ jobs:
       - run: tools/package_unix.sh "$VERSION" out
       - name: Open the finished app
         run: |
-          mkdir check && ditto -x -k out/SaturnValley-Mac-arm64.zip check
+          mkdir check && ditto -x -k out/SaturnValley-Mac-AppleSilicon.zip check
           app=check/SaturnValley/SaturnValley.app
           "$app/Contents/MacOS/SaturnValley" --profile-info
           "$app/Contents/MacOS/SaturnValley" --list-controllers
