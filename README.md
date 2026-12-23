@@ -29,6 +29,8 @@ first time you start. No ROM is included.
   menu. Each keeps its own saves, settings and mods.
 - **Widescreen.** Play in 16:9, 16:10, 18:10, 4:3, ultrawide or the original SNES
   picture, with an optional smooth camera.
+- **Screen effects.** An old TV, arcade or handheld look, curved glass, color
+  looks and a miniature look. All are off by default.
 - **Keyboard, mouse and controller.** Rebind everything, and see button prompts
   for Xbox, PlayStation, Switch or keyboard.
 - **Save states.** Four slots and a quick save, alongside the game's own saves.

@@ -1,6 +1,7 @@
 #include "platform/platform.h"
 #include "sdl2_profile.h"
 #include "sdl2_video.h"
+#include "sdl2_effects.h"
 #include "sdl2_audio.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
@@ -24,6 +25,7 @@
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
+static SDL_Texture *effects_tex; /* the frame while a screen effect is on */
 static int texture_w, texture_h; /* the size `texture` was made at */
 
 /* ---- Scaling to the window (sharp-bilinear) ----------------------------------
@@ -102,8 +104,9 @@ static uint32_t prof_frames;
  * match the normal BGR565 texture exactly (SDL_ConvertPixels per frame costs
  * ~1 ms per image; the table lookup is a few hundred microseconds). */
 static uint32_t *pixel_to_argb;
+static const uint32_t *picture_colours; /* it, or a screen effect's version of it */
 
-static bool create_smooth_textures(SDL_Renderer *r) {
+static bool create_colour_table(void) {
     if (!pixel_to_argb) {
         static uint16_t all[65536];
         for (int i = 0; i < 65536; i++)
@@ -112,9 +115,20 @@ static bool create_smooth_textures(SDL_Renderer *r) {
         if (!pixel_to_argb ||
             SDL_ConvertPixels(65536, 1, SDL_PIXELFORMAT_BGR565, all, sizeof(all),
                               SDL_PIXELFORMAT_ARGB8888, pixel_to_argb,
-                              65536 * sizeof(uint32_t)) != 0)
+                              65536 * sizeof(uint32_t)) != 0) {
+            free(pixel_to_argb);
+            pixel_to_argb = NULL;
             return false;
+        }
     }
+    if (!picture_colours)
+        picture_colours = pixel_to_argb;
+    return true;
+}
+
+static bool create_smooth_textures(SDL_Renderer *r) {
+    if (!create_colour_table())
+        return false;
     smooth_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888,
                                    SDL_TEXTUREACCESS_STREAMING,
                                    EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT * 2);
@@ -320,11 +334,24 @@ static void flash_update(void) {
     }
 }
 
+/* The layer's colour as the picture shows it: screen effects change colours */
+static void flash_shown_colour(uint8_t out[3]) {
+    memcpy(out, flash_colour, 3);
+    if (!picture_colours || picture_colours == pixel_to_argb)
+        return;
+    const uint32_t c = picture_colours[(flash_colour[2] >> 3) << 11 | (flash_colour[1] >> 2) << 5 | flash_colour[0] >> 3];
+    out[0] = (uint8_t)(c >> 16);
+    out[1] = (uint8_t)(c >> 8);
+    out[2] = (uint8_t)c;
+}
+
 static void flash_draw(SDL_Renderer *r, const SDL_Rect *full) {
     if (flash_alpha <= 0)
         return;
+    uint8_t c[3];
+    flash_shown_colour(c);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(r, flash_colour[0], flash_colour[1], flash_colour[2],
+    SDL_SetRenderDrawColor(r, c[0], c[1], c[2],
                            (uint8_t)SDL_roundf(flash_alpha * 255));
     SDL_RenderFillRect(r, full);
     SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
@@ -358,8 +385,8 @@ static void present_picture(SDL_Renderer *r, SDL_Texture *normal_tex, int k) {
         const pixel_t *p_src = &headless_fb[y * EB_VIEWPORT_WIDTH];
         const uint8_t *m = &party_mask[y * EB_VIEWPORT_WIDTH];
         for (int x = 0; x < EB_VIEWPORT_WIDTH; x++) {
-            scenery_row[x] = pixel_to_argb[s_src[x]];
-            party_row[x] = m[x] ? pixel_to_argb[p_src[x]] : 0;
+            scenery_row[x] = picture_colours[s_src[x]];
+            party_row[x] = m[x] ? picture_colours[p_src[x]] : 0;
         }
     }
     SDL_UnlockTexture(smooth_tex);
@@ -521,6 +548,10 @@ void platform_video_shutdown(void) {
     capture_out = NULL;
     free(pixel_to_argb);
     pixel_to_argb = NULL;
+    picture_colours = NULL;
+    effects_shutdown();
+    if (effects_tex) SDL_DestroyTexture(effects_tex);
+    effects_tex = NULL;
     menu_shutdown();
     if (prescale_tex) SDL_DestroyTexture(prescale_tex);
     prescale_tex = NULL;
@@ -551,6 +582,31 @@ static SDL_Rect output_rect(int ow, int oh) {
     return (SDL_Rect){(ow - w) / 2, (oh - h) / 2, w, h};
 }
 
+/* The frame in a screen effect's colours. Those can fall between the ones a
+ * 16-bit texture has, so it gets a 32-bit texture of its own. */
+static SDL_Texture *effects_picture(void) {
+    int w = 0, h = 0;
+    if (effects_tex)
+        SDL_QueryTexture(effects_tex, NULL, NULL, &w, &h);
+    if (w != EB_VIEWPORT_WIDTH || h != EB_VIEWPORT_HEIGHT) {
+        if (effects_tex)
+            SDL_DestroyTexture(effects_tex);
+        effects_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                        EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+    }
+    void *pixels;
+    int pitch;
+    if (!effects_tex || SDL_LockTexture(effects_tex, NULL, &pixels, &pitch) != 0)
+        return texture;
+    for (int y = 0; y < EB_VIEWPORT_HEIGHT; y++) {
+        uint32_t *row = (uint32_t *)((uint8_t *)pixels + (size_t)y * pitch);
+        for (int x = 0; x < EB_VIEWPORT_WIDTH; x++)
+            row[x] = picture_colours[headless_fb[y * EB_VIEWPORT_WIDTH + x]];
+    }
+    SDL_UnlockTexture(effects_tex);
+    return effects_tex;
+}
+
 /* Draw the frame to the window: nearest-neighbour into prescale_tex at the
  * whole-number factor prescale_n, then one linear pass to the output rect. */
 static void draw_game(void) {
@@ -562,7 +618,9 @@ static void draw_game(void) {
     /* Integer and nearest scaling: one nearest-neighbour copy. The smoothed
      * composite still goes through the prescale target (at the nearest
      * whole-number factor), as it needs a render target to draw into. */
-    bool direct = settings_get(SETTING_SCALING) != SCALING_SHARP_BILINEAR;
+    const bool effects = effects_active() && create_colour_table();
+    bool direct = settings_get(SETTING_SCALING) != SCALING_SHARP_BILINEAR && !effects;
+    picture_colours = effects ? effects_colours(pixel_to_argb) : pixel_to_argb;
 
     float need = fmaxf((float)dst.w / EB_VIEWPORT_WIDTH, (float)dst.h / EB_VIEWPORT_HEIGHT);
     int n = (int)ceilf(need - 0.001f);
@@ -587,10 +645,21 @@ static void draw_game(void) {
     }
 
     if (prescale_tex && SDL_SetRenderTarget(renderer, prescale_tex) == 0) {
-        present_to(renderer, texture, n);
+        present_to(renderer, effects && !smooth_pending ? effects_picture() : texture, n);
         SDL_SetRenderTarget(renderer, NULL);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
+        if (effects) {
+            EffectsPicture p = {.picture = prescale_tex, .dst = dst, .frame = headless_fb, .colours = picture_colours,
+                                .veil = flash_alpha};
+            flash_shown_colour(p.veil_colour);
+            if (smooth_pending) {
+                p.shift_x = smooth_frac_x / 65536.0f;
+                p.shift_y = smooth_frac_y / 65536.0f;
+            }
+            effects_draw(renderer, &p);
+            return;
+        }
         SDL_RenderCopy(renderer, prescale_tex, NULL, &dst);
         return;
     }
@@ -618,8 +687,11 @@ bool platform_video_pointer_to_game(int wx, int wy, int *gx, int *gy) {
     if (dst.w <= 0 || dst.h <= 0 || px < dst.x || py < dst.y ||
         px >= dst.x + dst.w || py >= dst.y + dst.h)
         return false;
-    int x = (int)((px - dst.x) * EB_VIEWPORT_WIDTH / dst.w);
-    int y = (int)((py - dst.y) * EB_VIEWPORT_HEIGHT / dst.h);
+    float fx = (px - dst.x) / dst.w, fy = (py - dst.y) / dst.h;
+    if (!effects_unbend(&fx, &fy))
+        return false;
+    int x = (int)(fx * EB_VIEWPORT_WIDTH);
+    int y = (int)(fy * EB_VIEWPORT_HEIGHT);
     if (x >= EB_VIEWPORT_WIDTH) x = EB_VIEWPORT_WIDTH - 1;
     if (y >= EB_VIEWPORT_HEIGHT) y = EB_VIEWPORT_HEIGHT - 1;
     *gx = x;
@@ -747,6 +819,7 @@ pixel_t *platform_video_get_framebuffer(void) {
 
 void platform_video_end_frame(void) {
     flash_update();
+    effects_frame();
     if (platform_headless) {
         if (capture_out) {
             uint64_t t0 = SDL_GetPerformanceCounter();

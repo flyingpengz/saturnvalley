@@ -66,6 +66,8 @@ static int confirm_slot, pending_slot, finished_slot;
 static bool confirm_load;
 static bool picking_item, focus_picker, focus_give_row; /* Cheats > Give item */
 static void item_picker_close(void);
+static bool choosing_effects, focus_effects, focus_effects_row; /* Video > Screen effects */
+static void effects_page_close(void);
 
 /* ---- EarthBound window colours ----
  * The menu uses the colours of the game's text windows for the current
@@ -702,6 +704,7 @@ void menu_set_open(bool want) {
 #endif
     focus_on_open = want;
     picking_item = focus_give_row = false;
+    choosing_effects = focus_effects_row = false;
     /* The pad press that opened the menu (Home, or a held trigger such as
      * fast-forward) must not also move it: no pad navigation until every
      * pad button is let go. */
@@ -804,6 +807,12 @@ bool menu_handle_event(const SDL_Event *event) {
             item_picker_close();
         return true;
     }
+    if (menu_open && choosing_effects && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+        event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            effects_page_close();
+        return true;
+    }
     ImGui_ImplSDL2_ProcessEvent(event);
     if (toggle) {
         menu_set_open(!menu_open);
@@ -821,7 +830,15 @@ bool menu_handle_event(const SDL_Event *event) {
     }
 }
 
+/* Set while a page shows its help itself instead of in a pop-up */
+static const char **page_help;
+
 static void tooltip(const SettingInfo *info) {
+    if (page_help) {
+        if (ImGui::IsItemHovered())
+            *page_help = info->help;
+        return;
+    }
     if (info->help && ImGui::BeginItemTooltip()) {
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 16);
         ImGui::TextUnformatted(info->help);
@@ -1209,6 +1226,16 @@ static void draw_item_picker(void) {
     ImGui::TextDisabled("%s", item_note[0] ? item_note : hint);
 }
 
+/* Start a pop-up on its last button. ImGui leaves the mark off after a click,
+ * and Enter does nothing without it. */
+static void focus_default_button(void) {
+    ImGui::SetItemDefaultFocus();
+    if (ImGui::IsWindowAppearing()) {
+        ImGui::SetNavCursorVisible(true);
+        ImGui::GetCurrentContext()->NavHighlightItemUnderNav = true;
+    }
+}
+
 static bool allow_setup;
 void menu_allow_setup(bool allow) { allow_setup = allow; }
 
@@ -1226,7 +1253,7 @@ static void restart_button(bool choose_game, bool setup = false) {
     ImGui::TextUnformatted("Unsaved progress will be lost.");
     if (ImGui::Button("Cancel"))
         ImGui::CloseCurrentPopup();
-    ImGui::SetItemDefaultFocus();
+    focus_default_button();
     item_cursor();
     ImGui::SameLine(0, ImGui::GetFontSize());
     if (ImGui::Button(setup ? "Open setup" : "Restart")) {
@@ -1296,7 +1323,7 @@ static void quit_button(void) {
     ImGui::TextUnformatted("Unsaved progress will be lost.");
     if (ImGui::Button("Cancel"))
         ImGui::CloseCurrentPopup();
-    ImGui::SetItemDefaultFocus();
+    focus_default_button();
     item_cursor();
     ImGui::SameLine(0, ImGui::GetFontSize());
     if (ImGui::Button("Quit")) {
@@ -1541,6 +1568,94 @@ static void draw_states(void) {
     }
 }
 
+/* ---- Video > Screen effects ----
+ * A narrow page at the left edge, so the game shows each change. */
+
+static void effects_page_close(void) {
+    choosing_effects = false;
+    focus_effects_row = focus_on_open = true;
+}
+
+/* The row on the Video page: what is on, and the way to the page */
+static void effects_row(void) {
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    if (ImGui::InvisibleButton("effects", ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav))
+        choosing_effects = focus_effects = true;
+    /* A window that comes back picks a row by itself first */
+    if (focus_effects_row && !ImGui::IsWindowAppearing()) {
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        focus_effects_row = false;
+    }
+    const int screen = settings_get(SETTING_EFFECT_SCREEN);
+    const bool other = settings_get(SETTING_EFFECT_COLOURS) || settings_get(SETTING_EFFECT_CURVE) ||
+                       settings_get(SETTING_EFFECT_MINIATURE);
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const ImU32 light = ImGui::GetColorU32(ImGuiCol_Text);
+    dl->AddText(p, light, "Screen effects");
+    dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), light,
+                screen ? settings_info(SETTING_EFFECT_SCREEN)->choices[screen] : other ? "On" : "Choose...");
+    item_cursor();
+}
+
+static void draw_effects_page(void) {
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float fs = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + fs * 0.5f, vp->GetCenter().y), ImGuiCond_Always, ImVec2(0, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(SDL_min(vp->Size.x - fs, fs * 15.5f), 0), ImGuiCond_Always);
+    if (focus_effects)
+        ImGui::SetNextWindowFocus();
+    if (ImGui::Begin("Screen effects", nullptr,
+                     ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+        cursor_drawn = false;
+        ImGui::TextDisabled("Screen effects");
+        ImGui::Separator();
+        ImGui::Spacing();
+        static const char *help = "";
+        page_help = &help;
+        for (int i = SETTING_EFFECT_SCREEN; i <= SETTING_EFFECT_MINIATURE; ++i) {
+            /* Strength belongs to the screen above it */
+            ImGui::BeginDisabled(i == SETTING_EFFECT_STRENGTH && !settings_get(SETTING_EFFECT_SCREEN));
+            setting_widget((SettingId)i);
+            ImGui::EndDisabled();
+            if (focus_effects) {
+                ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+                focus_effects = false;
+            }
+        }
+        page_help = nullptr;
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        /* Always three lines, so the page keeps its size */
+        const float help_top = ImGui::GetCursorPosY();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", help);
+        ImGui::PopStyleColor();
+        ImGui::SetCursorPosY(help_top + 3 * ImGui::GetTextLineHeightWithSpacing());
+        ImGui::Separator();
+        ImGui::Spacing();
+        if (ImGui::Button("Back"))
+            effects_page_close();
+        item_cursor();
+        ImGui::SameLine(0, fs);
+        if (ImGui::Button("All off"))
+            for (int i = SETTING_EFFECT_SCREEN; i <= SETTING_EFFECT_MINIATURE; ++i)
+                settings_set((SettingId)i, settings_default((SettingId)i));
+        item_cursor();
+        const ImGuiKey pad_back = ImGui::GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown
+                                                                             : ImGuiKey_GamepadFaceRight;
+        if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !ImGui::IsAnyItemActive() &&
+            (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) && ImGui::IsKeyPressed(pad_back, false))
+            effects_page_close();
+    }
+    ImGui::End();
+}
+
 static void draw_menu(void) {
     ImGuiViewport *vp = ImGui::GetMainViewport();
     // Anchor the tabs while switching between short and tall pages.
@@ -1594,11 +1709,15 @@ static void draw_menu(void) {
             ImGui::TextWrapped("Optional conveniences. With them off, it plays like the original.");
         if (enhancements && game_variant == GAME_REDUX && settings_used(SETTING_RUN_BUTTON))
             ImGui::TextWrapped("Redux's Guts, crying and Brain Stone fixes are always active.");
-        if (enhancements) {
+        // At 1x keep the actions on screen ahead of optional display details.
+        const bool compact = vp->Size.y < ImGui::GetFontSize() * 19;
+        const bool scrolls = enhancements || (compact && SDL_strcmp(tab, "Video") == 0);
+        if (scrolls) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
-                                    3 * ImGui::GetFrameHeightWithSpacing();
-            ImGui::BeginChild("EnhancementOptions", ImVec2(0, SDL_max(ImGui::GetFrameHeight(),
-                SDL_min(available, (settings_used(SETTING_RUN_BUTTON) ? 4 : 3) * ImGui::GetFrameHeightWithSpacing()))),
+                                    (enhancements ? 3 : 2) * ImGui::GetFrameHeightWithSpacing();
+            const int rows = !enhancements ? 9 : settings_used(SETTING_RUN_BUTTON) ? 4 : 3;
+            ImGui::BeginChild(enhancements ? "EnhancementOptions" : "VideoOptions",
+                ImVec2(0, SDL_max(ImGui::GetFrameHeight(), SDL_min(available, rows * ImGui::GetFrameHeightWithSpacing()))),
                 ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
         }
         int shown = 0;
@@ -1620,6 +1739,8 @@ static void draw_menu(void) {
                 shown++;
             }
         }
+        if (SDL_strcmp(tab, "Video") == 0)
+            effects_row();
 #ifdef EB_RUNTIME_ASSETS
         if (SDL_strcmp(tab, "Mods") == 0) {
             draw_mods();
@@ -1637,8 +1758,6 @@ static void draw_menu(void) {
             draw_controls();
             shown++;
         }
-        // At 1x keep the actions on screen ahead of optional display details.
-        const bool compact = vp->Size.y < ImGui::GetFontSize() * 19;
         if (!compact && SDL_strcmp(tab, "Video") == 0) {
             int rw, rh;
             viewport_requested(&rw, &rh);
@@ -1661,7 +1780,7 @@ static void draw_menu(void) {
                                     mode.w, mode.h,
                                     EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
         }
-        if (enhancements)
+        if (scrolls)
             ImGui::EndChild();
         if (shown == 0)
             ImGui::TextDisabled("Nothing here yet.");
@@ -1909,7 +2028,9 @@ void menu_render(void) {
     }
     if (menu_open)
         debug_pad_nav();
-    if (menu_open)
+    if (menu_open && choosing_effects)
+        draw_effects_page();
+    else if (menu_open)
         draw_menu();
     else if (hint)
         draw_hint();

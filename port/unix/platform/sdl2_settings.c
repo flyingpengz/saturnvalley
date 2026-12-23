@@ -23,6 +23,12 @@ static const char *const scaling_choices[SCALING_COUNT] = {
     "Sharp (fill screen)", "Integer only", "Nearest",
 };
 
+static const char *const screen_choices[SCREEN_COUNT] = {"Off", "Old TV", "Arcade", "Handheld"};
+static const char *const strength_choices[] = {"Light", "Normal", "Strong"};
+static const char *const colour_choices[COLOURS_COUNT] = {
+    "Original", "Vivid", "Warm", "Muted", "Black and white", "Green",
+};
+
 static const char *const aspect_choices[ASPECT_COUNT] = {
     "Original SNES", "Standard (4:3)", "Wide (16:10)", "Widescreen (16:9)",
     "Ultrawide (496x224)", "Wide (18:10)",
@@ -78,6 +84,17 @@ static const SettingInfo infos[SETTING_COUNT] = {
                                "Scroll the scenery by sub-pixels while walking (the original judders)"},
     [SETTING_REDUCE_FLASHING] = {"video.reduce_flashing", "Reduce flashing", "Video", SETTING_BOOL, 0, 0, 1, NULL,
                                  "Soften sudden flashes from battles, PSI and cutscenes. The game itself is unchanged"},
+    [SETTING_EFFECT_SCREEN] = {"effects.screen", "Screen", "Effects", SETTING_ENUM, SCREEN_PLAIN, 0, SCREEN_COUNT - 1,
+                               screen_choices, "Old TV is soft and glows. Arcade has sharp lines. "
+                               "Handheld has a fine grid. Best at 3x or larger."},
+    [SETTING_EFFECT_STRENGTH] = {"effects.strength", "Strength", "Effects", SETTING_ENUM, 1, 0, 2, strength_choices,
+                                 "How strongly the screen above shows."},
+    [SETTING_EFFECT_CURVE] = {"effects.curve", "Curved glass", "Effects", SETTING_BOOL, 0, 0, 1, NULL,
+                              "Bend the picture like the glass of an old TV."},
+    [SETTING_EFFECT_COLOURS] = {"effects.colors", "Colors", "Effects", SETTING_ENUM, COLOURS_ORIGINAL, 0,
+                                COLOURS_COUNT - 1, colour_choices, "Change the colors of the whole picture."},
+    [SETTING_EFFECT_MINIATURE] = {"effects.miniature", "Miniature", "Effects", SETTING_BOOL, 0, 0, 1, NULL,
+                                  "Blur near and far while you walk, so towns look like models. Text stays sharp."},
     [SETTING_MASTER_VOLUME] = {"audio.master_volume", "Master volume", "Audio", SETTING_INT, 100, 0, 100,
                                NULL, "Volume of music and sound effects together"},
     [SETTING_MUTE_IN_BACKGROUND] = {"audio.mute_in_background", "Mute in background", "Audio", SETTING_BOOL, 0, 0, 1,

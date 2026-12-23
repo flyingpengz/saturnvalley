@@ -25,6 +25,11 @@ typedef enum {
     SETTING_VSYNC,           /* bool */
     SETTING_SMOOTH_CAMERA,   /* bool: sub-pixel scenery scroll (presentation only) */
     SETTING_REDUCE_FLASHING, /* bool: soften sudden full-screen brightness changes (presentation only) */
+    SETTING_EFFECT_SCREEN,   /* enum ScreenEffect (sdl2_effects.h; F1 > Video > Screen effects) */
+    SETTING_EFFECT_STRENGTH, /* 0 light, 1 normal, 2 strong */
+    SETTING_EFFECT_CURVE,    /* bool: a curved picture with round corners */
+    SETTING_EFFECT_COLOURS,  /* enum ColourLook */
+    SETTING_EFFECT_MINIATURE, /* bool: blur the top and bottom, like a photo of a model */
     SETTING_MASTER_VOLUME,   /* int 0..100 (%) */
     SETTING_MUTE_IN_BACKGROUND, /* bool: silence while another window has focus */
     SETTING_STARTUP_JINGLE,
@@ -64,6 +69,24 @@ typedef enum {
 } ScalingMode;
 
 typedef enum {
+    SCREEN_PLAIN,
+    SCREEN_OLD_TV,           /* soft lines and a glow */
+    SCREEN_ARCADE,           /* sharp dark lines and colour stripes */
+    SCREEN_HANDHELD,         /* a grid between pixels */
+    SCREEN_COUNT
+} ScreenEffect;
+
+typedef enum {
+    COLOURS_ORIGINAL,
+    COLOURS_VIVID,
+    COLOURS_WARM,
+    COLOURS_MUTED,
+    COLOURS_GREY,
+    COLOURS_GREEN,
+    COLOURS_COUNT
+} ColourLook;
+
+typedef enum {
     ASPECT_ORIGINAL,         /* 256x224: the SNES picture */
     ASPECT_4_3,              /* 320x240 */
     ASPECT_16_10,            /* 384x240 */
@@ -93,7 +116,7 @@ typedef enum { SETTING_BOOL, SETTING_INT, SETTING_ENUM } SettingType;
 typedef struct {
     const char *key;            /* "section.name" in settings.ini */
     const char *label;          /* shown in the menu */
-    const char *tab;            /* menu tab: "Video", "Audio", "Enhancements", "Cheats" */
+    const char *tab;            /* menu tab: "Video", "Effects", "Audio"... */
     SettingType type;
     int def, min, max;          /* bool: 0..1; enum: 0..count-1 */
     const char *const *choices; /* enum labels (NULL otherwise) */

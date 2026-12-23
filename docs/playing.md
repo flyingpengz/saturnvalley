@@ -148,6 +148,18 @@ mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
 
 The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
+**F1 > Video > Screen effects** changes how the picture looks. Everything there is
+off by default, and the page sits at the side so you can watch the game while you
+choose. Effects can be combined, and each game remembers its own.
+
+- **Screen** is **Old TV** (soft lines and a glow), **Arcade** (sharp, dark lines)
+  or **Handheld** (a fine grid). **Strength** sets how much it shows. The lines need
+  a window of 3x or more and look best in fullscreen.
+- **Curved glass** bends the picture and rounds its corners.
+- **Colors** is Original, Vivid, Warm, Muted, Black and white or Green.
+- **Miniature** blurs the top and bottom while you walk, so towns look like models.
+  It waits while text, a menu or a battle is on screen.
+
 **F1 > Enhancements** has optional conveniences for EarthBound. All but Start
 pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.

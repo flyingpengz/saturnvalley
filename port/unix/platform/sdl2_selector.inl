@@ -767,6 +767,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 const SDL_Keycode key = e.key.keysym.sym;
                 move = (key == SDLK_DOWN) - (key == SDLK_UP);
                 slide = (key == SDLK_RIGHT) - (key == SDLK_LEFT);
+            } else if (e.type == SDL_KEYDOWN &&
+                       (bindings_key_is(ACT_FULLSCREEN, e.key.keysym.scancode) ||
+                        (e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT)))) {
+                platform_video_toggle_fullscreen();
+                continue;
             } else if (e.type == SDL_KEYDOWN) {
                 prompt = PROMPT_KEYS;
                 switch (e.key.keysym.sym) {
