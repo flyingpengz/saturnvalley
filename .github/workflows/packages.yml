@@ -39,7 +39,7 @@ jobs:
       - name: Install build deps
         run: >
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends
-          clang cmake ninja-build pkg-config squashfs-tools libudev-dev libasound2-dev libpulse-dev
+          clang cmake ninja-build pkg-config squashfs-tools meson autoconf automake libtool libzstd-dev zlib1g-dev libudev-dev libasound2-dev libpulse-dev
           libpipewire-0.3-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
           libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev
           libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev

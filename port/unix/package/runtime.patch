@@ -1,0 +1,45 @@
+diff --git a/src/runtime/runtime.c b/src/runtime/runtime.c
+index 2ebb3c8..514ba2b 100644
+--- a/src/runtime/runtime.c
++++ b/src/runtime/runtime.c
+@@ -645,7 +645,7 @@ mkdir_p(const char* const path) {
+             /* Temporarily truncate */
+             *p = '\0';
+ 
+-            if (mkdir(_path, 0755) != 0) {
++            if (mkdir(_path, 0700) != 0) {
+                 if (errno != EEXIST)
+                     return -1;
+             }
+@@ -654,7 +654,7 @@ mkdir_p(const char* const path) {
+         }
+     }
+ 
+-    if (mkdir(_path, 0755) != 0) {
++    if (mkdir(_path, 0700) != 0) {
+         if (errno != EEXIST)
+             return -1;
+     }
+@@ -1786,11 +1786,21 @@ int main(int argc, char* argv[]) {
+         close(keepalive_pipe[1]);
+ 
+         /* Pause until mounted */
+-        read(keepalive_pipe[0], &c, 1);
++        const bool mounted = read(keepalive_pipe[0], &c, 1) > 0;
+ 
+         /* Fuse process has now daemonized, reap our child */
+         waitpid(pid, NULL, 0);
+ 
++        /* No usable FUSE: start over, unpacking to a temporary folder instead */
++        if (!mounted && !(arg && strcmp(arg, "appimage-mount") == 0)) {
++            rmdir(mount_dir);
++            fprintf(stderr, "Unpacking to a temporary folder instead.\n");
++            setenv("APPIMAGE_EXTRACT_AND_RUN", "1", 1);
++            execv("/proc/self/exe", argv);
++            perror("execv error");
++            exit(EXIT_EXECERROR);
++        }
++
+         dir_fd = open(mount_dir, O_RDONLY);
+         if (dir_fd == -1) {
+             perror("open dir error");

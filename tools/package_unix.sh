@@ -24,7 +24,10 @@ LIBUSB_VERSION=1.0.29
 LIBUSB_SHA256=5977fc950f8d1395ccea9bd48c06b3f808fd3c2c961b44b0c2e6e29fc3a70a85
 REDUX_COMMIT=ee106660fd44e0212642a49b3b4c9860fbc59fe1
 RUNTIME_VERSION=20251108
-RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+LIBFUSE_VERSION=3.15.0
+LIBFUSE_SHA256=70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0
+SQUASHFUSE_VERSION=0.5.2
+SQUASHFUSE_SHA256=db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3
 
 mkdir -p "$work" "$out"
 out=$(cd "$out" && pwd)
@@ -115,6 +118,53 @@ copy_licenses() { # DIR
     cp "$work/libusb-$LIBUSB_VERSION/COPYING" "$1/libusb.txt"
 }
 
+# The program at the front of an AppImage, which mounts the rest of the file. The
+# published one gives up on systems without FUSE. runtime.patch makes it unpack
+# itself to a temporary folder there. Built as upstream's scripts/ do.
+build_runtime() {
+    local src=$work/type2-runtime static=$work/runtime-deps
+    [ -f "$work/runtime" ] && [ "$work/runtime" -nt "$package/runtime.patch" ] && return
+    rm -rf "$src" "$static"
+    git clone -q -c advice.detachedHead=false --depth 1 --branch "$RUNTIME_VERSION" \
+        https://github.com/AppImage/type2-runtime.git "$src"
+    git -C "$src" apply "$package/runtime.patch"
+    fetch "https://github.com/libfuse/libfuse/releases/download/fuse-$LIBFUSE_VERSION/fuse-$LIBFUSE_VERSION.tar.xz" \
+        "$work/fuse.tar.xz" "$LIBFUSE_SHA256"
+    fetch "https://github.com/vasi/squashfuse/archive/$SQUASHFUSE_VERSION.tar.gz" \
+        "$work/squashfuse.tar.gz" "$SQUASHFUSE_SHA256"
+    rm -rf "$work/fuse-$LIBFUSE_VERSION" "$work/squashfuse-$SQUASHFUSE_VERSION"
+    tar -xf "$work/fuse.tar.xz" -C "$work"
+    tar -xf "$work/squashfuse.tar.gz" -C "$work"
+    (
+        cd "$work/fuse-$LIBFUSE_VERSION"
+        patch -p1 <"$src/patches/libfuse/mount.c.diff"
+        meson setup build --prefix="$static" --libdir=lib --buildtype=release --default-library=static \
+            -Dutils=false -Dexamples=false -Dtests=false
+        ninja -C build install
+    )
+    export PKG_CONFIG_PATH=$static/lib/pkgconfig
+    (
+        cd "$work/squashfuse-$SQUASHFUSE_VERSION"
+        ./autogen.sh
+        CFLAGS="-Os -ffunction-sections -fdata-sections" ./configure --prefix="$static" --disable-shared \
+            --disable-demo --without-xz --without-lzo --without-lz4
+        make -j4 install
+        mkdir -p "$static/include/squashfuse"
+        cp ./*.h "$static/include/squashfuse/"
+    )
+    (
+        cd "$src/src/runtime"
+        clang -std=gnu99 -Os -D_FILE_OFFSET_BITS=64 "-DGIT_COMMIT=\"$RUNTIME_VERSION-saturnvalley\"" \
+            -T data_sections.ld -ffunction-sections -fdata-sections -Wl,--gc-sections -static -Wall \
+            -I"$static/include" -I"$static/include/squashfuse" -I"$static/include/fuse3" runtime.c -L"$static/lib" \
+            -lsquashfuse -lsquashfuse_ll -lzstd -lz -lfuse3 -lpthread -ldl -o "$work/runtime.new"
+    )
+    strip "$work/runtime.new"
+    # AppImage's own marker, which has to go in after strip
+    printf 'AI\002' | dd of="$work/runtime.new" bs=1 count=3 seek=8 conv=notrunc status=none
+    mv "$work/runtime.new" "$work/runtime"
+}
+
 package_linux() {
     local app=$work/AppDir arch
     arch=$(uname -m)
@@ -127,13 +177,14 @@ package_linux() {
     cp -L "$prefix"/lib/{libSDL2-2.0.so.0,libSDL3.so.0,libusb-1.0.so.0} "$app/usr/lib/"
     strip "$app"/usr/lib/*
     copy_licenses "$app/usr/share/licenses/saturnvalley"
+    cp "$work/type2-runtime/LICENSE" "$app/usr/share/licenses/saturnvalley/AppImage-runtime.txt"
+    cp "$work/fuse-$LIBFUSE_VERSION/LGPL2.txt" "$app/usr/share/licenses/saturnvalley/libfuse.txt"
+    cp "$work/squashfuse-$SQUASHFUSE_VERSION/LICENSE" "$app/usr/share/licenses/saturnvalley/squashfuse.txt"
     cp "$package/saturnvalley.desktop" "$app/"
     "$work/venv/bin/python" "$package/make_icon.py" "$app/saturnvalley.png"
     ln -s saturnvalley.png "$app/.DirIcon"
     ln -s usr/bin/saturnvalley "$app/AppRun"
 
-    fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$arch" \
-        "$work/runtime" "$RUNTIME_SHA256"
     local image=$out/SaturnValley-Linux-x86_64.AppImage
     rm -f "$work/app.squashfs"
     mksquashfs "$app" "$work/app.squashfs" -root-owned -noappend -comp zstd -quiet -no-progress
@@ -168,4 +219,4 @@ package_macos() {
 build_deps
 build_game
 build_setup_tool
-if [ "$system" = Darwin ]; then package_macos; else package_linux; fi
+if [ "$system" = Darwin ]; then package_macos; else build_runtime; package_linux; fi

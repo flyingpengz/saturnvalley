@@ -31,8 +31,8 @@ EarthBound ROM** opens the usual file dialog.
 
 Download the AppImage, allow it to run (right-click, **Properties >
 Permissions**, or `chmod +x`) and open it. It needs a 64-bit PC with glibc 2.35
-or later, such as Ubuntu 22.04. If nothing opens, install `fuse3`, or start it
-with `APPIMAGE_EXTRACT_AND_RUN=1` set.
+or later, such as Ubuntu 22.04. Without FUSE it unpacks
+itself to a temporary folder each time, which starts a little slower.
 
 On a Steam Deck, do this in Desktop Mode, then right-click the file and choose
 **Add to Steam** to play in Game Mode, where it runs full screen.

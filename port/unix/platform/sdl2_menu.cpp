@@ -749,8 +749,20 @@ bool menu_pointer_active(void) {
 }
 
 static void note_pointer(const SDL_Event *e) {
+    static int last_x = -1, last_y = -1;
     switch (e->type) {
-    case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL:
+    case SDL_MOUSEMOTION: {
+        /* A window that moves or resizes under a still pointer (Window size)
+         * reports motion too */
+        int x, y;
+        SDL_GetGlobalMouseState(&x, &y);
+        if (x != last_x || y != last_y)
+            pointer_active = true;
+        last_x = x;
+        last_y = y;
+        break;
+    }
+    case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL:
         pointer_active = true;
         break;
     case SDL_CONTROLLERBUTTONDOWN:
@@ -1703,6 +1715,26 @@ static void draw_menu(void) {
     ImGui::End();
 }
 
+/* Changing Window size or Fullscreen moves the window under a still pointer.
+ * ImGui takes that for a mouse move and stops marking the focused row, so keep
+ * the mark until the window has settled. Call after NewFrame. */
+static void keep_focus_mark(void) {
+    static SDL_Rect last;
+    static bool marked;
+    static Uint32 settled_at;
+    ImGuiContext &g = *ImGui::GetCurrentContext();
+    SDL_Rect now;
+    SDL_GetWindowPosition(menu_window, &now.x, &now.y);
+    SDL_GetWindowSize(menu_window, &now.w, &now.h);
+    if (!SDL_RectEquals(&now, &last))
+        settled_at = SDL_GetTicks() + 300;
+    last = now;
+    if (SDL_TICKS_PASSED(SDL_GetTicks(), settled_at))
+        marked = g.NavHighlightItemUnderNav;
+    else if (marked)
+        g.NavHighlightItemUnderNav = true;
+}
+
 /* A short notice after a quick save or load, so F6/F7 show what happened */
 static char notice_text[96];
 static Uint32 notice_until;
@@ -1858,6 +1890,7 @@ void menu_render(void) {
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
+    keep_focus_mark();
     if (fast) {
         const char *label = "Fast Forward";
         ImGuiViewport *vp = ImGui::GetMainViewport();
