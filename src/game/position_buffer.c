@@ -88,6 +88,10 @@ bool redux_running(void) {
 
 void redux_stamina_update(void) {
     if (!redux_menus()) return;
+    if (qol_endless_run) {
+        redux_stamina_reset();
+        return;
+    }
     uint8_t frames = redux_stamina.frames, seconds = redux_stamina.seconds;
     /* A leader standing still has a bit set in the high byte of var7. */
     bool moving = !(entities.var[7][ENT(game_state.current_party_members)] & 0xFF00);

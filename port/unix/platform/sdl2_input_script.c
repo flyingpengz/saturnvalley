@@ -96,6 +96,9 @@
  *                    'click' also presses the left button (the menu or battle
  *                    target under it is picked), 'move' only hovers
  *   key NAME         (windowed runs) press a PC key by its SDL name, for the F1 menu
+ *   focus on|off     (windowed runs) the window gains or loses keyboard focus
+ *   crash [abort|loop]
+ *                    (QA builds) crash on purpose, for the crash log
  *   winclick X Y     (windowed runs) left-click window pixel (X,Y), for the F1 menu
  *   goods            print the item ids in each member's bag
  *   stamina          print Redux's running state
@@ -143,6 +146,7 @@
 #include "core/viewport.h"
 #include "platform/platform.h"
 #include "sdl2_profile.h"
+#include "sdl2_crash.h"
 #include "sdl2_input.h"
 #include "sdl2_bindings.h"
 #include "sdl2_settings.h"
@@ -277,7 +281,7 @@ static void script_error(const char *fmt, const char *arg) {
     fflush(stdout);
 }
 
-static const char *mode_name(int mode) {
+const char *mode_name(int mode) {
     if (mode >= 0 && mode < GAME_MODE_COUNT && mode_names[mode])
         return mode_names[mode];
     return "?";
@@ -1587,6 +1591,18 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         e.type = SDL_KEYUP;
         e.key.state = SDL_RELEASED;
         SDL_PushEvent(&e);
+    } else if (strcmp(cmd, "focus") == 0) {
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = SDL_WINDOWEVENT;
+        e.window.event = strcmp(arg, "off") == 0 ? SDL_WINDOWEVENT_FOCUS_LOST : SDL_WINDOWEVENT_FOCUS_GAINED;
+        e.window.windowID = SDL_GetWindowID(script_window());
+        SDL_PushEvent(&e);
+#ifdef SV_ISOLATED_TEST
+    } else if (strcmp(cmd, "crash") == 0) {
+        fflush(stdout);
+        crash_log_test(arg);
+#endif
     } else if (strcmp(cmd, "winsize") == 0) {
         int w = 0, h = 0;
         SDL_Window *window = script_window();

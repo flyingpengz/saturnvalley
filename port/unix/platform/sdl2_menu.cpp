@@ -1849,7 +1849,11 @@ static void draw_menu(void) {
         if (scrolls) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
                                     (enhancements ? 3 : 2) * ImGui::GetFrameHeightWithSpacing();
-            const int rows = !enhancements ? 9 : settings_used(SETTING_RUN_BUTTON) ? 4 : 3;
+            int rows = enhancements ? 0 : 9;
+            for (int i = 0; enhancements && i < SETTING_COUNT; i++) {
+                const SettingInfo *info = settings_info((SettingId)i);
+                rows += settings_used((SettingId)i) && info->tab && SDL_strcmp(info->tab, tab) == 0;
+            }
             ImGui::BeginChild(enhancements ? "EnhancementOptions" : "VideoOptions",
                 ImVec2(0, SDL_max(ImGui::GetFrameHeight(), SDL_min(available, rows * ImGui::GetFrameHeightWithSpacing()))),
                 ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */

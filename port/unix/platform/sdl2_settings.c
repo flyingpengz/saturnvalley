@@ -99,6 +99,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                                NULL, "Volume of music and sound effects together"},
     [SETTING_MUTE_IN_BACKGROUND] = {"audio.mute_in_background", "Mute in background", "Audio", SETTING_BOOL, 0, 0, 1,
                                     NULL, "Silence the game while you use another window. The game keeps running"},
+    [SETTING_FAST_FORWARD_MUSIC] = {"audio.fast_forward_music", "Fast-forward music", "Audio", SETTING_BOOL, 0, 0, 1,
+                                    NULL, "Keep the music playing at its normal speed during fast-forward"},
     [SETTING_STARTUP_JINGLE] = {"audio.startup_jingle", "Menu music", "Audio", SETTING_BOOL, 1, 0, 1, NULL,
                                 "Play the theme from Ness's house on the game selector"},
     [SETTING_SELECTOR_SOUNDS] = {"audio.selector_sounds", "Selector sounds", "Audio", SETTING_BOOL, 1, 0, 1, NULL,
@@ -108,14 +110,20 @@ static const SettingInfo infos[SETTING_COUNT] = {
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
     [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Enhancements", SETTING_ENUM, 0, 0, 2, run_choices,
                             "Hold Run to move faster, or toggle running with each press."},
+    [SETTING_ENDLESS_RUN] = {"gameplay.endless_run", "Endless running", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
+                             "Run for as long as you like. The party never gets tired."},
     [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                               "Show dialogue text all at once instead of letter by letter"},
+    [SETTING_FINISH_TEXT] = {"gameplay.finish_text", "Finish text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
+                             "Press A or B while text is appearing to show the rest of it"},
     [SETTING_CONTEXT_ACTION] = {"gameplay.context_action", "Context action", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y (X in Redux) always opens the menu."},
     [SETTING_SKIP_REMINDER_CALLS] = {"gameplay.skip_reminder_calls", "Skip reminder calls", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "Skip Dad's two-hour break reminder. Story calls and calls you make still work."},
     [SETTING_START_PAUSE] = {"gameplay.start_pause", "Start pauses", "Enhancements", SETTING_BOOL,
                              1, 0, 1, NULL, "Start pauses the game and Start again resumes. The SNES game has no use for Start once you are playing."},
+    [SETTING_PAUSE_WHEN_AWAY] = {"gameplay.pause_when_away", "Pause when away", "Enhancements", SETTING_BOOL,
+                                 0, 0, 1, NULL, "Pause while you use another window. The game goes on when you come back."},
     [SETTING_CHEAT_HP] = {"cheats.infinite_hp", "Infinite HP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
                           "The party's HP stays full and nobody collapses. It does not wake someone who already has."},
     [SETTING_CHEAT_PP] = {"cheats.infinite_pp", "Infinite PP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
@@ -171,9 +179,11 @@ bool settings_used(SettingId id) {
     /* Redux has its own run, and A already talks and checks there. */
     if (redux_native && (id == SETTING_RUN_BUTTON || id == SETTING_CONTEXT_ACTION))
         return false;
+    if (!redux_native && id == SETTING_ENDLESS_RUN)
+        return false;
 #ifdef SV_ANDROID_MENU
-    /* Android always waits for the display. */
-    if (id == SETTING_VSYNC)
+    /* Android always waits for the display and pauses apps you leave itself. */
+    if (id == SETTING_VSYNC || id == SETTING_PAUSE_WHEN_AWAY)
         return false;
 #endif
     return true;

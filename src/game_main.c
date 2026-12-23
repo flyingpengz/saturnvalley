@@ -47,6 +47,7 @@
  * matches the pre-existing behavior of the raw fprintf(stderr, ...) calls
  * that were folded into LOG_WARN. */
 int verbose_level = 1;
+char fatal_message[256];
 
 /* Auto-dump flag: set to non-zero to trigger a screenshot + VRAM dump */
 int debug_auto_dump_requested = 0;

@@ -1841,6 +1841,21 @@ static void lq_push_op_front(uint8_t op, uint8_t a, uint8_t b) {
     dt.letter_queue[dt.lq_pos + 2] = b;
 }
 
+/* QOL "Finish text": a press while letters type out prints the rest of the page
+ * without delays, up to the next prompt or menu. Timed pauses in the script stay.
+ * Presentation state, so it is not part of a savestate. */
+static bool text_typing;    /* the last step ended in a letter's delay */
+static bool text_finishing;
+
+void dt_finish_text_end(void) {
+    text_finishing = false;
+}
+
+/* Letters appear at once: no delay, no click per letter */
+static bool text_at_once(void) {
+    return qol_faster_text || text_finishing;
+}
+
 /* PRINT_LETTER's sound and its delay length (assembly lines 36-81), run after
  * the letter is rendered. Returns the WINDOW_TICK frames the asm then waits:
  * SELECTED_TEXT_SPEED+1, or 0 when instant printing. */
@@ -1848,7 +1863,7 @@ static uint16_t dt_print_letter_sound(uint8_t byte) {
     /* Sound + delay only when not instant printing
      * (assembly lines 68-70: skip to @RETURN if instant). QOL faster text
      * skips both too: the letters appear at once without a click per letter. */
-    if (dt.instant_printing || qol_faster_text)
+    if (dt.instant_printing || text_at_once())
         return 0;
 
     /* Sound logic (assembly lines 36-66):
@@ -1893,7 +1908,7 @@ static uint16_t dt_print_letter(uint8_t byte) {
         return 0;
 
     print_eb_letter(byte);
-    if (qol_faster_text)
+    if (text_at_once())
         return 0;
 
     if (byte == 0x20 || byte == 0x2F || byte == EB_CHAR_EQUIPPED) {
@@ -1929,7 +1944,7 @@ static uint16_t lq_run_next(void) {
         case LQ_OP_CHAR_TILE:
             /* PRINT_CHAR_WITH_SOUND (draw + sound), then its delay loop. */
             print_char_with_sound((uint16_t)(a | (c << 8)));
-            if (w && !dt.instant_printing && !qol_faster_text)
+            if (w && !dt.instant_printing && !text_at_once())
                 delay = (uint16_t)(dt.selected_text_speed + 1);
             break;
         case LQ_OP_SET_CURSOR:
@@ -1965,6 +1980,7 @@ static uint16_t lq_run_next(void) {
  * the pump yields once per frame — matching the blocking for-loop's
  * window_tick() (work-then-yield) repeated `delay` times. */
 static StepResult dt_letter_delay(DisplayTextModeState *st, uint16_t delay) {
+    text_typing = true;
     if (window_tick_work_step()) {
         /* This frame's actionscript render parked: STEP_PUSH it and count
          * this first delay frame at DT_DELAY_FLUSH on its pop
@@ -1997,6 +2013,7 @@ static StepResult dt_push_text_prompt(int show_triangle, int skip_text_speed) {
  * If this frame's actionscript render parks a callroutine, STEP_PUSH the
  * frame and count it at DT_DELAY_FLUSH when the child pops. */
 static StepResult step_display_text_delay(DisplayTextModeState *st) {
+    text_typing = true;
     if (window_tick_work_step()) {
         st->phase = DT_DELAY_FLUSH;
         return actionscript_frame_take_push();
@@ -2009,6 +2026,7 @@ static StepResult step_display_text_delay(DisplayTextModeState *st) {
 /* DT_DELAY_FLUSH: resume after a parked typewriter-frame actionscript render.
  * Finish the render (update_screen) and count this frame against the delay. */
 static StepResult step_display_text_delay_flush(DisplayTextModeState *st) {
+    text_typing = true;
     window_tick_work_flush();
     if (--st->delay_remaining == 0)
         st->phase = DT_RUN;
@@ -2023,6 +2041,9 @@ static StepResult step_display_text_delay_flush(DisplayTextModeState *st) {
  * call level (including a nested CC_08 child) gets a clean flag; the parent's
  * value is restored before this level pops. */
 static void step_display_text_enter(DisplayTextModeState *st) {
+    /* A new conversation, not a CALL_TEXT inside one */
+    if (g_mode_stack.depth < 2 || g_mode_stack.mode[g_mode_stack.depth - 2] != GAME_MODE_DISPLAY_TEXT)
+        dt_finish_text_end();
     st->saved_cc18_attrs = dt.g_cc18_attrs_saved;
     dt.g_cc18_attrs_saved = 0;
     dt.upcoming_word_length = 0;
@@ -2033,6 +2054,8 @@ static void step_display_text_enter(DisplayTextModeState *st) {
  * its post-work here, on the frame the child pops back into DT_RUN, before the
  * next byte is read. */
 static void dt_resume_after_child(DisplayTextModeState *st) {
+    if (st->resume != DT_RESUME_NONE)
+        dt_finish_text_end(); /* a menu, a battle...: what follows is a new page */
     if (st->resume == DT_RESUME_CC11) {
         /* CC_11 (selection_menu): store the chosen userdata (0 on cancel) to
          * working memory, then clear the menu — the tail of the former CC_11. */
@@ -2608,6 +2631,17 @@ static StepResult step_display_text_run(DisplayTextModeState *st) {
 
 StepResult mode_step_display_text(ModeState *ms) {
     DisplayTextModeState *st = &ms->display_text;
+
+    const bool typing = text_typing;
+    text_typing = false;
+    if (typing && qol_finish_text && !text_finishing && text_advance_pressed()) {
+        text_finishing = true;
+        /* Wait out this frame, so a prompt or menu that comes next doesn't see
+         * the same press. */
+        if (st->phase == DT_RUN)
+            return dt_letter_delay(st, 1);
+        st->delay_remaining = 1;
+    }
 
     switch (st->phase) {
     case DT_DELAY:       return step_display_text_delay(st);

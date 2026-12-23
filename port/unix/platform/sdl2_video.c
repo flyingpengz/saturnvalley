@@ -473,6 +473,7 @@ bool platform_video_init(void) {
     if (env && env[0] && strcmp(env, "0") != 0)
         settings_override(SETTING_REDUCE_FLASHING, 1);
     qol_faster_text = settings_get(SETTING_FASTER_TEXT) != 0;
+    qol_finish_text = settings_get(SETTING_FINISH_TEXT) != 0;
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
     apply_cheats();
@@ -878,6 +879,14 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_SKIP_REMINDER_CALLS) {
         qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
+        return;
+    }
+    if (id == SETTING_ENDLESS_RUN) {
+        qol_endless_run = settings_get(SETTING_ENDLESS_RUN) != 0;
+        return;
+    }
+    if (id == SETTING_FINISH_TEXT) {
+        qol_finish_text = settings_get(SETTING_FINISH_TEXT) != 0;
         return;
     }
     if (id >= SETTING_CHEAT_HP && id <= SETTING_CHEAT_EXP) {

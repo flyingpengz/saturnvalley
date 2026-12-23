@@ -210,6 +210,9 @@ own: hold Y (keyboard V) to run, and A talks and checks.
   until the next press. The game remembers the setting between sessions.
 - **Fast Forward** appears in the upper right while fast-forward is active.
 - **Faster text** shows dialogue at once.
+- **Finish text** lets you press A or B while text is appearing to show the rest
+  of it. Press again to go on.
+- **Endless running** (Redux only) lets you run without getting tired.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.
   Y (keyboard V) opens commands directly. L still does a quick check.
@@ -219,6 +222,12 @@ own: hold Y (keyboard V) to run, and A talks and checks.
 - **Start pauses** (on by default) freezes the game with a Paused banner;
   Start again resumes. The SNES game has no use for Start once you are
   playing, so this changes nothing else.
+- **Pause when away** pauses while you use another window and goes on when you
+  come back.
+
+**F1 > Audio > Fast-forward music** keeps music and sounds playing at their normal
+speed during fast-forward. It is off by default, which makes fast-forward silent.
+Some sound effects are left out, because the game makes them faster than they play.
 
 **F1 > Cheats** works in EarthBound and MaternalBound Redux. Everything there is
 off by default.
@@ -242,6 +251,22 @@ aspect ratio takes effect at the next door or map change. Changes apply at once 
 (`%APPDATA%\SaturnValley\SaturnValley` on Windows). Delete that file to go back
 to the defaults. The menu works with the keyboard (arrows, Enter or Space, Esc),
 the mouse, or a controller (Guide, or Back+Start, opens it).
+
+## If the game crashes
+
+SaturnValley adds the details to `crash-log.txt` in the settings folder of the game
+you were playing. On Windows it also shows a message with the file's location.
+Please attach the file when you
+[report the problem](https://github.com/flyingpengz/saturnvalley/issues/new).
+
+| | EarthBound | MaternalBound Redux |
+|---|---|---|
+| Windows | `%APPDATA%\SaturnValley\SaturnValley` | `%APPDATA%\SaturnValley\MaternalBoundRedux` |
+| Linux | `~/.local/share/SaturnValley/SaturnValley` | `~/.local/share/SaturnValley/MaternalBoundRedux` |
+| Mac | `~/Library/Application Support/SaturnValley/SaturnValley` | `~/Library/Application Support/SaturnValley/MaternalBoundRedux` |
+
+The file says what went wrong, where you were in the game, and which settings and
+mods you had on. It stays on your computer unless you send it.
 
 ## Mods
 

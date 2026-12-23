@@ -37,7 +37,7 @@
 #include <string.h>
 
 /* Text advance input: a pad advance button, or a left-click on the picture */
-static bool text_advance_pressed(void) {
+bool text_advance_pressed(void) {
     return (core.pad1_pressed & PAD_TEXT_ADVANCE) || platform_input_mouse_clicked();
 }
 
@@ -599,6 +599,7 @@ static StepResult tp_decide(TextPromptState *st) {
  * On a parked actionscript frame, defer tp_decide to flush code 3. */
 static StepResult tp_window_and_decide(TextPromptState *st) {
     clear_instant_printing();
+    dt_finish_text_end();
     if (window_tick_work_step()) {
         st->flush = 3;
         return actionscript_frame_take_push();

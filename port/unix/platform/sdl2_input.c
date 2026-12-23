@@ -281,6 +281,19 @@ void input_handle_device_event(const SDL_Event *e) {
         pad_removed(e->cdevice.which);
 }
 
+/* Whether another window has keyboard focus ("Pause when away") */
+static bool window_away;
+
+static void note_focus(const SDL_Event *e) {
+    platform_audio_note_event(e);
+    if (e->type != SDL_WINDOWEVENT)
+        return;
+    if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+        window_away = true;
+    else if (e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+        window_away = false;
+}
+
 /* The settings menu is open: the game is paused here (no frame advances, audio
  * stopped) and only the menu runs, until it is closed or the window is. Held
  * game buttons are released, so nothing carries over when play resumes. */
@@ -297,7 +310,7 @@ static void run_menu(void) {
                 quit_requested = 1;
                 break;
             }
-            platform_audio_note_event(&event);
+            note_focus(&event);
             input_handle_device_event(&event);
             note_device(&event);
             if (menu_handle_event(&event))
@@ -338,18 +351,19 @@ static bool is_start_press(const SDL_Event *e) {
     return false;
 }
 
-static void run_pause(void) {
+/* away: paused because the player went to another window, until they return */
+static void run_pause(bool away) {
     platform_audio_set_paused(true);
     menu_set_paused(true);
     bool resume = false;
-    while (!resume && !quit_requested) {
+    while (!(away ? !window_away : resume) && !quit_requested) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) {
                 quit_requested = 1;
                 break;
             }
-            platform_audio_note_event(&event);
+            note_focus(&event);
             input_handle_device_event(&event);
             note_device(&event);
             if (menu_handle_event(&event))
@@ -414,7 +428,7 @@ void platform_input_poll(void) {
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_MOUSEMOTION || event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEWHEEL)
             pointer_used = true;
-        platform_audio_note_event(&event);
+        note_focus(&event);
         input_handle_device_event(&event);
         note_device(&event);
         if (menu_handle_event(&event))
@@ -504,9 +518,15 @@ void platform_input_poll(void) {
     bool start_now = (pad & PAD_START) != 0;
     if (start_now && !start_held && !was_in_menu && !platform_headless &&
         settings_get(SETTING_START_PAUSE) && game_in_play()) {
-        run_pause();
+        run_pause(false);
         was_in_menu = true;
         pad = PAD_START; /* this frame: nothing but the (masked) Start */
+    }
+    if (window_away && !platform_headless && settings_get(SETTING_PAUSE_WHEN_AWAY)) {
+        run_pause(true);
+        was_in_menu = true;
+        pad = 0; /* read before the pause */
+        aux = 0;
     }
     start_held = start_now;
     /* Buttons still held from the menu (Enter on "Close", a pad's A) do not

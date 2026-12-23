@@ -156,4 +156,9 @@ void show_character_inventory_print(void);
  * (GAME_MODE_STORE_MENU / _ESCARGO_MENU / _TELEPHONE_MENU; mode_step_* declared
  * in mode_stack.h), STEP_PUSHed from the CC dispatchers. */
 
+/* A, B, L, Select or a click this frame (display_text_cc.c) */
+bool text_advance_pressed(void);
+/* The page is over: later text types out again (QOL Finish text, display_text.c) */
+void dt_finish_text_end(void);
+
 #endif /* GAME_DISPLAY_TEXT_INTERNAL_H */
