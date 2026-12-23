@@ -62,7 +62,9 @@ build_deps() {
     export PKG_CONFIG_PATH=$prefix/lib/pkgconfig
     # shellcheck disable=SC2016 # $ORIGIN is for the dynamic linker
     local common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
-        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_INSTALL_RPATH='$ORIGIN')
+        -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_INSTALL_RPATH='$ORIGIN'
+        # SDL's error messages name its source files: leave out the builder's folders
+        -DCMAKE_C_FLAGS="-ffile-prefix-map=$work/=" -DCMAKE_OBJC_FLAGS="-ffile-prefix-map=$work/=")
     cmake -S "$work/SDL" -B "$work/SDL/build" "${common[@]}" -DSDL_HIDAPI_LIBUSB=ON "${sdl[@]}" \
         -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
     cmake --build "$work/SDL/build" --target install
