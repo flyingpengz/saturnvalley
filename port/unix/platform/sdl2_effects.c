@@ -282,6 +282,8 @@ static void fill_wave(float wave[PHASES], float scale) {
 
 static SDL_Texture *get_overlay(SDL_Renderer *r, int kind, int w, int h) {
     typedef struct {
+        /* strength is read by the memcmp below */
+        /* cppcheck-suppress unusedStructMember */
         int w, h, vw, vh, screen, strength, curve;
     } Key;
     static Key all_made[OVERLAY_COUNT];
