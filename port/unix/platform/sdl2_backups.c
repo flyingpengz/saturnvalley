@@ -310,24 +310,27 @@ static void copy_file(const char *from, const char *to) {
     struct stat info;
     if (stat(to, &info) == 0 || stat(from, &info) != 0)
         return;
-    FILE *in = fopen(from, "rb"), *out = in ? fopen(to, "wb") : NULL;
-    bool ok = out != NULL;
+    FILE *in = fopen(from, "rb");
+    if (!in)
+        return;
+    FILE *out = fopen(to, "wb");
+    if (!out) {
+        fclose(in);
+        return;
+    }
+    bool ok = true;
     char chunk[4096];
     size_t got;
     while (ok && (got = fread(chunk, 1, sizeof(chunk), in)) > 0)
         ok = fwrite(chunk, 1, got, out) == got;
-    if (in) {
-        ok = ok && !ferror(in);
-        fclose(in);
-    }
-    if (out && fclose(out) != 0)
-        ok = false;
-    if (ok) {
-        struct utimbuf times = {info.st_mtime, info.st_mtime};
-        utime(to, &times);
-    } else if (out) {
+    ok = ok && !ferror(in);
+    fclose(in);
+    if (fclose(out) != 0 || !ok) {
         remove(to);
+        return;
     }
+    struct utimbuf times = {info.st_mtime, info.st_mtime};
+    utime(to, &times);
 }
 
 /* The newest save of another copy of the game, in a folder beside this one */
