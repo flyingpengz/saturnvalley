@@ -35,6 +35,7 @@ typedef enum {
     SETTING_FAST_FORWARD_MUSIC, /* bool: sound plays on, at its own speed, in fast-forward */
     SETTING_STARTUP_JINGLE,
     SETTING_SELECTOR_SOUNDS,
+    SETTING_STICK_SENSITIVITY, /* 1..9: how little of a push the left stick needs */
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
     SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
     SETTING_ENDLESS_RUN,     /* bool QOL, Redux only: running uses no stamina */
@@ -44,6 +45,9 @@ typedef enum {
     SETTING_SKIP_REMINDER_CALLS,
     SETTING_START_PAUSE,     /* bool QOL: Start pauses and resumes play */
     SETTING_PAUSE_WHEN_AWAY, /* bool: pause while another window has focus */
+    SETTING_FASTER_DOORS,    /* bool QOL: shorter fades between rooms */
+    SETTING_HIDE_BARS,       /* bool QOL, Redux only: cutscenes without black bars */
+    SETTING_ORIGINAL_TITLE,  /* bool QOL, Redux only: EarthBound's title screen */
     SETTING_CHEAT_HP,        /* cheats (game/cheats.h), all off by default */
     SETTING_CHEAT_PP,
     SETTING_CHEAT_WALLS,

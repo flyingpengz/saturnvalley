@@ -8,6 +8,7 @@
 #include "entity/script.h"
 #include "entity/sprite.h"
 #include "data/event_script_data.h"
+#include "intro/title_screen.h"
 #include "game/game_state.h"
 #include "game/map_loader.h"
 #include "game/flyover.h"
@@ -36,11 +37,8 @@ int16_t cr_decompress_title_data(int16_t ent, int16_t scr,
     *out_pc = pc;
     int16_t param = scripts.tempvar[scr];
 
-    AssetId id = (param == 0) ?
-        ASSET_E1AE83_BIN_LZHAL : ASSET_E1AEFD_BIN_LZHAL;
-
-    size_t comp_size = ASSET_SIZE(id);
-    const uint8_t *comp_data = ASSET_DATA(id);
+    size_t comp_size;
+    const uint8_t *comp_data = title_asset(param == 0 ? TITLE_LETTERS_GLOW : TITLE_LOGO_GLOW, &comp_size);
     if (comp_data) {
         decomp(comp_data, comp_size, buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
     }
@@ -63,8 +61,8 @@ int16_t cr_load_title_palette(int16_t ent, int16_t scr,
     *out_pc = pc;
     ert.palette_upload_mode = 0;  /* Assembly line 9: STZ PALETTE_UPLOAD_MODE */
 
-    size_t comp_size = ASSET_SIZE(ASSET_INTRO_TITLE_SCREEN_PAL_LZHAL);
-    const uint8_t *comp_data = ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_PAL_LZHAL);
+    size_t comp_size;
+    const uint8_t *comp_data = title_asset(TITLE_PALETTE, &comp_size);
     if (comp_data) {
         /* Decompress directly into ert.palettes, matching the assembly which
          * writes to PALETTES in-place.  The decompressed palette is only 256

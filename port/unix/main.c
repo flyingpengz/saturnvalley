@@ -455,6 +455,8 @@ int main(int argc, char *argv[]) {
     settings_set_redux(redux_menus());
     platform_video_apply_setting(SETTING_CONTEXT_ACTION);
     platform_video_apply_setting(SETTING_ENDLESS_RUN);
+    platform_video_apply_setting(SETTING_HIDE_BARS);
+    platform_video_apply_setting(SETTING_ORIGINAL_TITLE);
 #ifdef SV_ANDROID_MENU
     platform_video_apply_setting(SETTING_TOUCH_SIZE); /* sends Android all of its options */
 #endif

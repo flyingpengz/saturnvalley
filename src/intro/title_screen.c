@@ -40,6 +40,62 @@
 
 /* Forward declarations from main.c */
 #include "game_main.h"
+#include "game/qol.h"
+
+static struct { const uint8_t *data; size_t size; } original[TITLE_ASSET_COUNT];
+static bool show_original;
+
+static const int title_ids[TITLE_ASSET_COUNT] = {
+    [TITLE_GFX] = ASSET_INTRO_TITLE_SCREEN_GFX_LZHAL,
+    [TITLE_ARRANGEMENT] = ASSET_INTRO_TITLE_SCREEN_ARR_LZHAL,
+    [TITLE_LETTERS] = ASSET_INTRO_TITLE_SCREEN_LETTERS_GFX_LZHAL,
+    [TITLE_PALETTE] = ASSET_INTRO_TITLE_SCREEN_PAL_LZHAL,
+    [TITLE_LETTERS_PALETTE] = ASSET_E1AE7C_BIN_LZHAL,
+    [TITLE_LETTERS_GLOW] = ASSET_E1AE83_BIN_LZHAL,
+    [TITLE_LOGO_GLOW] = ASSET_E1AEFD_BIN_LZHAL,
+    [TITLE_SCRIPTS] = ASSET_INTRO_TITLE_SCREEN_SCRIPTS_BIN,
+    [TITLE_SCRIPT_POINTERS] = ASSET_INTRO_TITLE_SCREEN_SCRIPT_POINTERS_BIN,
+    [TITLE_SPRITEMAPS] = ASSET_INTRO_TITLE_SCREEN_SPRITEMAPS_BIN,
+};
+
+void title_original_keep(void) {
+    for (int i = 0; i < TITLE_ASSET_COUNT; i++) {
+        original[i].data = ASSET_DATA(title_ids[i]);
+        original[i].size = ASSET_SIZE(title_ids[i]);
+    }
+}
+
+bool title_original_kept(void) {
+    for (int i = 0; i < TITLE_ASSET_COUNT; i++)
+        if (!original[i].data || !original[i].size)
+            return false;
+    return true;
+}
+
+const uint8_t *title_asset(TitleAsset which, size_t *size) {
+    *size = show_original ? original[which].size : ASSET_SIZE(title_ids[which]);
+    return show_original ? original[which].data : ASSET_DATA(title_ids[which]);
+}
+
+/* Redux's own title moves differently, so its scripts and timing go with it. */
+static bool redux_title(void) {
+    return game_variant == GAME_REDUX && !show_original;
+}
+
+static void choose_title(void) {
+    bool want = game_variant == GAME_REDUX && qol_original_title && title_original_kept();
+    if (!want && !show_original)
+        return;
+    show_original = want;
+    size_t size;
+    const uint8_t *maps = title_asset(TITLE_SPRITEMAPS, &size);
+    use_title_spritemaps(maps, size);
+    if (want)
+        use_other_title_scripts(original[TITLE_SCRIPTS].data, (uint32_t)original[TITLE_SCRIPTS].size,
+                                original[TITLE_SCRIPT_POINTERS].data, original[TITLE_SCRIPT_POINTERS].size);
+    else
+        use_other_title_scripts(NULL, 0, NULL, 0);
+}
 
 
 /*
@@ -60,8 +116,7 @@ void load_title_screen_graphics(void) {
     /* ROM: DECOMP TITLE_SCREEN_GRAPHICS → BUFFER
      *      COPY_TO_VRAM1P BUFFER, VRAM::LOGO_TILES, $B000, 0
      * Decompress directly to VRAM — no intermediate buffer needed. */
-    comp_size = ASSET_SIZE(ASSET_INTRO_TITLE_SCREEN_GFX_LZHAL);
-    comp_data = ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_GFX_LZHAL);
+    comp_data = title_asset(TITLE_GFX, &comp_size);
     if (comp_data) {
         uint8_t *vram_dst = &ppu.vram[0x0000 * 2];
         memset(vram_dst, 0, 0xB000);
@@ -70,8 +125,7 @@ void load_title_screen_graphics(void) {
 
     /* ROM: DECOMP TITLE_SCREEN_ARRANGEMENT → BUFFER
      *      COPY_TO_VRAM1P BUFFER, VRAM::TITLE_SCREEN_TILEMAP_EB, $1000, 0 */
-    comp_size = ASSET_SIZE(ASSET_INTRO_TITLE_SCREEN_ARR_LZHAL);
-    comp_data = ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_ARR_LZHAL);
+    comp_data = title_asset(TITLE_ARRANGEMENT, &comp_size);
     if (comp_data) {
         uint8_t *vram_dst = &ppu.vram[0x5800 * 2];
         memset(vram_dst, 0, 0x1000);
@@ -80,8 +134,7 @@ void load_title_screen_graphics(void) {
 
     /* ROM: DECOMP TITLE_SCREEN_LETTER_GFX → BUFFER
      *      COPY_TO_VRAM1P BUFFER, VRAM::TITLE_SCREEN_OBJ_EB, $4000, 0 */
-    comp_size = ASSET_SIZE(ASSET_INTRO_TITLE_SCREEN_LETTERS_GFX_LZHAL);
-    comp_data = ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_LETTERS_GFX_LZHAL);
+    comp_data = title_asset(TITLE_LETTERS, &comp_size);
     if (comp_data) {
         uint8_t *vram_dst = &ppu.vram[0x6000 * 2];
         memset(vram_dst, 0, 0x4000);
@@ -172,7 +225,7 @@ static void title_oam_clear(void) {
 static void title_run_sequence_setup(TitleScreenState *s) {
     /* m2_title_screen_movements.ccs keeps the picture on screen: it drops the
      * force-blank and the graphics reload. */
-    bool keep_picture = game_variant == GAME_REDUX;
+    bool keep_picture = redux_title();
     if (!keep_picture)
         ppu.inidisp = 0x80;             /* FORCE_BLANK_AND_WAIT_VBLANK */
     entity_system_init();               /* INIT_ENTITY_SYSTEM */
@@ -267,7 +320,7 @@ StepResult mode_step_title_screen(ModeState *st) {
                 /* RUN_TITLE_SEQUENCE opens with FORCE_BLANK_AND_WAIT_VBLANK (a bare
                  * NEW_FRAME_STARTED spin, no joypad read); its setup runs after it.
                  * Redux drops that call, so its setup runs at once. */
-                if (game_variant == GAME_REDUX) {
+                if (redux_title()) {
                     title_run_sequence_setup(s);
                     return mode_step_title_screen(st);
                 }
@@ -332,6 +385,8 @@ StepResult mode_step_title_screen(ModeState *st) {
  * Returns: 0 = timeout (attract mode), 1 = button pressed
  */
 void title_screen_setup(uint16_t quick_mode) {
+    choose_title();
+
     /* ROM: JSL FORCE_BLANK_AND_WAIT_VBLANK */
     ppu.inidisp = 0x80;
 
@@ -436,8 +491,7 @@ void title_screen_setup(uint16_t quick_mode) {
 
         /* Load sprite palette to upper half (colors 128-255) */
         size_t comp_size;
-        comp_size = ASSET_SIZE(ASSET_E1AE7C_BIN_LZHAL);
-        const uint8_t *comp_data = ASSET_DATA(ASSET_E1AE7C_BIN_LZHAL);
+        const uint8_t *comp_data = title_asset(TITLE_LETTERS_PALETTE, &comp_size);
         if (comp_data) {
             /* Decompress directly to ert.palettes[128..255] (upper half) */
             decomp(comp_data, comp_size, (uint8_t *)&ert.palettes[128], 0x100);

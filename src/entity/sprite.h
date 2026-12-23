@@ -117,6 +117,9 @@ void clear_overworld_spritemaps(void);
  * Sets new_sprite_tile_width, new_sprite_tile_height.
  * Returns sprite_grouping.size value.
  * *out_grouping_offset is set to the byte offset within sprite_grouping_data_buf. */
+/* The tile pointer of a frame, at `off` in sprite_grouping_data_buf. */
+uint16_t sprite_frame_pointer(uint32_t off);
+
 uint8_t load_sprite_group_properties(uint16_t sprite_id, uint32_t *out_grouping_offset);
 
 /* Allocate contiguous VRAM slots for a sprite.

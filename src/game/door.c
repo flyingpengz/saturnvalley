@@ -33,6 +33,7 @@
 #include "game/display_text_internal.h"
 #include "data/text_refs.h"
 #include "game/fade.h"
+#include "game/qol.h"
 #include "game/game_state.h"
 #include "game/map_loader.h"
 #include "game/oval_window.h"
@@ -908,6 +909,12 @@ StepResult mode_step_screen_transition(ModeState *st) {
  *
  * transition_type: index into SCREEN_TRANSITION_CONFIG_TABLE (0-33).
  * mode: 1 = exit (fade out), 0 = enter (fade in). */
+/* Faster doors: only plain fades. Falls, warps and swirls are part of the scene,
+ * as are the moves a script makes. */
+static bool faster_door(const ScreenTransitionConfig *cfg) {
+    return qol_faster_doors && cfg->duration <= 20 && !cfg->animation_id && !cfg->slide_speed;
+}
+
 /* One-shot setup half of screen_transition(): validate, read config, and lay out
  * the GAME_MODE_SCREEN_TRANSITION child init in *out_init. Returns false (skip the
  * push + finalize) for an invalid transition type, matching the blocking original's
@@ -915,10 +922,11 @@ StepResult mode_step_screen_transition(ModeState *st) {
  * helper here (a deferred sequential N-frame helper). Used by both the blocking
  * screen_transition() wrapper below and GAME_MODE_DOOR_TRANSITION (door.c), which
  * STEP_PUSHes the child itself and runs screen_transition_finalize() on the pop. */
-static bool screen_transition_prepare(uint8_t transition_type, uint8_t mode,
+static bool screen_transition_prepare(uint8_t transition_type, uint8_t mode, bool door,
                                       ModeState *out_init) {
     if (transition_type >= SCREEN_TRANSITION_CONFIG_COUNT) return false;
     const ScreenTransitionConfig *cfg = &screen_transition_config[transition_type];
+    const bool faster = door && faster_door(cfg);
 
     /* Read config fields */
     uint8_t duration                  = cfg->duration;
@@ -936,6 +944,10 @@ static bool screen_transition_prepare(uint8_t transition_type, uint8_t mode,
     uint16_t eff_duration = (uint16_t)duration;
     if (duration == 0xFF) {
         eff_duration = 900;
+    }
+    if (faster) {
+        eff_duration /= 2;
+        secondary_duration /= 2;
     }
 
     /* Assembly lines 37-46: init transition scroll velocity.
@@ -990,7 +1002,7 @@ static bool screen_transition_prepare(uint8_t transition_type, uint8_t mode,
 
         if (enter_mode == 1) {
             /* Assembly line 164: brightness-based fade in */
-            fade_in(1, 1);
+            fade_in(1, faster ? 0 : 1);
         } else {
             /* Assembly lines 166-173: palette-based fade.
              * Buffer[0..511] already contains the new palette target, set up
@@ -1182,7 +1194,7 @@ StepResult mode_step_door_transition(ModeState *ms) {
         }
 
         case DTR_EXIT_PREPARE: {
-            if (screen_transition_prepare(st->transition_type, 1, &g_mode_push_init)) {
+            if (screen_transition_prepare(st->transition_type, 1, true, &g_mode_push_init)) {
                 st->phase = DTR_TRANS_OUT_FIN;
                 return STEP_RESULT_PUSH_INIT(GAME_MODE_SCREEN_TRANSITION, &g_mode_push_init);
             }
@@ -1235,7 +1247,7 @@ StepResult mode_step_door_transition(ModeState *ms) {
                 fade_in(1, 1);
                 continue;
             }
-            if (screen_transition_prepare(st->transition_type, 0, &g_mode_push_init)) {
+            if (screen_transition_prepare(st->transition_type, 0, true, &g_mode_push_init)) {
                 st->phase = DTR_TRANS_IN_FIN;
                 return STEP_RESULT_PUSH_INIT(GAME_MODE_SCREEN_TRANSITION, &g_mode_push_init);
             }
@@ -1332,7 +1344,7 @@ StepResult mode_step_teleport_to(ModeState *ms) {
         }
 
         case TT_EXIT_PREPARE: {
-            if (screen_transition_prepare(dest->screen_transition, 1, &g_mode_push_init)) {
+            if (screen_transition_prepare(dest->screen_transition, 1, false, &g_mode_push_init)) {
                 st->phase = TT_TRANS_OUT_FIN;
                 return STEP_RESULT_PUSH_INIT(GAME_MODE_SCREEN_TRANSITION, &g_mode_push_init);
             }
@@ -1384,7 +1396,7 @@ StepResult mode_step_teleport_to(ModeState *ms) {
                 fade_in(1, 1);
                 continue;
             }
-            if (screen_transition_prepare(dest->screen_transition, 0, &g_mode_push_init)) {
+            if (screen_transition_prepare(dest->screen_transition, 0, false, &g_mode_push_init)) {
                 st->phase = TT_TRANS_IN_FIN;
                 return STEP_RESULT_PUSH_INIT(GAME_MODE_SCREEN_TRANSITION, &g_mode_push_init);
             }

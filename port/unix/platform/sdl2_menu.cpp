@@ -9,6 +9,7 @@
 extern "C" void platform_savestate_set_path(const char *prefix);
 
 extern "C" {
+#include "sdl2_screenshot.h"
 #include "sdl2_settings.h"
 #include "sdl2_profile.h"
 #include "sdl2_mods.h"
@@ -539,6 +540,10 @@ static void draw_controls(void) {
         ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, cell);
         ImGui::TableHeadersRow();
         for (int a = 0; a < ACT_COUNT; a++) {
+#ifdef __ANDROID__
+            if (a == ACT_SCREENSHOT)
+                continue; /* Android has its own */
+#endif
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
@@ -561,6 +566,12 @@ static void draw_controls(void) {
     }
     item_cursor();
     ImGui::SameLine();
+#ifndef __ANDROID__
+    if (ImGui::Button("Open screenshots"))
+        screenshot_open_folder();
+    item_cursor();
+    ImGui::SameLine();
+#endif
     ImGui::PushTextWrapPos(0);
     ImGui::TextDisabled("Guide or Back+Start opens settings.");
     ImGui::PopTextWrapPos();
@@ -778,7 +789,7 @@ static void note_pointer(const SDL_Event *e) {
         pointer_active = false;
         break;
     case SDL_CONTROLLERAXISMOTION:
-        if (e->caxis.value > 16000 || e->caxis.value < -16000)
+        if (e->caxis.value > input_menu_deadzone() || e->caxis.value < -input_menu_deadzone())
             pointer_active = false;
         break;
     default:
@@ -795,16 +806,14 @@ bool menu_handle_event(const SDL_Event *event) {
     if (menu_open && capture_event(event))
         return true;
     const bool toggle = is_toggle(event) || (trigger != PADIN_NONE && bindings_pad(ACT_MENU) == trigger);
-    if (!toggle && trigger != PADIN_NONE && bindings_pad(ACT_FULLSCREEN) == trigger) {
-        platform_video_toggle_fullscreen();
+    if (!toggle && input_port_pad(trigger))
         return true;
-    }
-    // Let handle_press process fullscreen even while paused. Keep Alt+Enter
+    // Let handle_press process fullscreen and screenshots even while paused. Keep Alt+Enter
     // out of ImGui so it cannot also activate the focused setting.
     if (menu_open && event->type == SDL_KEYDOWN && !toggle) {
         SDL_Scancode sc = event->key.keysym.scancode;
         if ((sc == SDL_SCANCODE_RETURN && (event->key.keysym.mod & KMOD_ALT)) ||
-            bindings_key_is(ACT_FULLSCREEN, sc))
+            input_port_key(sc))
             return false;
     }
     /* Esc goes back from the item list first */
@@ -949,7 +958,7 @@ static void setting_meter(SettingId id, const SettingInfo *info, int value, int 
                           ImGui::GetColorU32(i < filled ? ImGuiCol_Text : ImGuiCol_TextDisabled));
     }
     char number[16];
-    SDL_snprintf(number, sizeof(number), id == SETTING_MASTER_VOLUME ? "%d%%" : "%dx", shown);
+    SDL_snprintf(number, sizeof(number), id == SETTING_MASTER_VOLUME ? "%d%%" : id == SETTING_WINDOW_SCALE ? "%dx" : "%d", shown);
     dl->AddText(ImVec2(pos.x + width - ImGui::CalcTextSize(number).x, pos.y),
                 ImGui::GetColorU32(ImGuiCol_Text), number);
 }
@@ -2022,6 +2031,10 @@ static Uint32 notice_until;
 static uint32_t notice_seen;
 
 static void poll_notice(void) {
+    if (int shot = screenshot_result()) {
+        SDL_strlcpy(notice_text, shot > 0 ? "Screenshot saved" : "Screenshot failed", sizeof(notice_text));
+        notice_until = SDL_GetTicks() + 2500;
+    }
     uint32_t done = host_capture_finished();
     if (done == notice_seen)
         return;

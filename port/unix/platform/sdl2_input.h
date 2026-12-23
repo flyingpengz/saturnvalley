@@ -20,6 +20,12 @@ bool input_pad_connected(void);
 const char *input_pad_description(int index);
 int input_trigger_press(const SDL_ControllerAxisEvent *axis);
 void input_handle_device_event(const SDL_Event *event);
+/* The port's own buttons (fullscreen, screenshot). A pad input runs its
+ * action; both return whether there is one. */
+bool input_port_key(SDL_Scancode sc);
+bool input_port_pad(int padin);
+/* How far the left stick goes before menus listen to it */
+int input_menu_deadzone(void);
 
 /* Scripted playtests (headless): set the pointer for this frame, in
  * game-picture pixels. moved is implied; clicked sets the left-click edge. */

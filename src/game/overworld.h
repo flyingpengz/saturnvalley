@@ -477,6 +477,8 @@ int16_t check_npc_player_obstacles(void);
  * Stores collided entity slot in entities.collided_objects[23] (init entity).
  * Returns the collided slot (0-22) or 0xFFFF (no collision). */
 int16_t npc_collision_check(int16_t x, int16_t y, int16_t leader_slot);
+/* The same, leaving out the entity slots set in `except`. */
+int16_t npc_collision_check_except(int16_t x, int16_t y, int16_t leader_slot, uint32_t except);
 
 /* Clear sprite hide flags (bit 15 of spritemap_ptr_hi) for party entity
  * slots 24-29. Called each frame while PLAYER_INTANGIBILITY_FRAMES > 0.

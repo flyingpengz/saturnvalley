@@ -799,7 +799,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     const int axis = e.caxis.axis;
                     if (axis != SDL_CONTROLLER_AXIS_LEFTX && axis != SDL_CONTROLLER_AXIS_LEFTY) continue;
                     if (SDL_abs(e.caxis.value) < 8000) stick[axis] = false;
-                    if (stick[axis] || SDL_abs(e.caxis.value) < 16000) continue;
+                    if (stick[axis] || SDL_abs(e.caxis.value) < input_menu_deadzone()) continue;
                     stick[axis] = true;
                     (axis == SDL_CONTROLLER_AXIS_LEFTX ? slide : move) = e.caxis.value < 0 ? -1 : 1;
                 } else {

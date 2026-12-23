@@ -174,17 +174,26 @@ straight away. To rebuild the data, delete those files.
 | Right Shift | Select | Same as B |
 | Tab | Right trigger | Toggle fast-forward. |
 | Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
+| F12 | None | Save a screenshot |
 
 These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
 switches fullscreen. F1 > States offers four manual slots with local save times.
 Choose Save or Load on a slot. Confirm before overwriting a state or loading
 over your current session. F6 and F7 use a separate quick state. F5 turns on debug
-mode, F3 shows an FPS overlay, and F8/F9 dump screenshots and video memory to
-`debug/`.
+mode, F3 shows an FPS overlay, and F8/F9 dump the plain game picture and video
+memory to `debug/` for bug reports.
+
+**F12** saves a screenshot of the picture as you see it, at full size and with any
+screen effects, but without the F1 menu. To take one from a controller, pick a
+button for Screenshot in **F1 > Controls**. **Open screenshots** there opens the
+folder. If you already use F12 for something else, it keeps doing that.
 
 ## Settings
 
 The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+
+**F1 > Controls > Stick sensitivity** sets how far the left stick has to move. Lower
+it if the party walks by itself, and raise it if the stick feels stiff.
 
 **F1 > Video > Screen effects** changes how the picture looks. Everything there is
 off by default, and the page sits at the side so you can watch the game while you
@@ -213,6 +222,11 @@ own: hold Y (keyboard V) to run, and A talks and checks.
 - **Finish text** lets you press A or B while text is appearing to show the rest
   of it. Press again to go on.
 - **Endless running** (Redux only) lets you run without getting tired.
+- **Faster doors** shortens the fades when you go in and out of buildings.
+- **Hide cutscene bars** (Redux only) shows the whole picture in cutscenes, without
+  the black bars.
+- **Original title screen** (Redux only) shows EarthBound's title screen. It needs
+  EarthBound to be set up too, and changes the next time the title appears.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.
   Y (keyboard V) opens commands directly. L still does a quick check.

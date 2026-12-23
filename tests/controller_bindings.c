@@ -18,6 +18,15 @@ int main(void) {
     assert(bindings_key_reserved(SDL_SCANCODE_F1));
     assert(bindings_key(ACT_MENU, 0) == SDL_SCANCODE_F1);
 
+    /* A key saved before Screenshot existed stays with the action the player gave it. */
+    bindings_reset();
+    assert(bindings_key_is(ACT_SCREENSHOT, SDL_SCANCODE_F12));
+    bindings_load_line("keys", "quick_save", "F12");
+    assert(bindings_key_is(ACT_QUICK_SAVE, SDL_SCANCODE_F12));
+    assert(!bindings_key_is(ACT_SCREENSHOT, SDL_SCANCODE_F12));
+    bindings_load_line("keys", "screenshot", "F10");
+    assert(bindings_key_is(ACT_SCREENSHOT, SDL_SCANCODE_F10));
+
     /* Left stick: round deadzone, eight 45-degree sectors */
     int dx, dy;
     bindings_stick_direction(15000, 0, 16000, &dx, &dy);

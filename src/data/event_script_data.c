@@ -112,6 +112,19 @@ uint16_t script_bank_rom_to_offset(int bank_idx, uint16_t rom_addr) {
     return rom_addr - script_banks[bank_idx].rom_base_addr;
 }
 
+static const uint8_t *other_title_pointers;
+static int other_title_bank = -1;
+
+void use_other_title_scripts(const uint8_t *scripts, uint32_t size, const uint8_t *pointers, size_t pointers_size) {
+    other_title_pointers = NULL;
+    if (!scripts || pointers_size < TITLE_SCREEN_SCRIPT_COUNT * 3)
+        return;
+    if (other_title_bank < 0)
+        other_title_bank = register_script_bank(scripts, size, TITLE_SCRIPT_BANK_ROM_BASE, 0xC4);
+    if (other_title_bank >= 0)
+        other_title_pointers = pointers;
+}
+
 /*
  * Resolve a script ID to a bank index and buffer offset.
  *
@@ -123,6 +136,13 @@ uint16_t script_bank_rom_to_offset(int bank_idx, uint16_t rom_addr) {
 bool resolve_script_id(uint16_t script_id, int *out_bank_idx, uint16_t *out_offset) {
     if (!event_script_pointer_table || script_id >= event_script_pointer_count) {
         return false;
+    }
+
+    if (other_title_pointers && script_id >= EVENT_SCRIPT_TITLE_SCREEN_1 && script_id <= EVENT_SCRIPT_TITLE_SCREEN_11) {
+        const uint8_t *entry = other_title_pointers + (script_id - EVENT_SCRIPT_TITLE_SCREEN_BG) * 3;
+        *out_bank_idx = other_title_bank;
+        *out_offset = script_bank_rom_to_offset(other_title_bank, read_u16_le(entry));
+        return true;
     }
 
     /* Read 3-byte PTR3 entry: [lo, hi, bank] */
@@ -194,7 +214,11 @@ void load_title_screen_script_data(void) {
 
     /* ---- Load spritemap data ---- */
     size = ASSET_SIZE(ASSET_INTRO_TITLE_SCREEN_SPRITEMAPS_BIN);
-    spritemap_buf = ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_SPRITEMAPS_BIN);
+    use_title_spritemaps(ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_SPRITEMAPS_BIN), size);
+}
+
+void use_title_spritemaps(const uint8_t *data, size_t size) {
+    spritemap_buf = data;
     if (spritemap_buf && size >= SPRITEMAP_DATA_SIZE + SPRITEMAP_PTR_ENTRIES * 2) {
         title_spritemap_data = spritemap_buf;
         const uint8_t *ptrs = spritemap_buf + SPRITEMAP_DATA_SIZE;
@@ -342,4 +366,6 @@ void free_event_script_data(void) {
 
     /* Reset script bank registry (title screen bank is freed separately) */
     script_bank_count = 0;
+    other_title_pointers = NULL;
+    other_title_bank = -1;
 }

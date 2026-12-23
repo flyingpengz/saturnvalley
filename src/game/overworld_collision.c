@@ -433,6 +433,10 @@ int16_t check_npc_player_obstacles(void) {
  * Result is stored in entities.collided_objects[23] (init entity, slot 23).
  */
 int16_t npc_collision_check(int16_t x, int16_t y, int16_t leader_slot) {
+    return npc_collision_check_except(x, y, leader_slot, 0);
+}
+
+int16_t npc_collision_check_except(int16_t x, int16_t y, int16_t leader_slot, uint32_t except) {
     int16_t result = -1;  /* ENTITY_COLLISION_NO_OBJECT */
 
     /* Lines 21-25: Check leader hitbox enabled */
@@ -473,6 +477,8 @@ int16_t npc_collision_check(int16_t x, int16_t y, int16_t leader_slot) {
     /* Lines 73-164: Loop through entities 0-22 */
     for (int slot = 0; slot < 23; slot++) {
         int16_t offset = slot;
+        if (except & (1u << slot))
+            continue;
 
         /* Line 77-79: Skip inactive entities (no script assigned) */
         if (entities.script_table[offset] == -1)

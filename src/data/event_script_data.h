@@ -395,7 +395,7 @@
 /* ---- Script Bank System ---- */
 
 /* Maximum number of loaded script bank regions */
-#define MAX_SCRIPT_BANKS 8  /* US banks plus the Redux pack's own */
+#define MAX_SCRIPT_BANKS 9  /* US banks, the Redux pack's own and EarthBound's title for Redux */
 
 /*
  * A loaded script bank region — a contiguous chunk of bytecode from ROM.
@@ -450,6 +450,12 @@ extern uint16_t naming_entities_data_size;
 
 /* Load all title screen script data from binary assets. */
 void load_title_screen_script_data(void);
+
+/* Point title_spritemap_data at a title_screen_spritemaps.bin */
+void use_title_spritemaps(const uint8_t *data, size_t size);
+/* Run another game's title scripts (788-798) until called with NULL. Both take
+ * the contents of the title_screen_* assets. */
+void use_other_title_scripts(const uint8_t *scripts, uint32_t size, const uint8_t *pointers, size_t pointers_size);
 
 /* Free title screen script data */
 void free_title_screen_script_data(void);

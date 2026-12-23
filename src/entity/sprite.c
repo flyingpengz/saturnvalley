@@ -51,6 +51,31 @@ static const uint8_t *spr_grouping_ptrs_buf = NULL;
 static const uint8_t *spr_grouping_data_raw = NULL;
 static const uint8_t *spr_config_buf = NULL;
 
+/* Redux's running Tony (group 476) has the same picture for both steps to the
+ * left. The right one, mirrored, is the step that is missing. */
+#define REDUX_TONY_RUN 476
+static uint32_t tony_step; /* where its pointer is, 0 for none */
+
+static void find_tony_step(void) {
+    enum { RIGHT_STEP = 3, LEFT_STAND = 6, LEFT_STEP = 7 };
+    tony_step = 0;
+    uint32_t group;
+    if (game_variant != GAME_REDUX || !load_sprite_group_properties(REDUX_TONY_RUN, &group))
+        return;
+    uint32_t frames = group + SPRITE_GROUPING_HEADER_SIZE;
+    if (!group || frames + 2 * (LEFT_STEP + 1) > sprite_grouping_data_size)
+        return;
+    const uint8_t *p = sprite_grouping_data_buf + frames;
+    if (read_u16_le(p + 2 * LEFT_STAND) == read_u16_le(p + 2 * LEFT_STEP) && !(read_u16_le(p + 2 * RIGHT_STEP) & 1))
+        tony_step = frames + 2 * LEFT_STEP;
+}
+
+uint16_t sprite_frame_pointer(uint32_t off) {
+    if (off && off == tony_step)
+        return read_u16_le(sprite_grouping_data_buf + off - 2 * 4) | 1; /* bit 0 mirrors */
+    return read_u16_le(sprite_grouping_data_buf + off);
+}
+
 /* ---- Data Loading ---- */
 
 void load_sprite_data(void) {
@@ -99,6 +124,8 @@ void load_sprite_data(void) {
             sprite_bank_sizes[i] = (uint32_t)size;
         }
     }
+
+    find_tony_step();
 
     /* Initialize */
     memset(sprite_vram_table, 0, sizeof(sprite_vram_table));
@@ -628,7 +655,7 @@ static uint16_t render_entity_sprite_common(int16_t ent, uint32_t frame_ptr_off,
      * ASM: LDA [$02] → STA ENTITY_CURRENT_DISPLAYED_SPRITES,Y
      * Low bits are flags: bit 0 = spritemap direction chunk selector,
      * bit 1 = surface flag indicator. */
-    uint16_t tile_data_offset = read_u16_le(sprite_grouping_data_buf + frame_ptr_off);
+    uint16_t tile_data_offset = sprite_frame_pointer(frame_ptr_off);
 
     uint16_t vram_dest = vram_addr;  /* word address */
 

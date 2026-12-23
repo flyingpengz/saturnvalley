@@ -21,6 +21,7 @@ static const ActionInfo actions[ACT_COUNT] = {
     [ACT_FULLSCREEN] = {"fullscreen", "Fullscreen", 0},
     [ACT_QUICK_SAVE] = {"quick_save", "Quick save", 0},
     [ACT_QUICK_LOAD] = {"quick_load", "Quick load", 0},
+    [ACT_SCREENSHOT] = {"screenshot", "Screenshot", 0},
 };
 
 /* The keys the port has always used, and an SNES-like pad layout by label */
@@ -44,6 +45,7 @@ static const SDL_Scancode default_keys[ACT_COUNT][BIND_KEYS] = {
     [ACT_FULLSCREEN] = {SDL_SCANCODE_F11},
     [ACT_QUICK_SAVE] = {SDL_SCANCODE_F6},
     [ACT_QUICK_LOAD] = {SDL_SCANCODE_F7},
+    [ACT_SCREENSHOT] = {SDL_SCANCODE_F12},
 };
 
 static const int default_pad[ACT_COUNT] = {
@@ -69,6 +71,7 @@ static const int default_pad[ACT_COUNT] = {
     [ACT_FULLSCREEN] = PADIN_NONE,
     [ACT_QUICK_SAVE] = PADIN_NONE,
     [ACT_QUICK_LOAD] = PADIN_NONE,
+    [ACT_SCREENSHOT] = PADIN_NONE,
 };
 
 static SDL_Scancode keys[ACT_COUNT][BIND_KEYS];
@@ -317,7 +320,14 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
             if (slot == 0)
                 pads[a] = pad_from_ini(value);
         } else {
-            keys[a][slot] = *value ? SDL_GetScancodeFromName(value) : SDL_SCANCODE_UNKNOWN;
+            SDL_Scancode sc = *value ? SDL_GetScancodeFromName(value) : SDL_SCANCODE_UNKNOWN;
+            keys[a][slot] = sc;
+            /* A key the player chose before an action existed is not that action's
+             * default too. If the action is in the file, its own line comes later. */
+            for (int b = a + 1; sc != SDL_SCANCODE_UNKNOWN && b < ACT_COUNT; b++)
+                for (int s = 0; s < BIND_KEYS; s++)
+                    if (keys[b][s] == sc)
+                        keys[b][s] = SDL_SCANCODE_UNKNOWN;
         }
         return true;
     }

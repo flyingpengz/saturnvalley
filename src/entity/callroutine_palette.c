@@ -6,6 +6,7 @@
 #include "entity/entity.h"
 #include "entity/sprite.h"
 #include "data/event_script_data.h"
+#include "intro/title_screen.h"
 #include "game/game_state.h"
 #include "game/variant.h"
 #include "game/fade.h"
@@ -379,16 +380,14 @@ int16_t cr_load_file_select_palettes(int16_t ent, int16_t scr,
 
     /* Decompress title screen palette directly into ert.palettes */
     size_t comp_size;
-    comp_size = ASSET_SIZE(ASSET_INTRO_TITLE_SCREEN_PAL_LZHAL);
-    const uint8_t *comp_data = ASSET_DATA(ASSET_INTRO_TITLE_SCREEN_PAL_LZHAL);
+    const uint8_t *comp_data = title_asset(TITLE_PALETTE, &comp_size);
     if (comp_data) {
         decomp(comp_data, comp_size, (uint8_t *)ert.palettes, sizeof(ert.palettes));
     }
 
     /* Decompress gradient data 0 (E1AE83) into ert.buffer,
      * copy one palette frame to palette group 8 (colors 128-143) */
-    comp_size = ASSET_SIZE(ASSET_E1AE83_BIN_LZHAL);
-    comp_data = ASSET_DATA(ASSET_E1AE83_BIN_LZHAL);
+    comp_data = title_asset(TITLE_LETTERS_GLOW, &comp_size);
     if (comp_data) {
         decomp(comp_data, comp_size, buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
     }
@@ -397,8 +396,7 @@ int16_t cr_load_file_select_palettes(int16_t ent, int16_t scr,
 
     /* Decompress gradient data 1 (E1AEFD) into ert.buffer,
      * copy one palette frame to palette group 7 (colors 112-127) */
-    comp_size = ASSET_SIZE(ASSET_E1AEFD_BIN_LZHAL);
-    comp_data = ASSET_DATA(ASSET_E1AEFD_BIN_LZHAL);
+    comp_data = title_asset(TITLE_LOGO_GLOW, &comp_size);
     if (comp_data) {
         decomp(comp_data, comp_size, buf_decomp_scratch(), BUF_DECOMP_SCRATCH_SIZE);
     }

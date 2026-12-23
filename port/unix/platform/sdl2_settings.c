@@ -105,6 +105,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                                 "Play the theme from Ness's house on the game selector"},
     [SETTING_SELECTOR_SOUNDS] = {"audio.selector_sounds", "Selector sounds", "Audio", SETTING_BOOL, 1, 0, 1, NULL,
                                  "Play EarthBound sounds when moving or choosing a game"},
+    [SETTING_STICK_SENSITIVITY] = {"controls.stick_sensitivity", "Stick sensitivity", "Controls", SETTING_INT, 5, 1, 9, NULL,
+                                   "Lower it if the party walks by itself. Raise it if the left stick feels stiff."},
     [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
                         GLYPHS_COUNT - 1, glyph_choices,
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
@@ -124,6 +126,12 @@ static const SettingInfo infos[SETTING_COUNT] = {
                              1, 0, 1, NULL, "Start pauses the game and Start again resumes. The SNES game has no use for Start once you are playing."},
     [SETTING_PAUSE_WHEN_AWAY] = {"gameplay.pause_when_away", "Pause when away", "Enhancements", SETTING_BOOL,
                                  0, 0, 1, NULL, "Pause while you use another window. The game goes on when you come back."},
+    [SETTING_FASTER_DOORS] = {"gameplay.faster_doors", "Faster doors", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
+                              "Go in and out of buildings with shorter fades"},
+    [SETTING_HIDE_BARS] = {"gameplay.hide_bars", "Hide cutscene bars", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
+                           "Show the whole picture in cutscenes, without Redux's black bars"},
+    [SETTING_ORIGINAL_TITLE] = {"gameplay.original_title", "Original title screen", "Enhancements", SETTING_BOOL, 0, 0, 1,
+                                NULL, "Show EarthBound's title screen instead of Redux's, from the next time it appears"},
     [SETTING_CHEAT_HP] = {"cheats.infinite_hp", "Infinite HP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
                           "The party's HP stays full and nobody collapses. It does not wake someone who already has."},
     [SETTING_CHEAT_PP] = {"cheats.infinite_pp", "Infinite PP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
@@ -179,7 +187,7 @@ bool settings_used(SettingId id) {
     /* Redux has its own run, and A already talks and checks there. */
     if (redux_native && (id == SETTING_RUN_BUTTON || id == SETTING_CONTEXT_ACTION))
         return false;
-    if (!redux_native && id == SETTING_ENDLESS_RUN)
+    if (!redux_native && (id == SETTING_ENDLESS_RUN || id == SETTING_HIDE_BARS || id == SETTING_ORIGINAL_TITLE))
         return false;
 #ifdef SV_ANDROID_MENU
     /* Android always waits for the display and pauses apps you leave itself. */

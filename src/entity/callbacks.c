@@ -1205,7 +1205,7 @@ static void copy_8dir_entity_sprite(uint16_t entity_slot, uint16_t dest_offset,
     if (frame_ptr_off + 2 > sprite_grouping_data_size) return;
 
     /* Read within-bank tile data offset, mask flags (8-dir: AND $FFFE) */
-    uint16_t tile_data_offset = read_u16_le(sprite_grouping_data_buf + frame_ptr_off);
+    uint16_t tile_data_offset = sprite_frame_pointer(frame_ptr_off);
     tile_data_offset &= 0xFFF0;  /* Assembly uses AND #$FFF0 for copy functions */
 
     /* Resolve sprite bank */
@@ -1240,7 +1240,7 @@ static void copy_4dir_entity_sprite(uint16_t entity_slot, uint16_t dest_offset,
     if (frame_ptr_off + 2 > sprite_grouping_data_size) return;
 
     /* Read within-bank tile data offset, mask flags (4-dir: AND $FFF0) */
-    uint16_t tile_data_offset = read_u16_le(sprite_grouping_data_buf + frame_ptr_off);
+    uint16_t tile_data_offset = sprite_frame_pointer(frame_ptr_off);
     tile_data_offset &= 0xFFF0;
 
     /* Resolve sprite bank */

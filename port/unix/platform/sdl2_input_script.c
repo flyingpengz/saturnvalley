@@ -145,6 +145,7 @@
  */
 #include "core/viewport.h"
 #include "platform/platform.h"
+#include "sdl2_png.h"
 #include "sdl2_profile.h"
 #include "sdl2_crash.h"
 #include "sdl2_input.h"
@@ -763,99 +764,17 @@ static void print_state(const char *label) {
     fflush(stdout);
 }
 
-/* ---- Screenshot (uncompressed PNG) ---- */
-
-static uint32_t crc_table[256];
-
-static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n) {
-    if (!crc_table[1])
-        for (uint32_t i = 0; i < 256; i++) {
-            uint32_t c = i;
-            for (int k = 0; k < 8; k++)
-                c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            crc_table[i] = c;
-        }
-    crc = ~crc;
-    while (n--)
-        crc = crc_table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
-    return ~crc;
-}
-
-static void put_be32(uint8_t *p, uint32_t v) {
-    p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = (uint8_t)v;
-}
-
-static void png_chunk(FILE *f, const char *type, const uint8_t *data, uint32_t len) {
-    uint8_t hdr[8];
-    put_be32(hdr, len);
-    memcpy(hdr + 4, type, 4);
-    fwrite(hdr, 1, 8, f);
-    if (len)
-        fwrite(data, 1, len, f);
-    uint32_t crc = crc32_update(0, (const uint8_t *)type, 4);
-    crc = crc32_update(crc, data, len);
-    put_be32(hdr, crc);
-    fwrite(hdr, 1, 4, f);
-}
+/* ---- Screenshot ---- */
 
 static bool write_png(const char *path, const pixel_t *fb, int w, int h) {
-    size_t row = (size_t)w * 3 + 1, raw_len = row * (size_t)h;
-    size_t nblocks = (raw_len + 65534) / 65535;
-    size_t z_len = 2 + raw_len + nblocks * 5 + 4;
-    uint8_t *raw = malloc(raw_len), *z = malloc(z_len);
-    FILE *f = fopen(path, "wb");
-    if (!raw || !z || !f) {
-        free(raw);
-        free(z);
-        if (f)
-            fclose(f);
+    uint32_t *pixels = malloc((size_t)w * (size_t)h * sizeof(*pixels));
+    if (!pixels)
         return false;
-    }
-    for (int y = 0; y < h; y++) {
-        uint8_t *r = raw + row * (size_t)y;
-        *r++ = 0; /* filter: none */
-        for (int x = 0; x < w; x++) {
-            uint32_t px = pixel_to_rgb888(fb[y * w + x]);
-            *r++ = (uint8_t)(px >> 16);
-            *r++ = (uint8_t)(px >> 8);
-            *r++ = (uint8_t)px;
-        }
-    }
-    /* zlib stream of stored deflate blocks */
-    size_t o = 0;
-    z[o++] = 0x78;
-    z[o++] = 0x01;
-    uint32_t a = 1, b = 0;
-    for (size_t i = 0; i < raw_len; i += 65535) {
-        size_t n = raw_len - i < 65535 ? raw_len - i : 65535;
-        z[o++] = (i + n == raw_len);
-        z[o++] = (uint8_t)n;
-        z[o++] = (uint8_t)(n >> 8);
-        z[o++] = (uint8_t)~n;
-        z[o++] = (uint8_t)(~n >> 8);
-        memcpy(z + o, raw + i, n);
-        o += n;
-    }
-    for (size_t i = 0; i < raw_len; i++) {
-        a = (a + raw[i]) % 65521;
-        b = (b + a) % 65521;
-    }
-    put_be32(z + o, (b << 16) | a);
-    o += 4;
-
-    static const uint8_t sig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
-    uint8_t ihdr[13] = { 0 };
-    put_be32(ihdr, (uint32_t)w);
-    put_be32(ihdr + 4, (uint32_t)h);
-    ihdr[8] = 8; /* bit depth */
-    ihdr[9] = 2; /* RGB */
-    fwrite(sig, 1, 8, f);
-    png_chunk(f, "IHDR", ihdr, 13);
-    png_chunk(f, "IDAT", z, (uint32_t)o);
-    png_chunk(f, "IEND", NULL, 0);
-    free(raw);
-    free(z);
-    return fclose(f) == 0;
+    for (int i = 0; i < w * h; i++)
+        pixels[i] = pixel_to_rgb888(fb[i]);
+    bool ok = png_write(path, pixels, w, h);
+    free(pixels);
+    return ok;
 }
 
 /* shot [--crop W H] [--zoom N] [LABEL|PATH.png]
@@ -1268,8 +1187,8 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else
             learn_special_psi((uint16_t)v1);
     } else if (strcmp(cmd, "join") == 0) {
-        if (nv != 1 || v1 < 1 || v1 > 4)
-            script_error("usage: join CHAR (1-4)%s", "");
+        if (nv != 1 || v1 < 1 || v1 > 8)
+            script_error("usage: join CHAR (1-8; 5 to 8 are guests)%s", "");
         else if (!player_idle())
             script_error("join needs an idle overworld: %s", not_idle_reason());
         else

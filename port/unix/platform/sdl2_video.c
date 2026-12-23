@@ -6,6 +6,9 @@
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
 #include "sdl2_portrait.h"
+#include "sdl2_screenshot.h"
+#include "data/asset_pack.h"
+#include "intro/title_screen.h"
 #include "core/viewport.h"
 #include "game/cheats.h"
 #include "game/smooth_camera.h"
@@ -455,6 +458,22 @@ static void push_android_options(void) {
 #endif
 }
 
+/* Redux with EarthBound's title: take it from the player's EarthBound pack,
+ * which stays loaded. Without one, Redux's own title shows. */
+static void find_original_title(void) {
+#ifdef EB_RUNTIME_ASSETS
+    GameProfile earthbound;
+    if (title_original_kept() || !profile_locate(&earthbound, GAME_EARTHBOUND))
+        return;
+    if (asset_pack_visit(earthbound.pack, GAME_EARTHBOUND)) {
+        title_original_keep();
+        asset_pack_visit(NULL, game_variant);
+    } else {
+        fprintf(stderr, "Original title screen: no EarthBound data at %s\n", earthbound.pack);
+    }
+#endif
+}
+
 static void apply_cheats(void) {
     cheat_infinite_hp = settings_get(SETTING_CHEAT_HP) != 0;
     cheat_infinite_pp = settings_get(SETTING_CHEAT_PP) != 0;
@@ -476,6 +495,7 @@ bool platform_video_init(void) {
     qol_finish_text = settings_get(SETTING_FINISH_TEXT) != 0;
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
+    qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
     apply_cheats();
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
@@ -541,6 +561,7 @@ bool platform_video_init(void) {
 }
 
 void platform_video_shutdown(void) {
+    screenshot_finish();
     if (capture_renderer) SDL_DestroyRenderer(capture_renderer); /* frees its textures */
     if (capture_surface)  SDL_FreeSurface(capture_surface);
     if (capture_out)      fclose(capture_out);
@@ -700,10 +721,18 @@ bool platform_video_pointer_to_game(int wx, int wy, int *gx, int *gy) {
     return true;
 }
 
+static void keep_screenshot(void) {
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Rect area = output_rect(w, h);
+    screenshot_capture(renderer, &area);
+}
+
 /* The game picture, then the settings menu at the window's own resolution */
 static void present_window(void) {
     last_frame_smooth = smooth_pending;
     draw_game();
+    keep_screenshot();
     menu_render();
 }
 
@@ -735,6 +764,7 @@ void platform_video_present_again(void) {
         return;
     smooth_pending = last_frame_smooth;
     draw_game();
+    keep_screenshot();
     menu_render();
     smooth_pending = false;
     take_window_shot();
@@ -883,6 +913,20 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_ENDLESS_RUN) {
         qol_endless_run = settings_get(SETTING_ENDLESS_RUN) != 0;
+        return;
+    }
+    if (id == SETTING_FASTER_DOORS) {
+        qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
+        return;
+    }
+    if (id == SETTING_HIDE_BARS) {
+        qol_hide_bars = settings_get(SETTING_HIDE_BARS) != 0;
+        return;
+    }
+    if (id == SETTING_ORIGINAL_TITLE) {
+        qol_original_title = settings_get(SETTING_ORIGINAL_TITLE) != 0;
+        if (qol_original_title)
+            find_original_title();
         return;
     }
     if (id == SETTING_FINISH_TEXT) {

@@ -4,6 +4,7 @@
  * Extracted from display_text.c — all cc_* functions that handle
  * text script control codes (0x03-0x1F dispatchers and sub-handlers).
  */
+#include "game/qol.h"
 #include "game/display_text.h"
 #include "game/redux_battle_party.h"
 #include "game/variant.h"
@@ -2494,7 +2495,8 @@ static uint8_t redux_moonside_flavour;
  * visible inside the window, BG3 outside, as cc_effects.ccs sets them. */
 static void redux_letterbox(uint16_t top, uint16_t bottom) {
     bt.letterbox_visible_screen_value = 0x17;
-    bt.letterbox_nonvisible_screen_value = 0x04;
+    /* Without the bars, everything shows there too. The timing stays the same. */
+    bt.letterbox_nonvisible_screen_value = qol_hide_bars ? 0x17 : 0x04;
     bt.letterbox_top_end = top;
     bt.letterbox_bottom_start = bottom;
     build_letterbox_hdma_table();

@@ -28,4 +28,11 @@ extern bool qol_finish_text;
 /* Redux's Y button run uses no stamina. */
 extern bool qol_endless_run;
 
+/* Fades between rooms take half as long. */
+extern bool qol_faster_doors;
+
+/* Redux: cutscenes without black bars, and EarthBound's title screen. */
+extern bool qol_hide_bars;
+extern bool qol_original_title;
+
 #endif

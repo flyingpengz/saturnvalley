@@ -157,7 +157,9 @@ int16_t get_party_member_sprite_id(
     /* Pajamas check (assembly lines 16-26).
      * If char_id == 0 (Ness), DISABLED_TRANSITIONS == 0, PAJAMA_FLAG != 0:
      * return NESS_IN_PJS (437). */
-    const bool redux = redux_menus(), running = redux && redux_running();
+    const bool redux = redux_menus();
+    /* An escalator carries the party standing, even with Y held */
+    const bool running = redux && redux_running() && walking_style != WALKING_STYLE_ESCALATOR;
     const bool second_step = redux && entity_offset >= 0 && entities.var[4][entity_offset] != 0;
     const bool tired = redux && !(redux_stamina.seconds & 0x80) && entity_offset >= 0 &&
                        (uint16_t)entities.var[0][entity_offset] < 4;
@@ -1475,6 +1477,30 @@ void check_hotspot_exit(uint16_t hotspot_idx) {
 }
 
 /*
+ * Whether only people the leader already stands inside block a step, and it
+ * leads away from each of them. The original blocks every step there, so a
+ * party that loads in on top of someone is stuck. Enemies still count.
+ */
+static bool stepping_off_people(int32_t from_x, int32_t from_y, int32_t to_x, int32_t to_y) {
+    int16_t leader = game_state.current_party_members;
+    uint32_t passed = 0;
+    int16_t slot;
+    while ((slot = npc_collision_check_except((int16_t)(to_x >> 16), (int16_t)(to_y >> 16), leader, passed)) >= 0) {
+        /* In whole pixels, so any way off someone's exact spot leads away */
+        int64_t away = (int64_t)(to_x - from_x) * ((from_x >> 16) - entities.abs_x[slot]) +
+                       (int64_t)(to_y - from_y) * ((from_y >> 16) - entities.abs_y[slot]);
+        uint32_t bit = 1u << slot;
+        if (away < 0 || entities.npc_ids[slot] >= 0x8000 ||
+            npc_collision_check_except((int16_t)(from_x >> 16), (int16_t)(from_y >> 16), leader, ~bit) != slot) {
+            entities.collided_objects[23] = slot;
+            return false;
+        }
+        passed |= bit;
+    }
+    return true;
+}
+
+/*
  * step_leader — move the leader one step, if the tiles and NPCs allow it.
  *
  * Lines 105-225 of UPDATE_OVERWORLD_PLAYER_INPUT. Returns whether the leader
@@ -1537,6 +1563,8 @@ static bool step_leader(int16_t direction) {
     int16_t new_yi = (int16_t)((uint32_t)new_y >> 16);
     npc_collision_check(new_xi, new_yi, game_state.current_party_members);
     int can_move = (entities.collided_objects[23] == (int16_t)0xFFFF) ? 1 : 0;
+    if (!can_move)
+        can_move = stepping_off_people(pos_x, pos_y, new_x, new_y);
 
     /* Lines 188-192: Check tile collision bits 6-7 (0xC0) */
     if (collision_flags & 0x00C0)

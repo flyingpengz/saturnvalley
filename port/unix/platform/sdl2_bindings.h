@@ -29,6 +29,7 @@ typedef enum {
     ACT_FULLSCREEN,
     ACT_QUICK_SAVE,
     ACT_QUICK_LOAD,
+    ACT_SCREENSHOT,
     ACT_COUNT
 } InputAction;
 

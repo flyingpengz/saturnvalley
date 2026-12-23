@@ -260,24 +260,12 @@ bool backups_restore(const char *file) {
     return ok;
 }
 
-void backups_open_folder(void) {
-    char folder[1024], name[32], url[3200] = "file://";
-    save_parts(folder, name);
-    char *full = SDL_strdup(folder);
-    if (!folder[0]) {
-        SDL_free(full);
-#ifdef _WIN32
-        full = _fullpath(NULL, ".", 0);
-#else
-        full = realpath(".", NULL);
-#endif
-    }
-    if (!full)
-        return;
+void open_folder(const char *folder) {
+    char url[3200] = "file://";
     size_t len = strlen(url);
-    if (full[0] != '/')
+    if (folder[0] != '/')
         url[len++] = '/'; /* file:///C:/... */
-    for (const char *p = full; *p && len + 4 < sizeof(url); p++) {
+    for (const char *p = folder; *p && len + 4 < sizeof(url); p++) {
         unsigned char c = (unsigned char)(*p == '\\' ? '/' : *p);
         if (SDL_isalnum(c) || strchr("/:.-_~", c))
             url[len++] = (char)c;
@@ -285,12 +273,25 @@ void backups_open_folder(void) {
             len += (size_t)snprintf(url + len, 4, "%%%02X", c);
     }
     url[len] = '\0';
-    if (folder[0])
-        SDL_free(full);
-    else
-        free(full);
     if (SDL_OpenURL(url) != 0)
         SDL_Log("Could not open %s: %s", url, SDL_GetError());
+}
+
+void backups_open_folder(void) {
+    char folder[1024], name[32];
+    save_parts(folder, name);
+    if (folder[0]) {
+        open_folder(folder);
+        return;
+    }
+#ifdef _WIN32
+    char *full = _fullpath(NULL, ".", 0);
+#else
+    char *full = realpath(".", NULL);
+#endif
+    if (full)
+        open_folder(full);
+    free(full);
 }
 
 /* ---- Saves from older versions ---- */

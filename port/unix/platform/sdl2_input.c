@@ -6,6 +6,7 @@
 #include "sdl2_audio.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
+#include "sdl2_screenshot.h"
 #include "game/cheats.h"
 #include "game/qol.h"
 #include "core/mode_stack.h"
@@ -24,7 +25,7 @@ static volatile sig_atomic_t quit_requested;
  * for each pad present at start-up too). Every open pad drives the same SNES
  * pad, as does the keyboard. */
 #define MAX_PADS 8
-#define STICK_DEADZONE 16000   /* left stick as a d-pad; triggers as buttons */
+#define TRIGGER_PRESSED 16000  /* triggers as buttons */
 static SDL_GameController *pads[MAX_PADS];
 static uint8_t trigger_held[MAX_PADS];
 
@@ -156,6 +157,16 @@ static void note_pad_used(SDL_JoystickID id) {
         last_pad_style = bindings_pad_style(pad);
 }
 
+/* How far the left stick goes before it counts as a D-pad. 5 is halfway. */
+static int stick_deadzone(void) {
+    return (10 - settings_get(SETTING_STICK_SENSITIVITY)) * 3200;
+}
+
+int input_menu_deadzone(void) {
+    int deadzone = stick_deadzone();
+    return deadzone > 16000 ? deadzone : 16000;
+}
+
 /* Which pad inputs (label space) are held on any open pad, as a bit set
  * indexed by pad input (buttons 0..63, triggers 64/65) */
 typedef struct { uint64_t buttons; uint8_t triggers; int16_t stick_x, stick_y; } PadHeld;
@@ -170,14 +181,14 @@ static PadHeld pads_held(void) {
         for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX && b < 64; b++)
             if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b))
                 h.buttons |= (uint64_t)1 << bindings_pad_input_from_sdl(b, style);
-        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > STICK_DEADZONE)
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > TRIGGER_PRESSED)
             h.triggers |= 1;
-        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > STICK_DEADZONE)
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > TRIGGER_PRESSED)
             h.triggers |= 2;
         int x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
         int y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
         int dx, dy;
-        bindings_stick_direction(x, y, STICK_DEADZONE, &dx, &dy);
+        bindings_stick_direction(x, y, stick_deadzone(), &dx, &dy);
         if (dx) h.stick_x = (int16_t)dx;
         if (dy) h.stick_y = (int16_t)dy;
     }
@@ -237,9 +248,32 @@ bool input_pad_connected(void) {
 }
 
 /* Edge-triggered port actions (menu toggling is the menu's, sdl2_menu.cpp) */
+static const InputAction port_actions[] = {ACT_FULLSCREEN, ACT_SCREENSHOT};
+
 static void port_action_pressed(InputAction a) {
     if (a == ACT_FULLSCREEN)
         platform_video_toggle_fullscreen();
+    else if (a == ACT_SCREENSHOT)
+        screenshot_request();
+}
+
+bool input_port_key(SDL_Scancode sc) {
+    for (size_t i = 0; i < SDL_arraysize(port_actions); i++)
+        if (bindings_key_is(port_actions[i], sc))
+            return true;
+    return false;
+}
+
+bool input_port_pad(int padin) {
+    if (padin == PADIN_NONE)
+        return false;
+    for (size_t i = 0; i < SDL_arraysize(port_actions); i++) {
+        if (bindings_pad(port_actions[i]) == padin) {
+            port_action_pressed(port_actions[i]);
+            return true;
+        }
+    }
+    return false;
 }
 
 /* Any key or pad input: remember which device was used last (button prompts) */
@@ -248,9 +282,13 @@ static void note_device(const SDL_Event *e) {
         last_device = INPUT_DEVICE_KEYBOARD;
     else if (e->type == SDL_CONTROLLERBUTTONDOWN)
         note_pad_used(e->cbutton.which);
-    else if (e->type == SDL_CONTROLLERAXISMOTION &&
-             (e->caxis.value > STICK_DEADZONE || e->caxis.value < -STICK_DEADZONE))
-        note_pad_used(e->caxis.which);
+    else if (e->type == SDL_CONTROLLERAXISMOTION) {
+        /* A stick that drifts is not in use */
+        const bool left_stick = e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX || e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
+        const int least = left_stick ? input_menu_deadzone() : TRIGGER_PRESSED;
+        if (e->caxis.value > least || e->caxis.value < -least)
+            note_pad_used(e->caxis.which);
+    }
 }
 
 /* A key or pad button went down: the port's own actions */
@@ -263,14 +301,12 @@ static void handle_press(const SDL_Event *e) {
             platform_video_toggle_fullscreen(); /* Alt+Enter, always */
             return;
         }
-        if (bindings_key_is(ACT_FULLSCREEN, sc))
-            port_action_pressed(ACT_FULLSCREEN);
+        for (size_t i = 0; i < SDL_arraysize(port_actions); i++)
+            if (bindings_key_is(port_actions[i], sc))
+                port_action_pressed(port_actions[i]);
     } else if (e->type == SDL_CONTROLLERBUTTONDOWN) {
         SDL_GameController *pad = SDL_GameControllerFromInstanceID(e->cbutton.which);
-        int padin = bindings_pad_input_from_sdl(e->cbutton.button,
-                                                pad ? bindings_pad_style(pad) : PADSTYLE_XBOX);
-        if (padin != PADIN_NONE && bindings_pad(ACT_FULLSCREEN) == padin)
-            port_action_pressed(ACT_FULLSCREEN);
+        input_port_pad(bindings_pad_input_from_sdl(e->cbutton.button, pad ? bindings_pad_style(pad) : PADSTYLE_XBOX));
     }
 }
 
