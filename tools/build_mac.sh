@@ -36,6 +36,8 @@ trap 'echo; echo "The build stopped. Everything it printed is in $log" >&2' ERR
         "$tools/bin/python3" -m pip install -q uv cmake ninja
     fi
     PATH=$tools/bin:$PATH bash "$root/tools/package_unix.sh" "${1:-0.6.0}"
+    # A first start without a window, to catch a missing library or a bad signature
+    "$root/build/package/SaturnValley/SaturnValley.app/Contents/MacOS/SaturnValley" --profile-info
 } 2>&1 | tee "$log"
 
 echo

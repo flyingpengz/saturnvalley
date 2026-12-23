@@ -54,7 +54,8 @@ build_deps() {
     # the app has no library to look for.
     local usb=(--disable-static) sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=ON)
     if [ "$system" = Darwin ]; then
-        usb=(--disable-shared)
+        # pipe2 is new in macOS 27, and calling it crashes on older versions
+        usb=(--disable-shared ac_cv_func_pipe2=no)
         sdl=(-DSDL_HIDAPI_LIBUSB_SHARED=OFF -DCMAKE_SHARED_LINKER_FLAGS="-framework Security -framework IOKit -framework CoreFoundation")
     fi
     (cd "$work/libusb-$LIBUSB_VERSION" && ./configure -q --prefix="$prefix" "${usb[@]}" && make -s -j4 install)
@@ -196,8 +197,12 @@ package_linux() {
 }
 
 package_macos() {
-    local folder=$work/SaturnValley app=$work/SaturnValley/SaturnValley.app
-    rm -rf "$folder"
+    # Put together outside the source folder: iCloud keeps adding attributes to
+    # files on the Desktop or in Documents, and codesign refuses those
+    local stage folder app
+    stage=$(mktemp -d)
+    folder=$stage/SaturnValley
+    app=$folder/SaturnValley.app
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
     cp "$game/earthbound" "$app/Contents/MacOS/SaturnValley"
     # SDL_GetBasePath() is the Resources folder in an app
@@ -208,8 +213,8 @@ package_macos() {
     sed -e "s/@VERSION@/$version/" -e "s/@MACOS@/$MACOSX_DEPLOYMENT_TARGET/" "$package/Info.plist" >"$app/Contents/Info.plist"
     "$work/venv/bin/python" "$package/make_icon.py" "$app/Contents/Resources/SaturnValley.icns"
     cp "$package/start-here-mac.txt" "$folder/START HERE.txt"
-    # codesign refuses files with Finder information attached
-    xattr -cr "$app"
+    # Not xattr -r, which macOS 27 no longer has
+    find "$app" -exec xattr -c {} +
     # Apple silicon only runs signed code. "-" is a signature without an identity.
     codesign --force --sign - "$app"/Contents/Frameworks/*.dylib
     codesign --force --sign - "$app"
@@ -217,6 +222,9 @@ package_macos() {
     local zip=$out/SaturnValley-Mac-arm64.zip
     rm -f "$zip"
     ditto -c -k --keepParent "$folder" "$zip"
+    rm -rf "$work/SaturnValley"
+    ditto "$folder" "$work/SaturnValley"
+    rm -rf "$stage"
     echo "Wrote $zip"
 }
 
