@@ -41,7 +41,8 @@ first time you start. No ROM is included.
   and check, and no more reminder calls from Dad.
 - **Cheats.** Infinite HP and PP, walk through walls, no wild enemies, extra EXP,
   money and any item. All are off by default.
-- **Comfort settings.** Reduce flashing, mute in the background and pause with Start.
+- **Comfort settings.** Reduce flashing, mute or pause in the background, pause with
+  Start and keep the music on during fast-forward.
 
 ## MaternalBound Redux
 
@@ -133,6 +134,8 @@ To make a mod, see the [modding guide](docs/modding.md).
 - your SaturnValley version, and which game you were playing
 - where you were and what happened
 - a screenshot, and your save file if you can share it
+- if the game closed by itself, `crash-log.txt` from the settings folder
+  ([where to find it](docs/playing.md#if-the-game-crashes))
 
 Please don't attach your ROM or game data.
 

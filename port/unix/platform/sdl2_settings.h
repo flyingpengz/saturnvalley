@@ -32,14 +32,18 @@ typedef enum {
     SETTING_EFFECT_MINIATURE, /* bool: blur the top and bottom, like a photo of a model */
     SETTING_MASTER_VOLUME,   /* int 0..100 (%) */
     SETTING_MUTE_IN_BACKGROUND, /* bool: silence while another window has focus */
+    SETTING_FAST_FORWARD_MUSIC, /* bool: sound plays on, at its own speed, in fast-forward */
     SETTING_STARTUP_JINGLE,
     SETTING_SELECTOR_SOUNDS,
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
     SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
+    SETTING_ENDLESS_RUN,     /* bool QOL, Redux only: running uses no stamina */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
+    SETTING_FINISH_TEXT,     /* bool QOL: a press prints the rest of the page at once */
     SETTING_CONTEXT_ACTION,
     SETTING_SKIP_REMINDER_CALLS,
     SETTING_START_PAUSE,     /* bool QOL: Start pauses and resumes play */
+    SETTING_PAUSE_WHEN_AWAY, /* bool: pause while another window has focus */
     SETTING_CHEAT_HP,        /* cheats (game/cheats.h), all off by default */
     SETTING_CHEAT_PP,
     SETTING_CHEAT_WALLS,

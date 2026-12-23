@@ -2,5 +2,7 @@
 
 bool qol_run_held;
 bool qol_faster_text;
+bool qol_finish_text;
+bool qol_endless_run;
 bool qol_skip_reminder_calls;
 bool qol_context_action;

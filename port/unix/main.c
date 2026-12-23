@@ -10,6 +10,7 @@
 #include "platform/sdl2_profile.h"
 #include "platform/sdl2_redux.h"
 #include "platform/sdl2_audio.h"
+#include "platform/sdl2_crash.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -358,6 +359,7 @@ int main(int argc, char *argv[]) {
 #endif
     }
     game_variant = variant;
+    crash_log_init();
     platform_save_set_path(save_override ? save_override : profile.save);
     platform_savestate_set_path(NULL);
 
@@ -440,6 +442,7 @@ int main(int argc, char *argv[]) {
     /* Which options Redux leaves out is known once its scripts are found */
     settings_set_redux(redux_menus());
     platform_video_apply_setting(SETTING_CONTEXT_ACTION);
+    platform_video_apply_setting(SETTING_ENDLESS_RUN);
 #ifdef SV_ANDROID_MENU
     platform_video_apply_setting(SETTING_TOUCH_SIZE); /* sends Android all of its options */
 #endif

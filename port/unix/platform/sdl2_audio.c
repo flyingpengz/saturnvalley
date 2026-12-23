@@ -7,6 +7,7 @@
 #ifdef EB_ENABLE_AUDIO
 
 #include <SDL.h>
+#include <stdio.h>
 #include <string.h>
 
 #define AUDIO_SAMPLE_RATE 32040  /* SAMPLES_PER_FRAME * 60; audio.c AUDIO_FRAME_SAMPLES */
@@ -41,7 +42,7 @@ static int overflow_count = 0;
 
 static void audio_callback(void *userdata, Uint8 *stream, int len) {
     (void)userdata;
-    if (game_is_fast_forward()) {
+    if (game_is_fast_forward() && !settings_get(SETTING_FAST_FORWARD_MUSIC)) {
         memset(stream, 0, len);
         return;
     }

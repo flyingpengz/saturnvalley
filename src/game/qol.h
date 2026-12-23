@@ -22,4 +22,10 @@ extern bool qol_context_action;
 /* Skip Dad's two-hour break reminder. Story calls and calls you make still work. */
 extern bool qol_skip_reminder_calls;
 
+/* A press while text types out prints the rest of the page at once. */
+extern bool qol_finish_text;
+
+/* Redux's Y button run uses no stamina. */
+extern bool qol_endless_run;
+
 #endif

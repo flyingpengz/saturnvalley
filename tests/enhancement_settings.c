@@ -14,11 +14,20 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
 }
 void bindings_save(FILE *file) { (void)file; }
 
-/* The only optional gameplay changes EarthBound offers. */
+/* The only optional gameplay changes the Enhancements tab offers. */
 static const SettingId kept[] = {
     SETTING_RUN_BUTTON, SETTING_FASTER_TEXT, SETTING_CONTEXT_ACTION, SETTING_SKIP_REMINDER_CALLS,
+    SETTING_FINISH_TEXT, SETTING_PAUSE_WHEN_AWAY, SETTING_ENDLESS_RUN,
 };
 #define KEPT (sizeof(kept) / sizeof(kept[0]))
+
+/* Endless running is for Redux and Run button is not, so ask in the right game. */
+static int saved(SettingId id) {
+    settings_set_redux(id == SETTING_ENDLESS_RUN);
+    int value = settings_get(id);
+    settings_set_redux(false);
+    return value;
+}
 
 int main(void) {
     settings_init();
@@ -29,8 +38,8 @@ int main(void) {
     if (fd < 0 || close(fd) != 0)
         return 1;
 
-    /* Exactly these four and Start pauses (on) sit on the Enhancements
-     * tab. These four and every cheat start off. */
+    /* Exactly these and Start pauses (on) sit on the Enhancements tab.
+     * These and every cheat start off. */
     size_t shown = 0;
     for (int i = 0; i < SETTING_COUNT; ++i) {
         const SettingInfo *info = settings_info((SettingId)i);
@@ -53,20 +62,22 @@ int main(void) {
         FILE *file = fopen(path, "w");
         assert(file);
         fprintf(file, "[gameplay]\nrun_button=%u\nfaster_text=%u\ncontext_action=%u\n"
-                      "skip_reminder_calls=%u\nequip_goods=1\nexpanded_travel=1\n"
+                      "skip_reminder_calls=%u\nfinish_text=%u\npause_when_away=%u\n"
+                      "endless_run=%u\nequip_goods=1\nexpanded_travel=1\n"
                       "battle_sprites=1\nspeaker_names=1\ndefender_guts=1\n"
                       "enemy_crying=1\nbrain_stone=1\n",
-                mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1);
+                mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1,
+                (mask >> 4) & 1, (mask >> 5) & 1, (mask >> 6) & 1);
         fclose(file);
         settings_reset_defaults();
         load();
         for (size_t k = 0; k < KEPT; ++k)
-            assert(settings_get(kept[k]) == (int)((mask >> k) & 1));
+            assert(saved(kept[k]) == (int)((mask >> k) & 1));
         settings_save();
         settings_reset_defaults();
         load();
         for (size_t k = 0; k < KEPT; ++k)
-            assert(settings_get(kept[k]) == (int)((mask >> k) & 1));
+            assert(saved(kept[k]) == (int)((mask >> k) & 1));
     }
     settings_set(SETTING_RUN_BUTTON, !settings_get(SETTING_RUN_BUTTON));
     FILE *file = fopen(path, "r");

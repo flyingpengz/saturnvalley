@@ -4,6 +4,7 @@
 
 #include "game/overworld.h"
 #include "game/game_state.h"
+#include "game_main.h"
 #include "platform/platform.h"
 #include "data/assets.h"
 #include "include/binary.h"
@@ -122,6 +123,7 @@ typedef struct {
 } ApuOp;
 #define APU_OP_QUEUE_SIZE 32
 #define APU_UNPULLED_FRAMES 30
+#define APU_FAST_FORWARD_BACKLOG 3
 /* Busy-waits have no timeout in the asm; this one only guards against a hang.
  * The engine reads port 0 on its tempo tick, so the $FF answer can take a few
  * frames. Song 182, the static before the last Giygas phase, sets tempo 2 and
@@ -472,6 +474,16 @@ void play_sfx(uint16_t sfx_id) {
         apu_port_write(3, 0x57);
         audio_unlock();
         return;
+    }
+
+    /* Fast-forward that is heard makes sounds faster than the SPC700 plays
+     * them. Drop some rather than let the command queue back up. */
+    if (game_is_fast_forward()) {
+        audio_lock();
+        bool behind = apu_ops_count > APU_FAST_FORWARD_BACKLOG;
+        audio_unlock();
+        if (behind)
+            return;
     }
 
     /* Queue the SFX with upper bit flipper (matching PLAY_SOUND assembly).
