@@ -2365,6 +2365,8 @@ static int npc_bottom_tiles(void) {
     return EB_VIEWPORT_WIDTH > SNES_WIDTH ? NPC_HEIGHT_TILES + 1 : 1;
 }
 
+#define NPC_BUBBLE_MONKEY_DATE 632
+
 /* --- SPAWN_NPCS_AT_SECTOR ---
  * Faithful port of asm/overworld/npc/spawn_npcs_at_sector.asm.
  *
@@ -2519,6 +2521,17 @@ void spawn_npcs_at_sector(uint16_t sector_x, uint16_t sector_y) {
             if (!(((appearance - 2) ^ flag_value) & 1)) {
                 continue;
             }
+        }
+
+        /* Winters: Bubble Monkey's date waits by the Stonehenge cave exit, and
+         * EVENT_284 sends him off with her once the leader isn't in the
+         * doorway. The original only gets near enough to load her after coming
+         * out of that cave. A wide view already loads her across the cliff,
+         * before Brick Road, and the rope in the cave can't be passed without
+         * him, so hold her back until he has let the rope down. */
+        if (EB_VIEWPORT_WIDTH > SNES_WIDTH && npc_id == NPC_BUBBLE_MONKEY_DATE &&
+            !event_flag_get(EVENT_FLAG_WINTERS_ROPE_DOWN)) {
+            continue;
         }
 
         /* --- @CHECK_SHOW_NPC_NORMAL (C0222B.asm lines 285-291) ---

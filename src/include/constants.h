@@ -27,6 +27,7 @@
 #define EVENT_FLAG_WIN_GIEGU     73  /* FLG_WIN_GIEGU — defeated Giygas */
 #define EVENT_FLAG_TLPT_DSRT 596 /* FLG_TLPT_DSRT - Dusty Dunes */
 #define EVENT_FLAG_DISABLE_TELEPORT 754 /* FLG_SYS_DISTLPT — disable PSI Teleport */
+#define EVENT_FLAG_WINTERS_ROPE_DOWN 311 /* FLG_WINS_ROPE_SWITCH — Bubble Monkey let the cave rope down */
 
 /* Party member NPCs (from include/enums.asm PARTY_MEMBER enum) */
 #define PARTY_NPC_DUNGEON_MAN  10
