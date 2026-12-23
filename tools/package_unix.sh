@@ -110,7 +110,13 @@ build_setup_tool() {
     # ebtools takes its version from git, which a downloaded copy of the source lacks
     [ -e "$root/.git" ] || export SETUPTOOLS_SCM_PRETEND_VERSION=$version
     VIRTUAL_ENV=$work/venv uv pip install -q . pyinstaller
-    "$work/venv/bin/python" tools/setup_tool/build.py --dest "$game" \
+    local env=()
+    if [ "$system" = Darwin ]; then
+        # Give PyInstaller Apple's real tools. The ones in /usr/bin only find them
+        # through a library that Intel programs, such as its Python here, can't load.
+        env=(PATH="$(dirname "$(xcrun -f install_name_tool)"):$PATH" CODESIGN_ALLOCATE="$(xcrun -f codesign_allocate)")
+    fi
+    env ${env[@]+"${env[@]}"} "$work/venv/bin/python" tools/setup_tool/build.py --dest "$game" \
         --redux-bps "$work/MaternalBound-Redux.bps" --no-preview
     # It exits with its usage when given no files
     local usage
