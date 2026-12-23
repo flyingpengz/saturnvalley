@@ -63,7 +63,7 @@ static const char *const tabs[] = {
 #if defined(EB_RUNTIME_ASSETS) && !defined(SV_ANDROID_MENU)
     "Mods",
 #endif
-    "States",
+    "Saves", "More",
 };
 static int current_tab;
 static int confirm_slot, pending_slot, finished_slot;
@@ -72,8 +72,23 @@ static bool picking_item, focus_picker, focus_give_row; /* Cheats > Give item */
 static void item_picker_close(void);
 static bool choosing_effects, focus_effects, focus_effects_row; /* Video > Screen effects */
 static void effects_page_close(void);
-static bool picking_backup, focus_backups, focus_backups_row; /* States > Backups */
+static bool picking_backup, focus_backups, focus_backups_row; /* Saves > Save backups */
 static void backups_close(void);
+static bool changing_buttons, focus_buttons, focus_buttons_row; /* Controls > Change buttons */
+static void buttons_close(void);
+static bool enter_page;   /* put the cursor on the page's first row */
+static bool focus_tabs;   /* put it back on the open tab */
+static bool tabs_focused; /* it is in the list of tabs */
+static bool narrow, page_open; /* a narrow window shows the tabs or a page, not both */
+enum { PAGE_ROWS = 8 }; /* every page is this tall, so the menu never jumps */
+
+/* What the line at the bottom of the menu says about the row the cursor is on */
+static const char **page_help;
+
+static void row_help(const char *text) {
+    if (page_help && text && ImGui::IsItemHovered())
+        *page_help = text;
+}
 
 /* ---- EarthBound window colours ----
  * The menu uses the colours of the game's text windows for the current
@@ -217,7 +232,13 @@ static void draw_cursor(ImVec2 pos) {
 
 static bool cursor_drawn;
 
+static void focus_row(void);
+
 static void item_cursor(bool inside = false) {
+    if (enter_page && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) {
+        enter_page = false;
+        focus_row();
+    }
     // IsItemHovered follows keyboard/pad focus until the mouse moves.
     if (cursor_drawn || (!ImGui::IsItemHovered() && !ImGui::IsItemActive()))
         return;
@@ -493,9 +514,8 @@ static void binding_cell(int action, int slot, float width) {
     if (ImGui::Button(capturing ? "##cap" : "##cell", ImVec2(width, 0)))
         capture_begin(action, slot);
     item_cursor(true);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && !capturing)
-        ImGui::SetTooltip(slot == SLOT_PAD ? "Click, then press a controller button. Backspace clears"
-                                           : "Click, then press a key. Backspace clears, Esc cancels");
+    row_help(slot == SLOT_PAD ? "Pick it, then press a controller button. Backspace clears it, Esc cancels."
+                              : "Pick it, then press a key. Backspace clears it, Esc cancels.");
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImVec2 size = ImGui::GetItemRectSize();
     ImVec2 cell_pos(pos.x + ImGui::GetFontSize() * 0.55f, pos.y + ImGui::GetStyle().FramePadding.y);
@@ -522,59 +542,6 @@ static void binding_cell(int action, int slot, float width) {
     }
     dl->PopClipRect();
     ImGui::PopID();
-}
-
-static void draw_controls(void) {
-    float cell = ImGui::GetContentRegionAvail().x * 0.22f;
-    if (!input_pad_connected())
-        ImGui::TextDisabled("No controller connected. Plug one in at any time.");
-    for (int i = 0; const char *pad = input_pad_description(i); i++)
-        ImGui::TextDisabled("Connected: %s", pad);
-    /* A scrolling table is a child window the pad cursor can't enter, so
-     * scroll a nav-flattened child instead: D-pad and stick walk the cells. */
-    ImGui::BeginChild("binds area", ImVec2(0, ImGui::GetFontSize() * 7), ImGuiChildFlags_NavFlattened);
-    if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, cell);
-        ImGui::TableSetupColumn("Alt key", ImGuiTableColumnFlags_WidthFixed, cell);
-        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, cell);
-        ImGui::TableHeadersRow();
-        for (int a = 0; a < ACT_COUNT; a++) {
-#ifdef __ANDROID__
-            if (a == ACT_SCREENSHOT)
-                continue; /* Android has its own */
-#endif
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(bindings_action((InputAction)a)->label);
-            for (int s = 0; s < 3; s++) {
-                ImGui::TableNextColumn();
-                binding_cell(a, s, cell);
-            }
-        }
-        ImGui::EndTable();
-    }
-    ImGui::EndChild();
-    if (capture_note[0])
-        ImGui::TextWrapped("%s", capture_note);
-    if (ImGui::Button("Reset controls")) {
-        bindings_reset();
-        settings_save();
-        capture_end();
-        capture_note[0] = 0;
-    }
-    item_cursor();
-    ImGui::SameLine();
-#ifndef __ANDROID__
-    if (ImGui::Button("Open screenshots"))
-        screenshot_open_folder();
-    item_cursor();
-    ImGui::SameLine();
-#endif
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("Guide or Back+Start opens settings.");
-    ImGui::PopTextWrapPos();
 }
 
 /* Text and widgets scale with the window height (1.0 at 720 lines), so the
@@ -718,9 +685,11 @@ void menu_set_open(bool want) {
 #ifdef __ANDROID__
     android_call("menuShown", want, "");
 #endif
-    focus_on_open = want;
+    focus_on_open = focus_tabs = want;
+    page_open = false;
     picking_item = focus_give_row = false;
     picking_backup = focus_backups_row = false;
+    changing_buttons = focus_buttons_row = false;
     choosing_effects = focus_effects_row = false;
     /* The pad press that opened the menu (Home, or a held trigger such as
      * fast-forward) must not also move it: no pad navigation until every
@@ -797,6 +766,8 @@ static void note_pointer(const SDL_Event *e) {
     }
 }
 
+static void menu_back(void);
+
 bool menu_handle_event(const SDL_Event *event) {
     if (!ready)
         return false;
@@ -828,6 +799,18 @@ bool menu_handle_event(const SDL_Event *event) {
             backups_close();
         return true;
     }
+    if (menu_open && changing_buttons && event->type == SDL_KEYDOWN &&
+        event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            buttons_close();
+        return true;
+    }
+    if (menu_open && !choosing_effects && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+        event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            menu_back();
+        return true;
+    }
     if (menu_open && choosing_effects && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
         event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         if (!event->key.repeat)
@@ -851,13 +834,9 @@ bool menu_handle_event(const SDL_Event *event) {
     }
 }
 
-/* Set while a page shows its help itself instead of in a pop-up */
-static const char **page_help;
-
 static void tooltip(const SettingInfo *info) {
     if (page_help) {
-        if (ImGui::IsItemHovered())
-            *page_help = info->help;
+        row_help(info->help);
         return;
     }
     if (info->help && ImGui::BeginItemTooltip()) {
@@ -1064,6 +1043,7 @@ static void money_row(void) {
     }
     dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), ink, text);
     item_cursor();
+    row_help("Each press adds another $1,000.");
     ImGui::EndDisabled();
 }
 
@@ -1127,6 +1107,7 @@ static void give_row(void) {
     dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), ink,
                 ready ? "Choose..." : game_in_play() ? "Not right now" : "Load a game first");
     item_cursor();
+    row_help("Put any item in someone's bag.");
     ImGui::EndDisabled();
 }
 
@@ -1213,11 +1194,15 @@ static void draw_item_picker(void) {
     }
     const ImGuiID group_row = ImGui::GetItemID();
     ImGuiWindow *const window = ImGui::GetCurrentWindow();
-    const float row = ImGui::GetFrameHeightWithSpacing();
-    const float room = ImGui::GetMainViewport()->Size.y - ImGui::GetCursorPosY() - 4 * row;
-    /* A search result and each group start at the top */
+    const char *hint = item_note[0]                               ? item_note
+                       : input_last_device() == INPUT_DEVICE_PAD ? "Left and Right change the group."
+                       : item_search[0]                          ? "Backspace changes the search."
+                                                                 : "Type a name to search.";
+    if (page_help)
+        *page_help = hint;
+    else
+        ImGui::TextDisabled("%s", hint);
     ImGui::PushID(item_search[0] ? item_search : item_groups[item_group]);
-    ImGui::BeginChild("items", ImVec2(0, SDL_max(row, SDL_min(room, 6 * row))), ImGuiChildFlags_NavFlattened);
     bool any = false;
     for (const CheatItem &item : cheat_items) {
         if (item_search[0] ? !SDL_strcasestr(item.name, item_search) : item.group != item_group)
@@ -1243,16 +1228,12 @@ static void draw_item_picker(void) {
     }
     if (!any)
         ImGui::TextDisabled("No item has that name.");
-    ImGui::EndChild();
     ImGui::PopID();
     if (step) {
         item_group = (item_group + step + ITEMS_GROUP_COUNT) % ITEMS_GROUP_COUNT;
         ImGui::SetFocusID(group_row, window);
+        ImGui::SetScrollY(0);
     }
-    const char *hint = input_last_device() == INPUT_DEVICE_PAD ? " "
-                       : item_search[0]                         ? "Backspace changes the search."
-                                                                : "Type a name to search.";
-    ImGui::TextDisabled("%s", item_note[0] ? item_note : hint);
 }
 
 /* Start a pop-up on its last button. ImGui leaves the mark off after a click,
@@ -1268,11 +1249,17 @@ static void focus_default_button(void) {
 static bool allow_setup;
 void menu_allow_setup(bool allow) { allow_setup = allow; }
 
+static bool link_row(const char *label, const char *value);
+
 static void restart_button(bool choose_game, bool setup = false) {
     const char *popup = setup ? "Open setup?" : choose_game ? "Change Game?" : "Restart?";
-    if (ImGui::Button(setup ? "Setup & Repair" : choose_game ? "Change Game" : "Restart Game"))
+    if (setup ? link_row("Setup & Repair", "Open...") : choose_game ? link_row("Change game", "Choose...")
+                                                                    : ImGui::Button("Restart Game"))
         ImGui::OpenPopup(popup);
     item_cursor();
+    row_help(setup ? "Rebuild the game data from your ROM. Your saves are kept."
+                   : choose_game ? "Go back to the main menu to play the other game. Save in the game first."
+                                 : nullptr);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (!ImGui::BeginPopup(popup, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
         return;
@@ -1339,6 +1326,33 @@ static void debug_pad_nav(void) {
     }
 }
 
+static void reset_row(void) {
+    if (link_row("Reset all settings", "Reset..."))
+        ImGui::OpenPopup("Reset?");
+    item_cursor();
+    row_help("Put every tab back to how it started, cheats too. Your saves and buttons stay as they are.");
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopup("Reset?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
+    ImGui::TextUnformatted("Reset every setting?");
+    ImGui::TextUnformatted("Your saves and buttons are kept.");
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    focus_default_button();
+    item_cursor();
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::Button("Reset")) {
+        ImGui::CloseCurrentPopup();
+        for (int i = 0; i < SETTING_COUNT; i++)
+            if (settings_info((SettingId)i)->tab)
+                settings_set((SettingId)i, settings_default((SettingId)i));
+    }
+    item_cursor();
+    ImGui::EndPopup();
+}
+
 static void quit_button(void) {
     if (ImGui::Button("Quit Game"))
         ImGui::OpenPopup("Quit?");
@@ -1378,47 +1392,41 @@ static void draw_mods(void) {
     static int selected;
     static bool save_failed, changed, follow_selection;
     float fs = ImGui::GetFontSize();
-    ImGui::TextDisabled("Select a name to move it. Later mods win.");
-    int rows = SDL_min(count, 5);
-    if (ImGui::BeginChild("mod list", ImVec2(0, rows * ImGui::GetFrameHeightWithSpacing()),
-                          ImGuiChildFlags_NavFlattened)) {
-        for (int i = 0; i < count; ++i) {
-            const DesktopMod *mod = mods_get(i);
-            ImGui::PushID(mod->folder);
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            float w = ImGui::GetContentRegionAvail().x;
-            bool pressed = ImGui::InvisibleButton("mod", ImVec2(w, ImGui::GetFrameHeight()),
-                                                 ImGuiButtonFlags_EnableNav);
-            if (follow_selection && selected == i) {
-                ImGui::SetScrollHereY();
-                follow_selection = false;
-            }
-            int step = row_direction();
-            if (pressed || step)
-                selected = i;
-            item_cursor(true);
-            p.y += ImGui::GetStyle().FramePadding.y;
-            ImVec2 col(p.x + w - 4*fs, p.y);
-            ImDrawList *dl = ImGui::GetWindowDrawList();
-            char title[448];
-            SDL_snprintf(title, sizeof(title), "%d. %s%s", i + 1,
-                         mod->conflicts || mod->skipped ? "! " : "",
-                         mod->name[0] ? mod->name : mod->folder);
-            dl->PushClipRect(p, ImVec2(col.x - fs/2, p.y + fs), true);
-            dl->AddText(ImVec2(p.x + fs*0.6f, p.y),
-                        ImGui::GetColorU32(i == selected ? ImGuiCol_Text : ImGuiCol_TextDisabled), title);
-            dl->PopClipRect();
-            // Moving the mouse to the order buttons must not select intervening rows.
-            bool pick = pressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
-                        ImGui::GetIO().MousePos.x >= col.x - fs/2;
-            if (on_off(col, mod->enabled, pick, step) != mod->enabled) {
-                save_failed = !mods_toggle(i);
-                changed |= !save_failed;
-            }
-            ImGui::PopID();
+    for (int i = 0; i < count; ++i) {
+        const DesktopMod *mod = mods_get(i);
+        ImGui::PushID(mod->folder);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        float w = ImGui::GetContentRegionAvail().x;
+        bool pressed = ImGui::InvisibleButton("mod", ImVec2(w, ImGui::GetFrameHeight()),
+                                             ImGuiButtonFlags_EnableNav);
+        if (follow_selection && selected == i) {
+            ImGui::SetScrollHereY();
+            follow_selection = false;
         }
+        int step = row_direction();
+        if (pressed || step)
+            selected = i;
+        item_cursor(true);
+        p.y += ImGui::GetStyle().FramePadding.y;
+        ImVec2 col(p.x + w - 4*fs, p.y);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        char title[448];
+        SDL_snprintf(title, sizeof(title), "%d. %s%s", i + 1,
+                     mod->conflicts || mod->skipped ? "! " : "",
+                     mod->name[0] ? mod->name : mod->folder);
+        dl->PushClipRect(p, ImVec2(col.x - fs/2, p.y + fs), true);
+        dl->AddText(ImVec2(p.x + fs*0.6f, p.y),
+                    ImGui::GetColorU32(i == selected ? ImGuiCol_Text : ImGuiCol_TextDisabled), title);
+        dl->PopClipRect();
+        // Moving the mouse to the order buttons must not select intervening rows.
+        bool pick = pressed && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                    ImGui::GetIO().MousePos.x >= col.x - fs/2;
+        if (on_off(col, mod->enabled, pick, step) != mod->enabled) {
+            save_failed = !mods_toggle(i);
+            changed |= !save_failed;
+        }
+        ImGui::PopID();
     }
-    ImGui::EndChild();
     for (int direction = -1; direction <= 1; direction += 2) {
         if (direction > 0)
             ImGui::SameLine(0, fs);
@@ -1436,75 +1444,71 @@ static void draw_mods(void) {
     }
     const DesktopMod *mod = mods_get(selected);
     ImGui::Separator();
-    if (ImGui::BeginChild("details", ImVec2(0, SDL_min(8 - rows, 5) * ImGui::GetTextLineHeightWithSpacing()),
-                          ImGuiChildFlags_NavFlattened)) {
-        ImGui::TextWrapped("%s  %s  %s", mod->folder, mod->version, mod->author);
-        ImGui::TextWrapped("Loaded %d   Skipped %d   Conflicts %d", mod->applied, mod->skipped, mod->conflicts);
-        if (mod->conflict[0])
-            ImGui::TextWrapped("%s", mod->conflict);
-        if (mod->description[0])
-            ImGui::TextWrapped("%s", mod->description);
-    }
-    ImGui::EndChild();
+    ImGui::TextWrapped("%s  %s  %s", mod->folder, mod->version, mod->author);
+    ImGui::TextWrapped("Loaded %d   Skipped %d   Conflicts %d", mod->applied, mod->skipped, mod->conflicts);
+    if (mod->conflict[0])
+        ImGui::TextWrapped("%s", mod->conflict);
+    if (mod->description[0])
+        ImGui::TextWrapped("%s", mod->description);
     if (save_failed)
         ImGui::TextUnformatted("Could not save the mod order.");
-    else
-        ImGui::TextDisabled("%s", changed ? "Saved. Restart to apply changes." : "Changes apply after restart.");
+    else if (changed)
+        ImGui::TextUnformatted("Saved. Restart to apply changes.");
 }
 #endif
 
-static ImVec2 draw_tab_row(void) {
+/* The tabs, in a list on the left. Up and Down turn the page, Right or A walks into it. */
+static ImVec2 draw_tab_list(void) {
     static int drawn_tab = -1;
-    const bool refocus = drawn_tab >= 0 && drawn_tab != current_tab;
+    const bool refocus = focus_tabs || (drawn_tab >= 0 && drawn_tab != current_tab);
+    const bool from_tabs = tabs_focused;
+    const bool appearing = ImGui::IsWindowAppearing(); /* ImGui picks a row by itself first */
     const int count = IM_ARRAYSIZE(tabs);
-    // Share spare space after measuring labels in the active font.
-    float spare = ImGui::GetContentRegionAvail().x;
-    for (const char *label : tabs)
-        spare -= ImGui::CalcTextSize(label).x;
-    float padding = SDL_floorf(spare / count);
-    float u = ImGui::GetFontSize() / 16;
-    float height = SDL_max(16*u, ImGui::GetFrameHeight());
-    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const float fs = ImGui::GetFontSize(), u = fs / 16;
+    const ImVec2 size(5.5f * fs, ImGui::GetFrameHeight());
     ImVec2 cells[count];
-    int highlight = -1;
-    /* A d-pad rolled into a diagonal while moving up or down must not also
-     * change the setting: sideways counts only with up and down let go. */
-    const bool vertical = ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown);
-    bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
-                (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)); /* the stick too (backend) */
-    bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
-                 (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight));
+    int highlight = -1, target = current_tab;
+    focus_tabs = focus_tabs && appearing;
+    tabs_focused = false;
     for (int i = 0; i < count; ++i) {
-        if (i)
-            ImGui::SameLine(0, 0);
         cells[i] = ImGui::GetCursorScreenPos();
-        float width = ImGui::CalcTextSize(tabs[i]).x + padding;
-        // A default Selectable spans the remaining row and steals later clicks.
-        if (ImGui::InvisibleButton(tabs[i], ImVec2(width, height), ImGuiButtonFlags_EnableNav))
-            current_tab = i;
-        /* A new page: put the cursor on its tab, so Down starts at the top of
-         * the page instead of from where a row of the old page used to be */
+        const bool pressed = ImGui::InvisibleButton(tabs[i], size, ImGuiButtonFlags_EnableNav);
+        if (pressed) {
+            target = i;
+            page_open = true;
+        }
         if (refocus && i == current_tab)
-            ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+            focus_row();
         if (ImGui::IsItemHovered())
             highlight = i;
-        if (ImGui::IsItemFocused()) {
-            if (left && i > 0)
-                current_tab = i - 1;
-            if (right && i + 1 < count)
-                current_tab = i + 1;
+        if (!ImGui::IsItemFocused())
+            continue;
+        tabs_focused = true;
+        if (refocus || appearing)
+            continue;
+        /* Coming from the page or the buttons below: back to the tab that is open */
+        if (!from_tabs && i != current_tab && !pressed) {
+            focus_tabs = true;
+            continue;
+        }
+        target = i;
+        const bool vertical = ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown);
+        if ((pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) || ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
+            (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight))) {
+            ImGui::NavMoveRequestCancel();
+            enter_page = page_open = true;
         }
     }
-    for (int i = 0; i < count; ++i) {
-        ImU32 ink = ImGui::GetColorU32(i == current_tab || i == highlight ?
-                                       ImGuiCol_Text : ImGuiCol_TextDisabled);
-        float x = cells[i].x + 2*u;
-        float y = cells[i].y + SDL_floorf(height / 2);
-        dl->AddText(ImVec2(x + 9*u, y - 8*u), ink, tabs[i]);
-    }
     drawn_tab = current_tab;
-    int target = highlight >= 0 ? highlight : current_tab;
-    return ImVec2(cells[target].x + 2*u, cells[target].y + SDL_floorf(height / 2) - 8*u);
+    current_tab = target;
+    if (highlight < 0)
+        highlight = current_tab;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const float drop = SDL_floorf(size.y / 2) - 8 * u;
+    for (int i = 0; i < count; ++i)
+        dl->AddText(ImVec2(cells[i].x + 9 * u, cells[i].y + drop),
+                    ImGui::GetColorU32(i == current_tab || i == highlight ? ImGuiCol_Text : ImGuiCol_TextDisabled), tabs[i]);
+    return ImVec2(cells[highlight].x, cells[highlight].y + drop);
 }
 
 // Each manual state owns a separate pair of crash-safe files. Scope its
@@ -1530,9 +1534,8 @@ void menu_root_boundary(void) {
 }
 
 static void draw_states(void) {
-    /* The smallest window has no room for it */
-    if (ImGui::GetMainViewport()->Size.y >= ImGui::GetFontSize() * 15)
-        ImGui::TextWrapped("Save or restore your progress. Loading replaces your current session.");
+    static int focus_slot; /* its buttons just changed: keep the cursor on them */
+    const float width = ImGui::GetContentRegionAvail().x, left = ImGui::GetCursorPosX();
     for (int i = 1; i <= 4; ++i) {
         char prefix[1024], path[1030], label[32] = "Empty";
         if (!slot_name(prefix, sizeof(prefix), i)) {
@@ -1554,14 +1557,21 @@ static void draw_states(void) {
         ImGui::PushID(i);
         ImGui::AlignTextToFramePadding();
         ImGui::Text("Slot %d", i);
-        ImGui::SameLine();
+        if (confirm_slot != i) {
+            ImGui::SameLine(left + SDL_floorf(width * 0.2f));
+            ImGui::TextDisabled("%s", label);
+        }
+        ImGui::SameLine(left + SDL_floorf(width * (confirm_slot == i ? 0.46f : 0.68f)));
         ImGui::BeginDisabled(host_capture_status() == HOST_CAPTURE_PENDING);
         if (confirm_slot == i) {
             if (ImGui::Button("Cancel"))
                 confirm_slot = 0;
+            if (focus_slot == i)
+                focus_row();
+            focus_slot = !confirm_slot ? i : focus_slot == i ? 0 : focus_slot;
             item_cursor();
             ImGui::SameLine();
-            if (ImGui::Button(confirm_load ? "Load state?" : "Overwrite?")) {
+            if (ImGui::Button(confirm_load ? "Load?" : "Replace?")) {
                 pending_slot = i;
                 if (confirm_load)
                     host_request_load();
@@ -1574,7 +1584,7 @@ static void draw_states(void) {
         } else {
             if (ImGui::Button("Save")) {
                 if (newest) {
-                    confirm_slot = i;
+                    confirm_slot = focus_slot = i;
                     confirm_load = false;
                 } else {
                     pending_slot = i;
@@ -1582,24 +1592,28 @@ static void draw_states(void) {
                     close_requested = true;
                 }
             }
+            if (focus_slot == i && !confirm_slot) {
+                focus_row();
+                focus_slot = 0;
+            }
             item_cursor();
+            row_help("Keep this exact moment in the slot.");
             ImGui::SameLine();
             ImGui::BeginDisabled(!newest);
             if (ImGui::Button("Load")) {
-                confirm_slot = i;
+                confirm_slot = focus_slot = i;
                 confirm_load = true;
             }
             item_cursor();
+            row_help("Go back to this moment. You will be asked first.");
             ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", label);
         }
         ImGui::EndDisabled();
         ImGui::PopID();
     }
 }
 
-/* ---- States > Backups ----
+/* ---- Saves > Save backups ----
  * Dated copies of the in-game save (sdl2_backups.h). */
 static SaveBackup backups[BACKUPS_MAX];
 static int backup_count, backup_chosen;
@@ -1631,6 +1645,7 @@ static void backups_row(void) {
         focus_backups_row = false;
     }
     item_cursor();
+    row_help("Older copies of your in-game save. Pick one to go back to it.");
 }
 
 static void restore_popup(void) {
@@ -1662,15 +1677,14 @@ static void restore_popup(void) {
 }
 
 static void draw_backups(void) {
-    ImGui::TextWrapped("%s", backup_count ? "Your in-game saves from before. Pick one to go back to it."
-                                          : "Nothing here yet. Each time you save in the game, the save before it is kept here.");
-    if (!backup_count)
+    if (!backup_count) {
+        ImGui::TextWrapped("Nothing here yet. Each time you save in the game, the save before it is kept here.");
         return;
-    const float row = ImGui::GetFrameHeightWithSpacing(), fs = ImGui::GetFontSize();
-    const float room = ImGui::GetMainViewport()->Size.y - ImGui::GetCursorPosY() - 3 * row;
+    }
+    if (page_help)
+        *page_help = "Your in-game saves from before. Pick one to go back to it.";
+    const float fs = ImGui::GetFontSize();
     bool open = false;
-    ImGui::BeginChild("backups", ImVec2(0, SDL_max(row, SDL_min(room, SDL_min(backup_count, 7) * row))),
-                      ImGuiChildFlags_NavFlattened);
     for (int i = 0; i < backup_count; ++i) {
         ImGui::PushID(i);
         ImVec2 p = ImGui::GetCursorScreenPos();
@@ -1690,7 +1704,6 @@ static void draw_backups(void) {
         item_cursor(true);
         ImGui::PopID();
     }
-    ImGui::EndChild();
     if (open)
         ImGui::OpenPopup("Restore?");
     restore_popup();
@@ -1708,12 +1721,64 @@ static void update_rows(void) {
     ImGui::GetWindowDrawList()->AddText(p, ImGui::GetColorU32(ImGuiCol_Text), "Check for updates");
     update_set_checks(on_off(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), update_checks(), pressed, step));
     item_cursor();
+    row_help("Look for a new SaturnValley once a day, and tell you when there is one.");
     if (const char *version = update_available()) {
         char text[48];
         SDL_snprintf(text, sizeof(text), "%s is out", version);
         if (link_row("Get the new version", text))
             update_open_page();
         item_cursor();
+    }
+}
+
+/* ---- Controls > Change buttons ---- */
+
+static void buttons_close(void) {
+    changing_buttons = false;
+    focus_buttons_row = true;
+    capture_end();
+    capture_note[0] = 0;
+}
+
+static void buttons_row(void) {
+    if (link_row("Change buttons", "Choose..."))
+        changing_buttons = focus_buttons = true;
+    if (focus_buttons_row) {
+        focus_row();
+        focus_buttons_row = false;
+    }
+    item_cursor();
+    row_help("Pick the keys and controller buttons for every action.");
+}
+
+static void draw_buttons_page(void) {
+    const float width = ImGui::GetContentRegionAvail().x, cell = width * 0.2f, pad_cell = width * 0.26f;
+    /* The page itself scrolls: the pad cursor can't enter a scrolling table */
+    if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, cell);
+        ImGui::TableSetupColumn("Alt key", ImGuiTableColumnFlags_WidthFixed, cell);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, pad_cell);
+        ImGui::TableHeadersRow();
+        for (int a = 0; a < ACT_COUNT; a++) {
+#ifdef __ANDROID__
+            if (a == ACT_SCREENSHOT)
+                continue; /* Android has its own */
+#endif
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(bindings_action((InputAction)a)->label);
+            for (int s = 0; s < 3; s++) {
+                ImGui::TableNextColumn();
+                binding_cell(a, s, s == SLOT_PAD ? pad_cell : cell);
+                if (focus_buttons) {
+                    focus_row();
+                    focus_buttons = false;
+                }
+            }
+        }
+        ImGui::EndTable();
     }
 }
 
@@ -1746,6 +1811,7 @@ static void effects_row(void) {
     dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), light,
                 screen ? settings_info(SETTING_EFFECT_SCREEN)->choices[screen] : other ? "On" : "Choose...");
     item_cursor();
+    row_help("Make the picture look like an old TV, an arcade or a handheld, or change its colors.");
 }
 
 static void draw_effects_page(void) {
@@ -1805,13 +1871,40 @@ static void draw_effects_page(void) {
     ImGui::End();
 }
 
+/* Back leaves the page for the tabs, and the tabs for the game. With the mouse it just closes. */
+static void menu_back(void) {
+    if (narrow ? page_open : focus_marked && !tabs_focused) {
+        focus_tabs = true;
+        page_open = false;
+    }
+    else
+        close_requested = true;
+}
+
+/* What a page is for, shown while the cursor is on its tab */
+static const char *tab_help(const char *tab) {
+    static const char *const text[][2] = {
+        {"Video", "How the picture looks."},
+        {"Audio", "Volume, and when the game makes sound."},
+        {"Controls", "Keys, controllers and what the buttons do."},
+        {"Enhancements", "Optional conveniences. With them off, it plays like the original."},
+        {"Cheats", "Everything here starts off."},
+        {"Mods", "Pick a name to move it. Later mods win. Changes apply after a restart."},
+        {"Saves", "Save or go back to a moment. Loading replaces what you are playing now."},
+        {"More", "Switch games, updates, screenshots and repairs."},
+    };
+    for (const auto &entry : text)
+        if (SDL_strcmp(entry[0], tab) == 0)
+            return entry[1];
+    return "";
+}
+
 static void draw_menu(void) {
     ImGuiViewport *vp = ImGui::GetMainViewport();
-    // Anchor the tabs while switching between short and tall pages.
     float top = SDL_max(0.0f, (vp->Size.y - 610 * applied_scale) * 0.5f);
     ImGui::SetNextWindowPos(ImVec2(vp->GetCenter().x, vp->Pos.y + top),
                             ImGuiCond_Always, ImVec2(0.5f, 0));
-    ImGui::SetNextWindowSize(ImVec2(SDL_min(vp->Size.x, ImGui::GetFontSize() * 24), 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(SDL_min(vp->Size.x, ImGui::GetFontSize() * 29), 0), ImGuiCond_Always);
     if (focus_on_open) {
         ImGui::SetNextWindowFocus();
         focus_on_open = false;
@@ -1837,160 +1930,183 @@ static void draw_menu(void) {
                 current_tab = (current_tab + count - 1) % count;
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false))
                 current_tab = (current_tab + 1) % count;
+            if (page_open && narrow && (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ||
+                                        ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)))
+                enter_page = true;
             if (ImGui::IsKeyPressed(pad_back, false)) {
                 if (picking_item)
                     item_picker_close();
                 else if (picking_backup)
                     backups_close();
+                else if (changing_buttons)
+                    buttons_close();
                 else
-                    close_requested = true;
+                    menu_back();
             }
         }
-        ImVec2 tab_cursor = draw_tab_row();
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        const char *tab = tabs[current_tab];
-        if (SDL_strcmp(tab, "Cheats") != 0)
-            picking_item = focus_give_row = false;
-        const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
-        if (enhancements && !settings_used(SETTING_RUN_BUTTON))
-            ImGui::TextWrapped("Running and talking with one button are built into Redux.");
-        else if (enhancements)
-            ImGui::TextWrapped("Optional conveniences. With them off, it plays like the original.");
-        if (enhancements && game_variant == GAME_REDUX && settings_used(SETTING_RUN_BUTTON))
-            ImGui::TextWrapped("Redux's Guts, crying and Brain Stone fixes are always active.");
-        // At 1x keep the actions on screen ahead of optional display details.
-        const bool compact = vp->Size.y < ImGui::GetFontSize() * 19;
-        const bool scrolls = enhancements || (compact && SDL_strcmp(tab, "Video") == 0);
-        if (scrolls) {
-            const float available = vp->Size.y - ImGui::GetCursorPosY() -
-                                    (enhancements ? 3 : 2) * ImGui::GetFrameHeightWithSpacing();
-            int rows = enhancements ? 0 : 9;
-            for (int i = 0; enhancements && i < SETTING_COUNT; i++) {
-                const SettingInfo *info = settings_info((SettingId)i);
-                rows += settings_used((SettingId)i) && info->tab && SDL_strcmp(info->tab, tab) == 0;
-            }
-            ImGui::BeginChild(enhancements ? "EnhancementOptions" : "VideoOptions",
-                ImVec2(0, SDL_max(ImGui::GetFrameHeight(), SDL_min(available, rows * ImGui::GetFrameHeightWithSpacing()))),
-                ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
-        }
-        int shown = 0;
-        const bool states = SDL_strcmp(tab, "States") == 0;
-        if (states) {
-            if (picking_backup) {
-                draw_backups();
-            } else {
-                draw_states();
-                if (backups_enabled())
-                    backups_row();
-                update_rows();
-            }
-            shown++;
+        ImVec2 tab_cursor = ImGui::GetCursorScreenPos();
+        /* The table of buttons needs the whole width sooner than the other pages */
+        const float fs = ImGui::GetFontSize();
+        narrow = vp->Size.x < 20 * fs;
+        const bool show_tabs = narrow ? !page_open : !changing_buttons || vp->Size.x >= 28 * fs;
+        if (show_tabs) {
+            ImGui::BeginGroup();
+            tab_cursor = draw_tab_list();
+            ImGui::EndGroup();
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+            const float x = SDL_floorf(hi.x + 0.3f * fs);
+            if (!narrow)
+                ImGui::GetWindowDrawList()->AddLine(ImVec2(x, lo.y), ImVec2(x, hi.y),
+                                                    ImGui::GetColorU32(ImGuiCol_Separator));
+            ImGui::SameLine(0, 1.3f * fs);
         } else {
+            tabs_focused = false;
+        }
+        const bool show_page = !narrow || page_open;
+        ImGui::BeginGroup();
+        const char *tab = tabs[current_tab];
+        const auto on = [tab](const char *name) { return SDL_strcmp(tab, name) == 0; };
+        if (!on("Cheats"))
+            picking_item = focus_give_row = false;
+        if (!on("Saves")) {
             confirm_slot = 0;
             picking_backup = focus_backups_row = false;
         }
-        for (int i = 0; i < SETTING_COUNT; i++) {
-            const SettingInfo *info = settings_info((SettingId)i);
+        if (!on("Controls"))
+            changing_buttons = focus_buttons_row = false;
+        const bool list = picking_item || picking_backup || changing_buttons; /* a page inside the tab */
+
+        /* The smallest window has no room for the help: there it pops up beside the row */
+        const float row = ImGui::GetFrameHeightWithSpacing(), line = ImGui::GetTextLineHeightWithSpacing();
+        const bool compact = vp->Size.y < ImGui::GetFontSize() * 19;
+        const char *help = tab_help(tab);
+        page_help = compact ? nullptr : &help;
+        float height = PAGE_ROWS * row;
+        if (compact)
+            height = SDL_min(height, vp->Size.y - ImGui::GetCursorPosY() - row - 1.3f * ImGui::GetFontSize());
+        ImGui::PushID(picking_item ? "items" : picking_backup ? "backups" : changing_buttons ? "buttons" : tab);
+        ImGui::BeginChild("page", ImVec2(0, height), ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
+        if (!show_page) {
+            /* only the tabs */
+        } else if (picking_item) {
+            draw_item_picker();
+        } else if (picking_backup) {
+            draw_backups();
+        } else if (changing_buttons) {
+            draw_buttons_page();
+        } else {
+            if (on("Saves"))
+                draw_states();
+            if (on("More"))
+                restart_button(true);
+            if (on("Controls"))
+                buttons_row();
+            for (int i = 0; i < SETTING_COUNT; i++) {
+                const SettingInfo *info = settings_info((SettingId)i);
 #ifdef SV_ANDROID_MENU
-            if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE)
-                continue;
+                if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE)
+                    continue;
 #endif
-            if (settings_used((SettingId)i) && !picking_item && info->tab && SDL_strcmp(info->tab, tab) == 0) {
-                setting_widget((SettingId)i);
-                shown++;
+                if (settings_used((SettingId)i) && info->tab && on(info->tab))
+                    setting_widget((SettingId)i);
+            }
+            if (on("Video"))
+                effects_row();
+#ifdef EB_RUNTIME_ASSETS
+            if (on("Mods"))
+                draw_mods();
+#endif
+            if (on("Cheats")) {
+                money_row();
+                give_row();
+            }
+            if (on("Saves") && backups_enabled())
+                backups_row();
+            if (on("More")) {
+                update_rows();
+#ifndef __ANDROID__
+                if (link_row("Screenshots", "Open folder..."))
+                    screenshot_open_folder();
+                item_cursor();
+                row_help("See the pictures you saved with the screenshot button.");
+#endif
+                if (allow_setup)
+                    restart_button(false, true);
+                reset_row();
             }
         }
-        if (SDL_strcmp(tab, "Video") == 0)
-            effects_row();
-#ifdef EB_RUNTIME_ASSETS
-        if (SDL_strcmp(tab, "Mods") == 0) {
-            draw_mods();
-            shown++;
-        }
-#endif
-        if (picking_item) {
-            draw_item_picker();
-            shown++;
-        } else if (SDL_strcmp(tab, "Cheats") == 0) {
-            money_row();
-            give_row();
-        }
-        if (SDL_strcmp(tab, "Controls") == 0) {
-            draw_controls();
-            shown++;
-        }
-        if (!compact && SDL_strcmp(tab, "Video") == 0) {
-            int rw, rh;
-            viewport_requested(&rw, &rh);
-            if (rw != EB_VIEWPORT_WIDTH || rh != EB_VIEWPORT_HEIGHT)
-                ImGui::TextWrapped("Now %dx%d. Next map: %dx%d. Walk through a door to switch.",
-                                   EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT, rw, rh);
-            else
-                ImGui::TextWrapped("Wider views show more of the map without stretching it.");
-            SDL_DisplayMode mode;
-            int display = SDL_GetWindowDisplayIndex(menu_window);
+        ImGui::EndChild();
+        ImGui::PopID();
+        ImGui::EndGroup();
+        enter_page = false; /* a page without rows */
+        page_help = nullptr;
+        if (!compact) {
             ImGui::Spacing();
-            if (display >= 0 && SDL_GetDesktopDisplayMode(display, &mode) == 0)
-#ifdef SV_ANDROID_MENU
-                ImGui::TextDisabled("Display %dx%d   Game %dx%d",
-#else
-                ImGui::TextDisabled("%s   Display %dx%d   Game %dx%d",
-                                    (SDL_GetWindowFlags(menu_window) & SDL_WINDOW_FULLSCREEN)
-                                        ? "Fullscreen" : "Windowed",
-#endif
-                                    mode.w, mode.h,
-                                    EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+            ImGui::Separator();
+            ImGui::Spacing();
+            char text[160];
+            if (changing_buttons && capture_note[0]) {
+                help = capture_note;
+            } else if (on("Video") && help == settings_info(SETTING_ASPECT)->help) {
+                int rw, rh;
+                viewport_requested(&rw, &rh);
+                if (rw != EB_VIEWPORT_WIDTH || rh != EB_VIEWPORT_HEIGHT) {
+                    SDL_snprintf(text, sizeof(text), "Now %dx%d. Next map: %dx%d. Walk through a door to switch.",
+                                 EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT, rw, rh);
+                    help = text;
+                }
+            } else if (on("Controls") && help == tab_help(tab) && input_pad_description(0)) {
+                SDL_snprintf(text, sizeof(text), "Connected: %s", input_pad_description(0));
+                help = text;
+            }
+            /* Always two lines, so the menu keeps its size */
+            const float top_y = ImGui::GetCursorPosY();
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", help);
+            ImGui::PopStyleColor();
+            ImGui::SetCursorPosY(top_y + 2 * line);
         }
-        if (scrolls)
-            ImGui::EndChild();
-        if (shown == 0)
-            ImGui::TextDisabled("Nothing here yet.");
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-#ifdef EB_RUNTIME_ASSETS
-        if (SDL_strcmp(tab, "Mods") == 0) {
-            restart_button(false);
-            ImGui::SameLine(0, ImGui::GetFontSize());
-        } else
-#endif
-        if (picking_item) {
-            if (ImGui::Button("Back"))
-                item_picker_close();
+        if (list || (narrow && page_open)) {
+            if (ImGui::Button("Back")) {
+                if (picking_item)
+                    item_picker_close();
+                else if (picking_backup)
+                    backups_close();
+                else if (changing_buttons)
+                    buttons_close();
+                else
+                    menu_back();
+            }
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
-        } else if (picking_backup) {
-            if (ImGui::Button("Back"))
-                backups_close();
-            item_cursor();
-            ImGui::SameLine(0, ImGui::GetFontSize());
+        }
 #ifndef __ANDROID__
+        if (picking_backup) {
             if (ImGui::Button("Open folder"))
                 backups_open_folder();
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
+        }
 #endif
-        } else if (!states) {
-            if (ImGui::Button("Reset settings")) {
-                for (int i = 0; i < SETTING_COUNT; i++) {
-                    const SettingInfo *info = settings_info((SettingId)i);
-                    if (info->tab)
-                        settings_set((SettingId)i, settings_default((SettingId)i));
-                }
+        if (changing_buttons) {
+            if (ImGui::Button("Reset buttons")) {
+                bindings_reset();
+                settings_save();
+                capture_end();
+                capture_note[0] = 0;
             }
             item_cursor();
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
-        if (SDL_strcmp(tab, "Video") == 0) {
-            restart_button(true);
+#ifdef EB_RUNTIME_ASSETS
+        if (on("Mods")) {
+            restart_button(false);
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
-        if (states && allow_setup && !picking_backup) {
-            restart_button(false, true);
-            ImGui::SameLine(0, ImGui::GetFontSize());
-        }
+#endif
         if (ImGui::Button("Close"))
             menu_set_open(false);
         item_cursor();
@@ -2069,7 +2185,7 @@ static void poll_update(void) {
     if (!version || notice_until || hint_until || menu_open)
         return;
     told = true;
-    SDL_snprintf(notice_text, sizeof(notice_text), "SaturnValley %s is out. Get it in settings, States", version);
+    SDL_snprintf(notice_text, sizeof(notice_text), "SaturnValley %s is out. Get it in settings, More", version);
     notice_until = SDL_GetTicks() + 6000;
 }
 
@@ -2147,7 +2263,7 @@ static void draw_hint(void) {
 #ifdef __ANDROID__
 void menu_companion_states(void) {
     if (capture_action >= 0 || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return;
-    current_tab = IM_ARRAYSIZE(tabs) - 1;
+    current_tab = IM_ARRAYSIZE(tabs) - 2; /* Saves */
     menu_set_open(true);
 }
 #endif

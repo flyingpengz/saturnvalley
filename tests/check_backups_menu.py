@@ -1,4 +1,4 @@
-"""Drive F1 > States > Save backups and the new-version notices.
+"""Drive F1 > Saves > Save backups and the new-version notices.
 
     python tests/check_backups_menu.py [SHOT_DIR]
 
@@ -19,24 +19,24 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from check_cheats import SAVE
-from check_cheats_menu import click, key, shot, tap
+from check_cheats_menu import click, key, pad_tab, shot, tab, tap
 from check_redux_dialogue import EXE, LOAD, PACK, playtest_saves
 
-STATES_TAB = 6
+SAVES_TAB = 6
 OLD = "earthbsave11-Winters"
 OPEN = {
-    "keyboard": [*key("F1"), "wait 10", *key("Right", STATES_TAB), *key("Down", 5), *shot("states"), *key("Return")],
+    "keyboard": [*key("F1"), "wait 10", *tab(SAVES_TAB), *key("Down", 4), *shot("states"), *key("Return")],
     "pad": [
         "vpad add xbox",
         "wait 5",
         *tap("guide"),
         "wait 10",
-        *tap("rightshoulder", STATES_TAB),
-        *tap("dpdown", 5),
+        *pad_tab(SAVES_TAB),
+        *tap("dpdown", 4),
         *shot("states"),
         *tap("a"),
     ],
-    "mouse": [*key("F1"), "wait 10", *click(901, 69), *click(612, 328)],
+    "mouse": [*key("F1"), "wait 10", *click(220, 320), *click(500, 236)],
 }
 # Out of the list and in again, then the second backup. The pop-up starts on Cancel.
 PICK = {

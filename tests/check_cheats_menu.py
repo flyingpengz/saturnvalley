@@ -33,6 +33,15 @@ def click(x, y):
     return [f"winclick {x} {y}", "wait 5"]
 
 
+def tab(number):
+    """Down the list of tabs, then into the page."""
+    return [*key("Down", number), *key("Right")]
+
+
+def pad_tab(number):
+    return [*tap("rightshoulder", number), *tap("dpright")]
+
+
 def shot(name):
     return [f"winshot {name}.bmp", "wait 3"]
 
@@ -43,9 +52,9 @@ KEYBOARD = [
     *ROOM,
     *key("F1"),
     "wait 10",
-    *key("Right", CHEATS_TAB),
+    *tab(CHEATS_TAB),
     *shot("cheats"),
-    *key("Down", 6),
+    *key("Down", 5),
     *key("Return", 2),
     *shot("money"),
     *key("Down"),
@@ -58,21 +67,21 @@ KEYBOARD = [
     *shot("given"),
     *key("Escape"),
     *shot("back"),
-    *key("Escape"),
+    *key("Escape", 2),
     "wait 10",
     "money",
     "goods",
     "state end",
 ]
-# Controller: Right on an item turns the page to the next group. Back returns to the cheats, then closes.
+# Controller: Right on an item turns the page to the next group. Back returns to the cheats, then the tabs, then closes.
 PAD = [
     *ROOM,
     "vpad add xbox",
     "wait 5",
     *tap("guide"),
     "wait 10",
-    *tap("rightshoulder", CHEATS_TAB),
-    *tap("dpdown", 7),
+    *pad_tab(CHEATS_TAB),
+    *tap("dpdown", 6),
     *tap("a"),
     *tap("dpright", 2),
     *shot("food"),
@@ -82,7 +91,7 @@ PAD = [
     *shot("food-given"),
     *tap("dpright", 5),
     *shot("other"),
-    *tap("b", 2),
+    *tap("b", 3),
     "wait 10",
     "goods",
     "state end",
@@ -101,13 +110,13 @@ BATTLE = [
     "money 100",
     *key("F1"),
     "wait 10",
-    *key("Right", CHEATS_TAB),
+    *tab(CHEATS_TAB),
     *shot("battle"),
-    *key("Down", 6),
+    *key("Down", 5),
     *key("Return"),
     *key("Down"),
     *key("Return"),
-    *key("Escape"),
+    *key("Escape", 2),
     "wait 5",
     "money",
     "goods",
@@ -120,9 +129,9 @@ MOUSE = [
     *ROOM,
     *key("F1"),
     "wait 10",
-    *(line for x, y in ((731, 68), (300, 333), (300, 375), (929, 165), (340, 207)) for line in click(x, y)),
+    *(line for x, y in ((220, 236), (500, 278), (500, 320), (1018, 110), (440, 152)) for line in click(x, y)),
     *shot("mouse"),
-    *key("Escape", 2),
+    *key("Escape", 3),
     "wait 10",
     "money",
     "goods",

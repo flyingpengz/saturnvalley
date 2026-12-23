@@ -19,9 +19,9 @@ versions, so use an in-game save.
 Your Redux save, settings and mods are always kept.
 
 After 0.6.1, SaturnValley tells you when there is a new version, on the main menu
-and in **F1 > States**. Choosing it opens the download page. It asks GitHub at most
+and in **F1 > More**. Choosing it opens the download page. It asks GitHub at most
 once a day, sends nothing about you and installs nothing. Turn off **Check for
-updates** in **F1 > States** to stop it. Copies built from the source don't check.
+updates** in **F1 > More** to stop it. Copies built from the source don't check.
 
 ## Where your saves are
 
@@ -40,7 +40,7 @@ Each time you save in the game, the save before it goes into a `backups` folder
 beside it, with its date. The last five are kept, and the last one of each of the
 ten latest days you saved.
 
-To go back to one, open **F1 > States > Save backups** and pick it. This brings back
+To go back to one, open **F1 > Saves > Save backups** and pick it. This brings back
 all three files from the file select screen and restarts the game. Your current save
 joins the list first, so you can undo it. **Open folder** shows the files, to copy
 them somewhere safe.
@@ -56,7 +56,7 @@ You can also drop the file onto the setup window.
 Keep the app open while it prepares the game locally. Setup runs automatically
 when required and skips future launches once the data is ready.
 
-To rebuild game data manually, save in game first. Open **F1 > States >
+To rebuild game data manually, save in game first. Open **F1 > More >
 Setup & Repair** and confirm leaving the game. If your existing data is
 usable, press Esc to keep it.
 Setup leaves your ROM and saves unchanged.
@@ -110,9 +110,9 @@ save immediately. The selector uses the theme from Ness's house and sound effect
 from your game data. F1 > Audio also controls these sounds and master volume.
 
 **Remember my choice** in Options skips the selector on future launches. Save your game
-before using **F1 > Video > Change Game**. Confirm Restart to return to the
+before using **F1 > More > Change game**. Confirm Restart to return to the
 selector once, even with a remembered choice. Cancel keeps the game running.
-To see the selector on every launch, turn off Skip game selector in F1 > Video.
+To see the selector on every launch, turn off Skip main menu in F1 > More.
 
 ### Built-in Redux setup
 
@@ -122,7 +122,7 @@ by scene. A full playthrough is still to come.
 
 Versions before 0.4.0 had a preview with EarthBound's story and maps. An
 installed preview keeps working and says (Preview) on the selector. **F1 >
-States > Setup & Repair** in EarthBound replaces it with the new version and keeps
+More > Setup & Repair** in EarthBound replaces it with the new version and keeps
 the old data and save as `assets-preview.svpack` and `redux-preview.srm`. After
 upgrading from 0.4.0, run it once to add the Redux art new in 0.4.1.
 
@@ -173,11 +173,11 @@ straight away. To rebuild the data, delete those files.
 | Enter | Start | Start (title screen); pauses and resumes while playing |
 | Right Shift | Select | Same as B |
 | Tab | Right trigger | Toggle fast-forward. |
-| Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Enhancements) |
+| Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Controls) |
 | F12 | None | Save a screenshot |
 
-These are the default keys and controller buttons. Rebind them in the Controls tab of the F1 menu, and pick the button prompt style there (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
-switches fullscreen. F1 > States offers four manual slots with local save times.
+These are the default keys and controller buttons. Rebind them in F1 > Controls > Change buttons, and pick the button prompt style in Controls (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
+switches fullscreen. F1 > Saves offers four manual slots with local save times.
 Choose Save or Load on a slot. Confirm before overwriting a state or loading
 over your current session. F6 and F7 use a separate quick state. F5 turns on debug
 mode, F3 shows an FPS overlay, and F8/F9 dump the plain game picture and video
@@ -185,12 +185,16 @@ memory to `debug/` for bug reports.
 
 **F12** saves a screenshot of the picture as you see it, at full size and with any
 screen effects, but without the F1 menu. To take one from a controller, pick a
-button for Screenshot in **F1 > Controls**. **Open screenshots** there opens the
-folder. If you already use F12 for something else, it keeps doing that.
+button for Screenshot in **F1 > Controls > Change buttons**. **F1 > More >
+Screenshots** opens the folder. If you already use F12 for something else, it keeps doing that.
 
 ## Settings
 
-The settings menu has video options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons, and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+Every page has a line at the bottom that explains the option you are on. **F1 > More >
+Reset all settings** puts every tab back to how it started, and asks first. Your saves
+and buttons are kept.
+
+The Video tab has the picture options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons (**Change buttons**), and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
 **F1 > Controls > Stick sensitivity** sets how far the left stick has to move. Lower
 it if the party walks by itself, and raise it if the stick feels stiff.
@@ -207,14 +211,14 @@ choose. Effects can be combined, and each game remembers its own.
 - **Miniature** blurs the top and bottom while you walk, so towns look like models.
   It waits while text, a menu or a battle is on screen.
 
-**F1 > Enhancements** has optional conveniences for EarthBound. All but Start
-pauses are off by default, which plays like the original. Changes apply immediately and
+**F1 > Enhancements** has optional conveniences. Run button, Context action and
+Start pauses are in **F1 > Controls**. All but Start pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
 MaternalBound Redux leaves out Run button and Context action, because it has its
 own: hold Y (keyboard V) to run, and A talks and checks.
 
-- **Run button** defaults to Off. Choose Hold or Toggle in F1 > Enhancements.
+- **Run button** defaults to Off. Choose Hold or Toggle in F1 > Controls.
   Use Left Shift or the left trigger. Toggle keeps you running
   until the next press. The game remembers the setting between sessions.
 - **Fast Forward** appears in the upper right while fast-forward is active.
@@ -264,7 +268,9 @@ aspect ratio takes effect at the next door or map change. Changes apply at once 
 `settings.ini` in the same folder as the asset pack
 (`%APPDATA%\SaturnValley\SaturnValley` on Windows). Delete that file to go back
 to the defaults. The menu works with the keyboard (arrows, Enter or Space, Esc),
-the mouse, or a controller (Guide, or Back+Start, opens it).
+the mouse, or a controller (Guide, or Back+Start, opens it). Up and Down
+pick a tab on the left, and Right or A goes into its page. Esc or B goes back to the
+tabs, and once more closes the menu. L and R change the tab from anywhere.
 
 ## If the game crashes
 

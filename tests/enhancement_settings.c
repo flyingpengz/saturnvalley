@@ -14,7 +14,7 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
 }
 void bindings_save(FILE *file) { (void)file; }
 
-/* The only optional gameplay changes the Enhancements tab offers. */
+/* The only optional gameplay changes the Enhancements and Controls tabs offer. */
 static const SettingId kept[] = {
     SETTING_RUN_BUTTON, SETTING_FASTER_TEXT, SETTING_CONTEXT_ACTION, SETTING_SKIP_REMINDER_CALLS,
     SETTING_FINISH_TEXT, SETTING_PAUSE_WHEN_AWAY, SETTING_ENDLESS_RUN,
@@ -39,14 +39,13 @@ int main(void) {
     if (fd < 0 || close(fd) != 0)
         return 1;
 
-    /* Exactly these and Start pauses (on) sit on the Enhancements tab.
-     * These and every cheat start off. */
+    /* Exactly these and Start pauses (on) are there. These and every cheat start off. */
     size_t shown = 0;
     for (int i = 0; i < SETTING_COUNT; ++i) {
         const SettingInfo *info = settings_info((SettingId)i);
         if (info->tab && strcmp(info->tab, "Cheats") == 0)
             assert(info->def == 0);
-        if (i != SETTING_START_PAUSE && info->tab && strcmp(info->tab, "Enhancements") == 0) {
+        if (i != SETTING_START_PAUSE && info->tab && strncmp(info->key, "gameplay.", 9) == 0) {
             bool listed = false;
             for (size_t k = 0; k < KEPT; ++k)
                 listed |= kept[k] == (SettingId)i;

@@ -100,7 +100,7 @@ The Android version has its own page:
 | Pause | Enter | Start |
 | Fast-forward | Tab | Right trigger |
 | Settings | F1 | Guide, or Back + Start |
-| Screenshot | F12 | Choose in **F1 > Controls** |
+| Screenshot | F12 | Choose in **F1 > Controls > Change buttons** |
 
 These are EarthBound's defaults. The Switch 2 Pro Controller has been tested over
 USB and Bluetooth. Xbox, PlayStation and other Switch controllers are supported,

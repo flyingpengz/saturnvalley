@@ -16,10 +16,10 @@ from pathlib import Path
 
 import check_cheats_menu as menu
 from check_cheats import scratch_save
-from check_cheats_menu import click, key, shot, tap
+from check_cheats_menu import click, key, pad_tab, shot, tab, tap
 from PIL import Image, ImageChops
 
-VIDEO_ROWS = 9  # Screen effects is the last
+VIDEO_ROWS = 8  # Screen effects is the last
 PLAIN = [f"setting effects.{name} {value}" for name, value in
          (("screen", 0), ("strength", 1), ("curve", 0), ("colors", 0), ("miniature", 0))]  # fmt: skip
 # The runs share one settings.ini, so each asks for its own window.
@@ -33,7 +33,7 @@ ROOM = [
     "wait 60",
     "until idle 600",
 ]
-PAGE = [*key("F1"), "wait 10", *key("Down", VIDEO_ROWS), *key("Return"), "wait 5"]
+PAGE = [*key("F1"), "wait 10", *tab(0), *key("Down", VIDEO_ROWS - 1), *key("Return"), "wait 5"]
 LOOKS = {
     "old-tv": ("screen", 1),
     "arcade": ("screen", 2),
@@ -77,7 +77,7 @@ CASES = {
         *key("Return"),
         *key("Up", 6),
         *shot("after"),
-        *key("Escape", 2),
+        *key("Escape", 3),
         "wait 5",
         "state end",
     ],
@@ -87,7 +87,8 @@ CASES = {
         "wait 5",
         *tap("guide"),
         "wait 10",
-        *tap("dpdown", VIDEO_ROWS),
+        *pad_tab(0),
+        *tap("dpdown", VIDEO_ROWS - 1),
         *tap("a"),
         "wait 5",
         *shot("before"),
@@ -95,20 +96,21 @@ CASES = {
         *shot("changed"),
         *tap("dpleft"),
         *shot("after"),
-        *tap("b", 2),
+        *tap("b", 3),
         "wait 5",
         "state end",
     ],
-    # Change Game opened by mouse: Enter means Cancel
+    # More > Change game opened by mouse: Enter means Cancel
     "popup": [
         *ROOM,
         *key("F1"),
         "wait 10",
-        *click(476, 589),
+        *click(220, 362),
+        *click(500, 68),
         *shot("changed"),
         *key("Return"),
         "wait 5",
-        *key("Escape"),
+        *key("Escape", 2),
         "wait 5",
         "state end",
     ],
