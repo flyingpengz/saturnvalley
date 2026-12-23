@@ -23,6 +23,35 @@ Setup & Repair** and confirm leaving the game. If your existing data is
 usable, press Esc to keep it.
 Setup leaves your ROM and saves unchanged.
 
+On Linux the setup window lists your folders. Pick the ROM with the keyboard,
+mouse or a controller, or drop the file onto the window. On a Mac, **Select
+EarthBound ROM** opens the usual file dialog.
+
+## Linux and Steam Deck
+
+Download the AppImage, allow it to run (right-click, **Properties >
+Permissions**, or `chmod +x`) and open it. It needs a 64-bit PC with glibc 2.35
+or later, such as Ubuntu 22.04.
+
+On a Steam Deck, do this in Desktop Mode, then right-click the file and choose
+**Add to Steam** to play in Game Mode, where it runs full screen.
+
+Saves are in `~/.local/share/SaturnValley/` with the settings, so you can
+replace the AppImage with a newer one.
+
+## Mac
+
+The app needs a Mac with Apple silicon and macOS 11 or later. It isn't
+registered with Apple, so macOS blocks it the first time:
+
+1. Drag SaturnValley to Applications and open it. Click **Done**.
+2. Open **System Settings > Privacy & Security**, scroll to **Security** and
+   click **Open Anyway** next to SaturnValley.
+
+A Mac managed by a work or school may not offer **Open Anyway**. The F keys need
+**Fn** on most Mac keyboards, so settings are **Fn+F1**. Saves, settings and mods
+are in `~/Library/Application Support/SaturnValley/`.
+
 ## Choose your game at startup
 
 Choose **EarthBound** or **MaternalBound Redux**. MaternalBound Redux is a built-in game: setup prepares both games
@@ -77,13 +106,15 @@ A copier header is fine.
 On Windows, launch `SaturnValley.exe` (`earthbound.exe` in a development build)
 and select your .sfc or .smc file in the first-launch dialog. Cancel to quit
 without setting up the game. For automated setup, pass `--rom FILE`.
-On Linux, put the ROM beside the executable before starting the game.
+On Linux and macOS the setup window asks for it. A ROM beside the executable is
+used without asking.
 
 The first launch takes about a minute while `saturnvalley-setup.exe` builds the
 game data for both EarthBound and MaternalBound Redux from your ROM. It saves
 the EarthBound data to `%APPDATA%\SaturnValley\SaturnValley\assets.svpack` and
 the Redux data to `%APPDATA%\SaturnValley\MaternalBoundRedux\assets.svpack`
-(on Linux, under `~/.local/share/SaturnValley/`). After that the game starts
+(on Linux, under `~/.local/share/SaturnValley/`, and on a Mac, under
+`~/Library/Application Support/SaturnValley/`). After that the game starts
 straight away. To rebuild the data, delete those files.
 
 ## Controls
@@ -167,7 +198,8 @@ with the same launch options and save path. A ! marks conflicts or skipped files
 
 Put mod folders in the `mods` folder next to `settings.ini`
 (`%APPDATA%\SaturnValley\SaturnValley\mods` on Windows,
-`~/.local/share/SaturnValley/SaturnValley/mods` on Linux). Each folder is one mod.
+`~/.local/share/SaturnValley/SaturnValley/mods` on Linux,
+`~/Library/Application Support/SaturnValley/SaturnValley/mods` on a Mac). Each folder is one mod.
 Inside a mod, put an asset file under the same path it has in
 `src/data/runtime/asset_list.txt`. For example,
 `mods/my-mod/US/data/file_select_text_start_new_game.bin` replaces the

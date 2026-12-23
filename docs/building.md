@@ -70,6 +70,26 @@ then run the same `cmake` commands. If there's no `saturnvalley-setup` next to
 the game, it runs `ebtools build-pack` from your `PATH` instead (install it with
 `uv pip install -e .`).
 
+## macOS
+
+Install the Xcode command line tools and `brew install cmake ninja pkgconf sdl2`,
+then run the same `cmake` commands.
+
+## Package for Linux or macOS
+
+    tools/package_unix.sh 0.6.0 out
+
+This builds SDL (with Switch 2 controller support), the game and the setup tool
+from pinned sources in `build/package`, then writes an AppImage or a zipped Mac
+app. It needs no ROM. It needs uv, CMake, Ninja and, on Linux, `mksquashfs` and
+the development packages listed in `.github/workflows/packages.yml`. Run it on
+Ubuntu 22.04 with `CC=clang CXX=clang++`, because an AppImage only runs on
+systems at least as new as the one that built it.
+
+The **Packages** workflow does both on GitHub. Start it by hand from the Actions
+tab. The Mac app is signed without an Apple identity, so players have to allow
+it once.
+
 ## Useful options
 
 - The frame size is chosen at runtime (the aspect-ratio setting), up to
