@@ -830,6 +830,8 @@ static void tooltip(const SettingInfo *info) {
     }
 }
 
+static bool focus_marked; /* the arrow marks the focused row, not the one under the mouse */
+
 // Keep vertical navigation in ImGui. Horizontal input edits the focused row.
 static int row_direction(void) {
     if (!ImGui::IsItemFocused())
@@ -841,8 +843,12 @@ static int row_direction(void) {
                 (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)); /* the stick too (backend) */
     bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
                  (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight));
-    if (left || right)
+    if (left || right) {
         ImGui::NavMoveRequestCancel();
+        /* That also skips showing the focus, which the mouse may have hidden */
+        ImGui::SetNavCursorVisible(true);
+        ImGui::GetCurrentContext()->NavHighlightItemUnderNav = focus_marked = true;
+    }
     return (int)right - (int)left;
 }
 
@@ -1720,7 +1726,6 @@ static void draw_menu(void) {
  * the mark until the window has settled. Call after NewFrame. */
 static void keep_focus_mark(void) {
     static SDL_Rect last;
-    static bool marked;
     static Uint32 settled_at;
     ImGuiContext &g = *ImGui::GetCurrentContext();
     SDL_Rect now;
@@ -1730,8 +1735,8 @@ static void keep_focus_mark(void) {
         settled_at = SDL_GetTicks() + 300;
     last = now;
     if (SDL_TICKS_PASSED(SDL_GetTicks(), settled_at))
-        marked = g.NavHighlightItemUnderNav;
-    else if (marked)
+        focus_marked = g.NavHighlightItemUnderNav;
+    else if (focus_marked)
         g.NavHighlightItemUnderNav = true;
 }
 
