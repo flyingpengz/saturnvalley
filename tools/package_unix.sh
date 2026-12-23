@@ -88,7 +88,8 @@ build_setup_tool() {
         "$work/MaternalBound-Redux.bps" f36806e3f7c675b71321bbd102aa888df7b867380e78f67038a91d697a35eca1
     export UV_PROJECT_ENVIRONMENT=$work/venv
     cd "$root"
-    [ -d "$work/venv" ] || uv venv -q --managed-python --python 3.12 "$work/venv"
+    "$work/venv/bin/python" --version >/dev/null 2>&1 ||
+        uv venv -q --clear --managed-python --python 3.12 "$work/venv"
     VIRTUAL_ENV=$work/venv uv pip install -q . pyinstaller
     "$work/venv/bin/python" tools/setup_tool/build.py --dest "$game" \
         --redux-bps "$work/MaternalBound-Redux.bps" --no-preview
