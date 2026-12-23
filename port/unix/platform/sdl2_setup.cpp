@@ -29,13 +29,13 @@ constexpr Sint64 ROM_SIZE = 0x300000, COPIER_HEADER = 0x200;
 const ImU32 GOLD = IM_COL32(255, 226, 134, 255);
 
 struct Job {
-    const SetupRequest *request;
+    const SetupRequest *request = nullptr;
     std::string rom;
-    SDL_atomic_t done;
+    SDL_atomic_t done{};
 };
 
 int SDLCALL worker(void *arg) {
-    Job *job = (Job *)arg;
+    Job *job = static_cast<Job *>(arg);
     const bool ok = job->request->build(job->request->arg, job->rom.c_str());
     SDL_AtomicSet(&job->done, 1);
     return ok;
@@ -151,8 +151,8 @@ public:
     }
 
 private:
-    struct Entry { std::string name; bool dir; };
-    struct Place { const char *label; std::string path; };
+    struct Entry { std::string name; bool dir = false; };
+    struct Place { const char *label = nullptr; std::string path; };
 
     SDL_Window *window;
     SDL_Renderer *renderer;
@@ -186,8 +186,7 @@ private:
 
     void add_place(const char *label, const std::string &path) {
         if (!is_dir(path)) return;
-        for (const Place &p : places)
-            if (p.path == path) return;
+        if (std::any_of(places.begin(), places.end(), [&](const Place &p) { return p.path == path; })) return;
         places.push_back({label, path});
     }
 
@@ -199,7 +198,7 @@ private:
         }
         dir = path;
         entries.clear();
-        while (struct dirent *e = readdir(d)) {
+        while (const struct dirent *e = readdir(d)) {
             const std::string name = e->d_name;
             if (name[0] == '.') continue;
             const bool folder = is_dir((dir == "/" ? "" : dir) + "/" + name);

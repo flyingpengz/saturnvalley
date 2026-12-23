@@ -227,7 +227,7 @@ typedef struct {
     bool redux_only;
 } SetupBuild;
 
-static bool setup_build(void *arg, const char *rom) {
+static bool setup_build(const void *arg, const char *rom) {
     const SetupBuild *b = arg;
     return build_pack(b->base, rom, b->pack, b->redux, b->redux_only);
 }

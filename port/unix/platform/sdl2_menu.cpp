@@ -749,11 +749,11 @@ bool menu_pointer_active(void) {
 }
 
 static void note_pointer(const SDL_Event *e) {
-    static int last_x = -1, last_y = -1;
     switch (e->type) {
     case SDL_MOUSEMOTION: {
         /* A window that moves or resizes under a still pointer (Window size)
          * reports motion too */
+        static int last_x = -1, last_y = -1;
         int x, y;
         SDL_GetGlobalMouseState(&x, &y);
         if (x != last_x || y != last_y)

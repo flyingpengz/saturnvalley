@@ -20,8 +20,8 @@ typedef enum {
 
 typedef struct {
     /* Build the game data from this ROM. Runs on a worker thread. */
-    bool (*build)(void *arg, const char *rom);
-    void *arg;
+    bool (*build)(const void *arg, const char *rom);
+    const void *arg;
     const char *rom; /* start with this ROM at once, or NULL to ask */
     bool optional;   /* the game can start without it */
     bool repair;     /* existing data is missing pieces or out of date */

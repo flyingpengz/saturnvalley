@@ -1893,7 +1893,7 @@ bool cc_18_dispatch(ScriptReader *r, WindowTextAttributesCopy *state_attrs,
             redux_window_title(r, sub);
             break;
         }
-        /* fall through */
+        EB_FALLTHROUGH;
     default:
         FATAL("display_text: unknown CC 18 %02X\n", sub);
         break;
