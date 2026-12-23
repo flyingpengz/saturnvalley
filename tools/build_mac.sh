@@ -28,7 +28,7 @@ mkdir -p "$root/build"
 # A zip has no time zone, so its files can come out dated in the future, and Ninja
 # then never finishes checking them
 touch "$root/build/now"
-find "$root" -newer "$root/build/now" -exec touch {} +
+find "$root" ! -type l -newer "$root/build/now" -exec touch {} +
 trap 'echo; echo "The build stopped. Everything it printed is in $log" >&2' ERR
 {
     sw_vers
