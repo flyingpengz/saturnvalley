@@ -19,6 +19,7 @@
 #include "game/position_buffer.h"
 #include "game/variant.h"
 #include "game/battle.h"
+#include "game/display_text.h"
 #include "game/door.h"
 #include "include/binary.h"
 #include "game/game_state.h"
@@ -1651,6 +1652,11 @@ static void update_overworld_player_input(void) {
          * wall or slide into it. */
         step_leader(direction);
     }
+
+    /* Some Redux scenes end without closing their cutscene bars, such as
+     * refusing Carpainter without the badge. Close them once the player walks. */
+    if (game_state.leader_moved && !ow.demo_frames_left && !(ow.player_movement_flags & 0x0002))
+        redux_letterbox_player_walked();
 
     /* Lines 226-243: Hotspot exit checks.
      * Alternates between hotspot 0 (even frames) and hotspot 1 (odd frames).

@@ -68,6 +68,7 @@ bool redux_script_routine(uint32_t id);
 void redux_letterbox_open(void);
 void redux_letterbox_close(void);
 void redux_letterbox_update(void);
+void redux_letterbox_player_walked(void);
 /* movscr_codes.ccs _ASM_refreshgraphics; handled in callroutine.c, which has
  * the entity. */
 #define REDUX_ROUTINE_REFRESH_GRAPHICS 18u

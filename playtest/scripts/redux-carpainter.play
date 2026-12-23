@@ -18,6 +18,9 @@ until idle 3200 advance
 state rejected
 flag 744
 flag 68
+# The cutscene bars go away once Ness walks.
+30 DOWN
+state walked
 # Enter the cabin and talk to Paula through the bars.
 teleport 5824 1232 0
 wait 20

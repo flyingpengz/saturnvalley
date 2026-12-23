@@ -389,6 +389,7 @@ def check_carpainter(trace):
     assert "idle=yes input=1 pos=(3752,8120)" in rejected.splitlines()[0]
     cabin, badge = rejected.split("STATE badge ", 1)
     assert "FLAG 744 = 1" in cabin and "FLAG 68 = 0" in cabin
+    assert re.search(r"STATE walked .*idle=yes", cabin) and not re.search(r"STATE walked .* bars=", cabin)
     assert "npc436 " in cabin and "this Franklin badge" in cabin
     challenge, fight = badge.split("STATE fight ", 1)
     assert "FLAG 86 = 1" in challenge and "FLAG 45 = 1" in challenge

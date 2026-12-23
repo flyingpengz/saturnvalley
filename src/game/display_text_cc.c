@@ -2547,6 +2547,13 @@ void redux_letterbox_update(void) {
     redux_letterbox(top, SNES_HEIGHT - top);
 }
 
+/* The player walks freely, so no scene needs its bars any more. */
+void redux_letterbox_player_walked(void) {
+    if (game_variant == GAME_REDUX && ppu.tm_hdma_active && bt.letterbox_top_end &&
+        !bt.letterbox_effect_ending)
+        redux_letterbox_close();
+}
+
 /* A Redux routine called from a movement script (callroutine $42) by the
  * native id the pack builder gave it. The letterbox routines' one-frame
  * waits are left to the script. */
