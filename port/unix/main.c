@@ -23,6 +23,7 @@
 #include "core/log.h"
 #include "core/state_dump.h"
 #include "game/smooth_camera.h"
+#include "game/text.h"
 
 /* Unix-specific: set save file path (defined in sdl2_save.c) */
 void platform_save_set_path(const char *path);
@@ -424,6 +425,12 @@ int main(int argc, char *argv[]) {
 
     /* Initialize game systems */
     game_init();
+    /* Which options Redux leaves out is known once its scripts are found */
+    settings_set_redux(redux_menus());
+    platform_video_apply_setting(SETTING_CONTEXT_ACTION);
+#ifdef SV_ANDROID_MENU
+    platform_video_apply_setting(SETTING_TOUCH_SIZE); /* sends Android all of its options */
+#endif
     if (!platform_headless)
         platform_video_set_icon();
 

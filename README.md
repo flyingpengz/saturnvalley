@@ -219,6 +219,9 @@ The settings menu has video options (fullscreen, window size, scaling, aspect ra
 pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
+MaternalBound Redux leaves out Run button and Context action, because it has its
+own: hold Y (keyboard V) to run, and A talks and checks.
+
 - **Run button** defaults to Off. Choose Hold or Toggle in F1 > Enhancements.
   Use Left Shift, the left trigger, or RUN on Android. Toggle keeps you running
   until the next press. The game remembers the setting between sessions.
@@ -226,7 +229,7 @@ persist under `[gameplay]` in `settings.ini`.
 - **Faster text** shows dialogue at once.
 - **Context action** makes the overworld A action (keyboard X) talk to a
   person or check an object. With no target it opens the command menu.
-  Y (keyboard V) opens commands directly, or X (keyboard C) in Redux. L still does a quick check.
+  Y (keyboard V) opens commands directly. L still does a quick check.
 - **Skip reminder calls** skips Dad's periodic two-hour break reminder.
   Story calls and calls you make are unaffected. A call already in progress
   finishes normally.

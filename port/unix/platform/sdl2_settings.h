@@ -3,6 +3,11 @@
 
 #include <stdbool.h>
 
+/* The Android options. A QA build can define SV_ANDROID_MENU to show them on a PC. */
+#if defined(__ANDROID__) && !defined(SV_ANDROID_MENU)
+#define SV_ANDROID_MENU
+#endif
+
 /* Desktop settings (port/unix/platform/sdl2_settings.c).
  *
  * A fixed registry of named options, each with a type, a default and a range,
@@ -39,8 +44,14 @@ typedef enum {
     SETTING_SELECTOR_CONTRAST,
     SETTING_SKIP_SELECTOR,
     SETTING_MENU_HINT_SHOWN, /* bool, not in the menu: the "Press F1" hint was seen */
-#ifdef __ANDROID__
+#ifdef SV_ANDROID_MENU
     SETTING_DUAL_SCREEN,
+    SETTING_SECOND_BRIGHTNESS, /* 0 full, 1 dim, 2 dimmer */
+    SETTING_REFRESH,         /* 0 auto, 1 60 Hz */
+    SETTING_OTHER_AUDIO,     /* 0 keep other apps' audio playing, 1 pause it */
+    SETTING_AUDIO_BUFFER,    /* 0 normal, 1 large */
+    SETTING_TOUCH_SIZE,      /* 0 small, 1 normal, 2 large */
+    SETTING_TOUCH_OPACITY,   /* 0 faint, 1 normal, 2 solid */
 #endif
     SETTING_COUNT
 } SettingId;
@@ -91,6 +102,12 @@ typedef struct {
 
 /* Load settings.ini (unless headless). Call once, after argument parsing. */
 void settings_init(void);
+
+/* Redux with its own menus is running. Call after game_init(). */
+void settings_set_redux(bool on);
+/* False for an option this game or device has no use for: the menu leaves it
+ * out and settings_get() returns its default. The saved value is kept. */
+bool settings_used(SettingId id);
 
 int settings_get(SettingId id);
 /* Clamp, store, save the file (unless headless) and apply the change. */

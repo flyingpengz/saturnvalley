@@ -9,6 +9,14 @@
 
 #include "sdl2_profile.h"
 
+#ifdef SV_ANDROID_MENU
+static const char *const brightness_choices[] = {"Full", "Dim", "Dimmer"};
+static const char *const refresh_choices[] = {"Auto", "60 Hz (saves battery)"};
+static const char *const other_audio_choices[] = {"Keep playing", "Pause"};
+static const char *const buffer_choices[] = {"Normal", "Large (less crackle)"};
+static const char *const touch_size_choices[] = {"Small", "Normal", "Large"};
+static const char *const touch_opacity_choices[] = {"Faint", "Normal", "Solid"};
+#endif
 static const char *const exp_choices[] = {"Normal", "2x", "4x", "8x"};
 static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
 static const char *const scaling_choices[SCALING_COUNT] = {
@@ -105,9 +113,21 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_SELECTOR_CONTRAST] = {"ui.selector_contrast", "High contrast", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SKIP_SELECTOR] = {"ui.skip_selector", "Skip game selector", "Video", SETTING_BOOL, 0, 0, 1, NULL,
                                "Start this game directly. Change Game opens the selector once."},
-#ifdef __ANDROID__
+#ifdef SV_ANDROID_MENU
     [SETTING_DUAL_SCREEN] = {"video.dual_screen", "Dual screen", "Video", SETTING_BOOL, 0, 0, 1, NULL,
                              "Show party, town map and shortcuts on a second Android display."},
+    [SETTING_SECOND_BRIGHTNESS] = {"video.second_brightness", "Second screen light", "Video", SETTING_ENUM, 0, 0, 2,
+                                   brightness_choices, "Darken the second screen without changing the first"},
+    [SETTING_REFRESH] = {"video.refresh", "Screen refresh", "Video", SETTING_ENUM, 0, 0, 1, refresh_choices,
+                         "The game draws 60 frames a second, so a faster screen only uses more battery"},
+    [SETTING_OTHER_AUDIO] = {"audio.other_apps", "Other apps' audio", "Audio", SETTING_ENUM, 0, 0, 1,
+                             other_audio_choices, "Pause music or podcasts from other apps while you play"},
+    [SETTING_AUDIO_BUFFER] = {"audio.buffer", "Sound buffer", "Audio", SETTING_ENUM, 0, 0, 1, buffer_choices,
+                              "Large helps if sound crackles. Sounds play slightly later"},
+    [SETTING_TOUCH_SIZE] = {"controls.touch_size", "Touch button size", "Controls", SETTING_ENUM, 1, 0, 2,
+                            touch_size_choices, "Size of the on-screen buttons"},
+    [SETTING_TOUCH_OPACITY] = {"controls.touch_opacity", "Touch button look", "Controls", SETTING_ENUM, 1, 0, 2,
+                               touch_opacity_choices, "How strongly buttons show over the game"},
 #endif
     [SETTING_MENU_HINT_SHOWN] = {"ui.menu_hint_shown", "Menu hint shown", NULL, SETTING_BOOL, 0, 0, 1,
                                  NULL, NULL},
@@ -124,8 +144,28 @@ const char *settings_path(void) {
     return path;
 }
 
+static bool redux_native;
+
+void settings_set_redux(bool on) {
+    redux_native = on;
+}
+
+bool settings_used(SettingId id) {
+    /* Redux has its own run, and A already talks and checks there. */
+    if (redux_native && (id == SETTING_RUN_BUTTON || id == SETTING_CONTEXT_ACTION))
+        return false;
+#ifdef SV_ANDROID_MENU
+    /* Android always waits for the display. */
+    if (id == SETTING_VSYNC)
+        return false;
+#endif
+    return true;
+}
+
 int settings_get(SettingId id) {
-    return (unsigned)id < SETTING_COUNT ? values[id] : 0;
+    if ((unsigned)id >= SETTING_COUNT)
+        return 0;
+    return settings_used(id) ? values[id] : infos[id].def;
 }
 
 static int clamp(SettingId id, int v) {

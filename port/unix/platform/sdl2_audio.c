@@ -17,6 +17,7 @@ static SDL_AudioDeviceID audio_device;
 static SDL_mutex *audio_mutex;
 static SDL_atomic_t selector_mix;
 static SDL_atomic_t in_background;
+static bool audio_paused;
 
 void platform_audio_note_event(const SDL_Event *event) {
     if (event->type != SDL_WINDOWEVENT)
@@ -109,21 +110,17 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
     }
 }
 
-bool platform_audio_init(void) {
-    audio_mutex = SDL_CreateMutex();
-    if (!audio_mutex) {
-        fprintf(stderr, "audio: failed to create mutex\n");
-        return false;
-    }
-
-    audio_init();
-
+static bool open_device(void) {
     SDL_AudioSpec want;
     SDL_memset(&want, 0, sizeof(want));
     want.freq = AUDIO_SAMPLE_RATE;
     want.format = AUDIO_S16SYS;
     want.channels = 2;
     want.samples = AUDIO_BUFFER_SAMPLES;
+#ifdef SV_ANDROID_MENU
+    if (settings_get(SETTING_AUDIO_BUFFER))
+        want.samples *= 4;
+#endif
     want.callback = audio_callback;
 
     audio_device = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
@@ -132,8 +129,28 @@ bool platform_audio_init(void) {
         return false;
     }
 
-    SDL_PauseAudioDevice(audio_device, 0);  /* start playback */
+    SDL_PauseAudioDevice(audio_device, audio_paused);  /* start playback */
     return true;
+}
+
+bool platform_audio_init(void) {
+    audio_mutex = SDL_CreateMutex();
+    if (!audio_mutex) {
+        fprintf(stderr, "audio: failed to create mutex\n");
+        return false;
+    }
+
+    audio_init();
+    return open_device();
+}
+
+/* The buffer size is fixed while a device is open, so open it again. */
+void platform_audio_buffer_changed(void) {
+    if (!audio_device)
+        return;
+    SDL_CloseAudioDevice(audio_device);
+    audio_device = 0;
+    open_device();
 }
 
 /* Discard pending selector commands and fractional samples before the intro. */
@@ -160,6 +177,7 @@ void platform_audio_shutdown(void) {
 }
 
 void platform_audio_set_paused(bool paused) {
+    audio_paused = paused;
     if (audio_device)
         SDL_PauseAudioDevice(audio_device, paused ? 1 : 0);
 }
@@ -182,5 +200,6 @@ void platform_audio_lock(void) {}
 void platform_audio_unlock(void) {}
 void platform_audio_set_paused(bool paused) { (void)paused; }
 void platform_audio_note_event(const union SDL_Event *event) { (void)event; }
+void platform_audio_buffer_changed(void) {}
 
 #endif /* EB_ENABLE_AUDIO */

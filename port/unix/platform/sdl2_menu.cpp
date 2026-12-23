@@ -56,7 +56,7 @@ static ImGuiStyle base_style;
 
 static const char *const tabs[] = {
     "Video", "Audio", "Controls", "Enhancements", "Cheats",
-#if defined(EB_RUNTIME_ASSETS) && !defined(__ANDROID__)
+#if defined(EB_RUNTIME_ASSETS) && !defined(SV_ANDROID_MENU)
     "Mods",
 #endif
     "States",
@@ -1569,15 +1569,17 @@ static void draw_menu(void) {
         if (SDL_strcmp(tab, "Cheats") != 0)
             picking_item = focus_give_row = false;
         const bool enhancements = SDL_strcmp(tab, "Enhancements") == 0;
-        if (enhancements)
+        if (enhancements && !settings_used(SETTING_RUN_BUTTON))
+            ImGui::TextWrapped("Running and talking with one button are built into Redux.");
+        else if (enhancements)
             ImGui::TextWrapped("Optional conveniences. With them off, it plays like the original.");
-        if (enhancements && game_variant == GAME_REDUX)
+        if (enhancements && game_variant == GAME_REDUX && settings_used(SETTING_RUN_BUTTON))
             ImGui::TextWrapped("Redux's Guts, crying and Brain Stone fixes are always active.");
         if (enhancements) {
             const float available = vp->Size.y - ImGui::GetCursorPosY() -
                                     3 * ImGui::GetFrameHeightWithSpacing();
             ImGui::BeginChild("EnhancementOptions", ImVec2(0, SDL_max(ImGui::GetFrameHeight(),
-                SDL_min(available, 4 * ImGui::GetFrameHeightWithSpacing()))),
+                SDL_min(available, (settings_used(SETTING_RUN_BUTTON) ? 4 : 3) * ImGui::GetFrameHeightWithSpacing()))),
                 ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
         }
         int shown = 0;
@@ -1590,11 +1592,11 @@ static void draw_menu(void) {
         }
         for (int i = 0; i < SETTING_COUNT; i++) {
             const SettingInfo *info = settings_info((SettingId)i);
-#ifdef __ANDROID__
+#ifdef SV_ANDROID_MENU
             if (i == SETTING_FULLSCREEN || i == SETTING_WINDOW_SCALE)
                 continue;
 #endif
-            if (!picking_item && info->tab && SDL_strcmp(info->tab, tab) == 0) {
+            if (settings_used((SettingId)i) && !picking_item && info->tab && SDL_strcmp(info->tab, tab) == 0) {
                 setting_widget((SettingId)i);
                 shown++;
             }
@@ -1630,9 +1632,13 @@ static void draw_menu(void) {
             int display = SDL_GetWindowDisplayIndex(menu_window);
             ImGui::Spacing();
             if (display >= 0 && SDL_GetDesktopDisplayMode(display, &mode) == 0)
+#ifdef SV_ANDROID_MENU
+                ImGui::TextDisabled("Display %dx%d   Game %dx%d",
+#else
                 ImGui::TextDisabled("%s   Display %dx%d   Game %dx%d",
                                     (SDL_GetWindowFlags(menu_window) & SDL_WINDOW_FULLSCREEN)
                                         ? "Fullscreen" : "Windowed",
+#endif
                                     mode.w, mode.h,
                                     EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
         }
@@ -1684,7 +1690,7 @@ static void draw_menu(void) {
         const bool touch = false;
 #endif
         if (!touch && ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 20) {
-            ImGui::SameLine();
+            ImGui::SameLine(0, ImGui::GetFontSize());
             ImGui::AlignTextToFramePadding();
             glyph_menu_toggle();
             ImGui::SameLine();

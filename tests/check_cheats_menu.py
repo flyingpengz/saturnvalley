@@ -53,7 +53,8 @@ BATTLE = ["flag 11 0", "heal", "teleport 864 8480 4", "wait 30", "egroup 369", "
           "until input 1500", "goods", "money 100", *key("F1"), "wait 10", *key("Right", CHEATS_TAB), *shot("battle"),
           *key("Down", 6), *key("Return"), *key("Down"), *key("Return"), *key("Escape"), "wait 5", "money", "goods"]
 # Mouse, in the default 1200x672 window: tab, money, the item list, the next group, its first item.
-MOUSE = [*ROOM, *key("F1"), "wait 10",
+# The runs share one settings.ini, so SMALL's window can reach the others: ask for the size.
+MOUSE = ["setting video.aspect 3", "setting video.window_scale 3", *ROOM, *key("F1"), "wait 10",
          *(line for x, y in ((731, 68), (300, 333), (300, 375), (929, 165), (340, 207)) for line in click(x, y)),
          *shot("mouse"), *key("Escape", 2), "wait 10", "money", "goods", "state end"]
 # The smallest window

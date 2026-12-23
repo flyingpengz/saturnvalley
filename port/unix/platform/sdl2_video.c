@@ -1,6 +1,7 @@
 #include "platform/platform.h"
 #include "sdl2_profile.h"
 #include "sdl2_video.h"
+#include "sdl2_audio.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
 #include "sdl2_portrait.h"
@@ -416,6 +417,17 @@ const pixel_t *video_last_frame(void) {
     return headless_fb;
 }
 
+/* Options that Android's own views and services carry out (Game.java) */
+static void push_android_options(void) {
+#ifdef __ANDROID__
+    char text[64];
+    SDL_snprintf(text, sizeof(text), "%d,%d,%d,%d,%d", settings_get(SETTING_TOUCH_SIZE),
+                 settings_get(SETTING_TOUCH_OPACITY), settings_get(SETTING_SECOND_BRIGHTNESS),
+                 settings_get(SETTING_REFRESH), settings_get(SETTING_OTHER_AUDIO));
+    android_call("options", !settings_used(SETTING_RUN_BUTTON), text);
+#endif
+}
+
 static void apply_cheats(void) {
     cheat_infinite_hp = settings_get(SETTING_CHEAT_HP) != 0;
     cheat_infinite_pp = settings_get(SETTING_CHEAT_PP) != 0;
@@ -773,6 +785,16 @@ void platform_video_apply_setting(int id) {
         viewport_request(w, h);
         return;
     }
+#ifdef SV_ANDROID_MENU
+    if (id == SETTING_AUDIO_BUFFER) {
+        platform_audio_buffer_changed();
+        return;
+    }
+    if (id >= SETTING_SECOND_BRIGHTNESS && id <= SETTING_TOUCH_OPACITY) {
+        push_android_options();
+        return;
+    }
+#endif
     /* Gameplay options need no window (headless scripts set them too) */
     if (id == SETTING_CONTEXT_ACTION) {
         qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;

@@ -1233,7 +1233,7 @@ def check_running(folder, boot):
     steps = start + walks + ["until idle 900"] + tire + ["wait 600", "stamina"] + tire
     steps += eat + ["until idle 1500 advance", "stamina"]
     steps += lap * 8 + ["stamina", "say C9162C", "wait 30", "until idle 900 advance", "stamina"]
-    # The run button option keeps its own speed, and Y no longer opens the menu.
+    # The run button and context action options do nothing here, and Y does not open the menu.
     steps += start[1:] + ["setting gameplay.run_button 1", "run on", "60 LEFT", "stamina", "run off"]
     steps += ["setting gameplay.context_action 1", "press Y", "wait 30", "state y", "press X", "wait 50", "state x"]
     trace = run(folder, "redux", "running", steps, boot=boot)
@@ -1250,7 +1250,8 @@ def check_running(folder, boot):
     for state in (rested, ate, healed):
         assert (state["tired"], state["seconds"], state["sweat"]) == ("0", "15", "0"), state
     assert "the Skip sandwich." in trace
-    assert option["pos"] == "(1859,1488)" and option["seconds"] == "15", option
+    walked = int(walk["pos"][1:5]) - int(option["pos"][1:5])
+    assert abs(walked) < 2 and option["seconds"] == "15", option  # a doubled step would end 42 pixels on
     assert "idle=yes" in trace.split("STATE y ", 1)[1].splitlines()[0]
     assert "SELECTION_MENU" in trace.split("STATE x ", 1)[1].splitlines()[0]
 

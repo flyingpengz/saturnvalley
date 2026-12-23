@@ -12,6 +12,7 @@
 #include "entity/buffer_layout.h"
 #include "game/game_state.h"
 #include "game/inventory.h"
+#include "game/position_buffer.h"
 #include "game/text.h"
 #include "game/town_map.h"
 #include "game/qol.h"
@@ -168,8 +169,9 @@ static jintArray map_pixels(JNIEnv *env, int id) {
 /* First five words: map ID (-1 before obtaining it), marker x/y, run mode,
  * flags. Each party row contains five letters, HP, max HP, PP and max PP. */
 static int snapshot(jint *out, bool playing) {
-    out[3] = settings_get(SETTING_RUN_BUTTON);
-    out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held ? 2 : 0) |
+    /* Redux's own run is held, like the Hold option */
+    out[3] = settings_used(SETTING_RUN_BUTTON) ? settings_get(SETTING_RUN_BUTTON) : 1;
+    out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held || redux_running() ? 2 : 0) |
              (menu_is_open() ? 4 : 0);
     int count = 5;
     if (!playing) {
