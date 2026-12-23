@@ -7,7 +7,7 @@ The full guide to setup, saves, controls, settings and mods. For the short versi
 Save in game and close SaturnValley first. Save states can be incompatible across
 versions, so use an in-game save.
 
-- **Windows, to a version after 0.6.1:** extract the ZIP into a new folder beside
+- **Windows, to 0.7.0 or later:** extract the ZIP into a new folder beside
   the old one and start it. Your EarthBound save is copied from the old folder to
   the settings folder, where it stays from then on. If your save isn't there, close
   the game, copy `earthbound.srm` from the old folder next to `SaturnValley.exe`
@@ -18,7 +18,7 @@ versions, so use an in-game save.
 
 Your Redux save, settings and mods are always kept.
 
-After 0.6.1, SaturnValley tells you when there is a new version, on the main menu
+Since 0.7.0, SaturnValley tells you when there is a new version, on the main menu
 and in **F1 > More**. Choosing it opens the download page. It asks GitHub at most
 once a day, sends nothing about you and installs nothing. Turn off **Check for
 updates** in **F1 > More** to stop it. Copies built from the source don't check.
@@ -189,6 +189,10 @@ button for Screenshot in **F1 > Controls > Change buttons**. **F1 > More >
 Screenshots** opens the folder. If you already use F12 for something else, it keeps doing that.
 
 ## Settings
+
+This guide describes the F1 menu that comes after 0.7.0. In 0.7.0 the tabs are along the
+top. Saves and most of More are in **States**, Change game and Skip main menu are in
+**Video**, and Run button, Context action and Start pauses are in **Enhancements**.
 
 Every page has a line at the bottom that explains the option you are on. **F1 > More >
 Reset all settings** puts every tab back to how it started, and asks first. Your saves

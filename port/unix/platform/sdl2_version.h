@@ -3,6 +3,6 @@
 
 /* The release this source makes. Change it before packaging one: the packaging
  * scripts read it, and the game compares it with the latest release on GitHub. */
-#define SV_VERSION "0.6.1"
+#define SV_VERSION "0.7.0"
 
 #endif
