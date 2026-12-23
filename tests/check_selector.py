@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = Path(os.environ.get("EB_BIN") or ROOT / "port/unix/build/isolated/earthbound.exe")
-EARTHBOUND, REDUX, COMPARE, MUSEUM, REMEMBER, OPTIONS, QUIT = range(7)
+EARTHBOUND, REDUX, COMPARE, MUSEUM, OPTIONS, QUIT = range(6)
 SIZES = ["256 224", "800 448", "768 672", "1280 720", "1920 1080", "2340 1080", "1080 1920"]
 
 
@@ -29,24 +29,24 @@ def tap(button):
 def pad(kind, confirm, back):
     """Every pad family: d-pad, stick, confirm and back by label."""
     return [
-        ([f"vpad {kind}", "wait 5", *tap("dpdown")], "main", REDUX),
-        (tap("dpdown"), "main", COMPARE),
+        ([f"vpad {kind}", "wait 5", *tap("dpright")], "main", REDUX),
+        (tap("dpdown"), "main", MUSEUM),
+        (tap("dpleft"), "main", COMPARE),
         (tap(confirm), "compare", 0),
         (tap("dpdown"), "compare", 0),
         (tap(back), "main", COMPARE),
         (tap(confirm), "compare", 0),
         (tap(confirm), "main", COMPARE),
-        (tap("dpdown"), "main", REMEMBER),
-        (tap("dpright"), "main", OPTIONS),
-        (tap("dpleft"), "main", REMEMBER),
+        (tap("dpdown"), "main", EARTHBOUND),
+        (tap("dpup"), "main", COMPARE),
+        (tap("dpright"), "main", MUSEUM),
         (["vpad leftx 30000", "wait 5", "vpad leftx 0", "wait 3"], "main", OPTIONS),
         (tap(confirm), "options", 0),
         (["vpad lefty 30000", "wait 5", "vpad lefty 0", "wait 3"], "options", 1),
         (tap(back), "main", OPTIONS),
         (tap(back), "main", QUIT),
-        (tap("dpup"), "main", MUSEUM),
-        (tap("dpleft"), "main", COMPARE),
-        (tap("dpright"), "main", MUSEUM),
+        (tap("dpup"), "main", REDUX),
+        (tap("dpdown"), "main", MUSEUM),
         (tap(confirm), "museum", 0),
         (tap(confirm), "sprites", 0),
         (tap("dpright"), "sprites", 1),
@@ -70,18 +70,18 @@ def pointer(width, height):
         return f"{width // 2 + (x - 128) * small} {height // 2 + (y - 112) * small}"
 
     return [
-        ([f"size {width} {height}", "wait 3", f"mouse {at(120, 118)}", "wait 3"], "main", REDUX),
-        ([f"mouse {at(120, 73)}", "wait 3"], "main", EARTHBOUND),
-        ([f"mouse {at(120, 95)}", "wait 3"], "main", EARTHBOUND),  # the gap keeps the choice
-        ([f"mouse {at(80, 172)}", "wait 3"], "main", REMEMBER),
-        ([f"mouse {at(217, 172)}", "wait 3"], "main", QUIT),
-        ([f"click {at(176, 172)}", "wait 3"], "options", 0),
-        ([f"mouse {at(120, 121)}", "wait 3"], "options", 2),
+        ([f"size {width} {height}", "wait 3", f"mouse {at(190, 90)}", "wait 3"], "main", REDUX),
+        ([f"mouse {at(66, 90)}", "wait 3"], "main", EARTHBOUND),
+        ([f"mouse {at(128, 90)}", "wait 3"], "main", EARTHBOUND),  # the gap keeps the choice
+        ([f"mouse {at(229, 154)}", "wait 3"], "main", QUIT),
+        ([f"click {at(192, 154)}", "wait 3"], "options", 0),
+        ([f"mouse {at(120, 107)}", "wait 3"], "options", 2),
+        ([f"click {at(120, 71)}", "wait 3"], "options", 0),
         ([f"click {at(120, 161)}", "wait 3"], "main", OPTIONS),
-        ([f"click {at(128, 151)}", "wait 3"], "compare", 0),
+        ([f"click {at(66, 154)}", "wait 3"], "compare", 0),
         ([f"click {at(128, 100)}", "wait 3"], "compare", 0),  # only Back closes it
         ([f"click {at(128, 202)}", "wait 3"], "main", COMPARE),
-        ([f"click {at(198, 151)}", "wait 3"], "museum", 0),
+        ([f"click {at(147, 154)}", "wait 3"], "museum", 0),
         ([f"click {museum(128, 70)}", "wait 3"], "sprites", 0),
         ([f"mouse {museum(83, 90)}", "wait 3"], "sprites", 8),
         ([f"click {museum(210, 100)}", "wait 3"], "sprites", 8),  # the big picture does nothing
@@ -103,34 +103,33 @@ CASES = {
     "keyboard": [
         ([], "main", EARTHBOUND),
         (key("Left"), "main", EARTHBOUND),
-        (key("Down"), "main", REDUX),
+        (key("Right"), "main", REDUX),
+        (key("Right"), "main", REDUX),
+        (key("Down"), "main", MUSEUM),
+        (key("Up"), "main", REDUX),
+        (key("Left"), "main", EARTHBOUND),
         (key("Down"), "main", COMPARE),
-        (key("Right"), "main", MUSEUM),
-        (key("Right"), "main", MUSEUM),
-        (key("Down"), "main", OPTIONS),
-        (key("Up"), "main", MUSEUM),
         (key("Left"), "main", COMPARE),
         (key("Return"), "compare", 0),
         (key("Escape"), "main", COMPARE),
-        (key("Down"), "main", REMEMBER),
-        (key("Left"), "main", REMEMBER),
+        (key("Down"), "main", EARTHBOUND),
+        (key("Up"), "main", COMPARE),
+        (key("Right"), "main", MUSEUM),
         (key("Right"), "main", OPTIONS),
         (key("Right"), "main", QUIT),
         (key("Right"), "main", QUIT),
-        (key("Down"), "main", EARTHBOUND),
-        (key("Up"), "main", REMEMBER),
-        (key("Up"), "main", COMPARE),
         (key("Up"), "main", REDUX),
         (key("Escape"), "main", QUIT),
         (key("Left"), "main", OPTIONS),
         (key("Return"), "options", 0),
-        (key("Up"), "options", 4),
+        (key("Return"), "options", 0),  # Remember my choice stays on the page
+        (key("Up"), "options", 5),
         (key("Return"), "main", OPTIONS),
         (key("Space"), "options", 0),
         (key("Escape"), "main", OPTIONS),
     ],
     "museum": [
-        ([*key("Down"), *key("Down"), *key("Right"), *key("Return")], "museum", 0),
+        ([*key("Down"), *key("Right"), *key("Return")], "museum", 0),
         (key("Up"), "museum", 6),  # Back; no Game row without native Redux
         (key("Up"), "museum", 5),
         (key("Return"), "music", 0),

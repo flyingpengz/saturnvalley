@@ -62,15 +62,16 @@ automatically from your original EarthBound ROM, with no Redux download or
 patch import. Move with the arrow keys and press
 Enter, use the controller D-pad or stick and A, or click an entry.
 
-**What's the difference?** under the two games compares them. **Museum** shows the
+The two games sit side by side, with one bar under them for everything else.
+**What's the difference?** compares the games. **Museum** shows the
 characters, objects and battle art of both games and plays their music.
 
-Open **Options** on the selector to reduce motion, enable high contrast,
+Open **Options** on the selector to remember your choice, reduce motion, enable high contrast,
 or turn menu music and navigation sounds on or off. These settings
 save immediately. The selector uses the theme from Ness's house and sound effects
 from your game data. F1 > Audio also controls these sounds and master volume.
 
-**Remember my choice** skips the selector on future launches. Save your game
+**Remember my choice** in Options skips the selector on future launches. Save your game
 before using **F1 > Video > Change Game**. Confirm Restart to return to the
 selector once, even with a remembered choice. Cancel keeps the game running.
 To see the selector on every launch, turn off Skip game selector in F1 > Video.

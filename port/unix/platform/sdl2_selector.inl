@@ -13,7 +13,9 @@ constexpr SettingId selector_options[] = {
     SETTING_STARTUP_JINGLE, SETTING_SELECTOR_SOUNDS
 };
 
-enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_MUSEUM, ROW_REMEMBER, ROW_OPTIONS, ROW_QUIT, ROW_COUNT };
+enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_MUSEUM, ROW_OPTIONS, ROW_QUIT, ROW_COUNT };
+/* Options opens with Remember my choice, then selector_options and Back */
+enum { OPTION_REMEMBER, OPTION_FIRST };
 enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC };
 /* The Museum's list has a row for each MuseumKind, then the game shown (only
  * with both games installed) and Back. */
@@ -56,7 +58,7 @@ struct SelectorLayout {
     SelectorPage page;
     float scale, left, top;
     SelectorLayout(float w, float h, SelectorPage page) : page(page) {
-        rows = page == PAGE_OPTIONS ? IM_ARRAYSIZE(selector_options) + 1 : page == PAGE_COMPARE ? 1 :
+        rows = page == PAGE_OPTIONS ? OPTION_FIRST + IM_ARRAYSIZE(selector_options) + 1 : page == PAGE_COMPARE ? 1 :
                page == PAGE_MUSEUM ? MUSEUM_ROW_GAME + 1 + museum.both : page == PAGE_SPRITES ? museum_columns() * museum_lines() + 1 :
                page == PAGE_MUSIC ? SONG_ROWS + 1 : (int)ROW_COUNT;
         scale = SDL_min(w / 256.f, h / 224.f);
@@ -68,10 +70,10 @@ struct SelectorLayout {
         top = SDL_floorf(h / 2 - 112 * scale);
     }
     ImVec2 at(float x, float y) const { return ImVec2(left + x * scale, top + y * scale); }
-    /* Two game cards, the comparison and the Museum, then a row with the three
-     * small items. Options, the Museum and its songs are lists. */
+    /* Two game cards side by side, then one bar with everything else.
+     * Options, the Museum and its songs are lists. */
     SDL_Rect item(int row) const {
-        if (page == PAGE_OPTIONS) return {44, 71 + 20 * row, 168, 20};
+        if (page == PAGE_OPTIONS) return {44, 62 + 18 * row, 168, 18};
         if (page == PAGE_COMPARE) return {104, 192, 48, 20};
         /* Gaps set the pictures, the music, and the game and Back apart */
         if (page == PAGE_MUSEUM)
@@ -83,13 +85,12 @@ struct SelectorLayout {
         if (page == PAGE_MUSIC && row < SONG_ROWS) return {38, 46 + 16 * row, 174, 16};
         if (page == PAGE_SPRITES || page == PAGE_MUSIC) return {104, 200, 48, 20};
         switch (row) {
-        case ROW_EARTHBOUND: return {24, 53, 208, 41};
-        case ROW_REDUX: return {24, 97, 208, 41};
-        case ROW_COMPARE: return {24, 142, 134, 18};
-        case ROW_MUSEUM: return {164, 142, 68, 18};
-        case ROW_REMEMBER: return {24, 163, 124, 18};
-        case ROW_OPTIONS: return {154, 163, 44, 18};
-        default: return {202, 163, 30, 18};
+        case ROW_EARTHBOUND: return {8, 52, 116, 84};
+        case ROW_REDUX: return {132, 52, 116, 84};
+        case ROW_COMPARE: return {12, 145, 111, 18};
+        case ROW_MUSEUM: return {123, 145, 48, 18};
+        case ROW_OPTIONS: return {171, 145, 43, 18};
+        default: return {214, 145, 30, 18};
         }
     }
     int hit(float x, float y) const {
@@ -209,6 +210,47 @@ void selector_sky(ImDrawList *dl, const SelectorLayout &l, float t, float heat) 
             }
         }
     }
+}
+
+/* The view on a game's card: a clear day for EarthBound, dusk for Redux. Our
+ * own art, like the valley. */
+void selector_view(ImDrawList *dl, const SelectorLayout &l, SDL_Rect r, bool dusk, float light) {
+    auto color = [&](ImVec4 day, ImVec4 evening) {
+        const ImVec4 c = dusk ? evening : day;
+        return ImVec4(c.x*light, c.y*light, c.z*light, 1);
+    };
+    auto block = [&](int x, int y, int w, int h, ImVec4 c) {
+        dl->AddRectFilled(l.at(r.x+x, r.y+y), l.at(r.x+x+w, r.y+y+h), ImGui::GetColorU32(c));
+    };
+    const ImVec4 high = color(ImVec4(.3f,.55f,.88f,1), ImVec4(.36f,.17f,.42f,1));
+    const ImVec4 low = color(ImVec4(.74f,.89f,.96f,1), ImVec4(.98f,.6f,.38f,1));
+    for (int y = 0; y < r.h; y += 4)
+        block(0, y, r.w, SDL_min(4, r.h-y), mix(high, low, SDL_min(1.f, y / 40.f)));
+    if (dusk) {
+        const ImVec4 sun = color(ImVec4(), ImVec4(1,.86f,.55f,1));
+        for (int y = -9; y <= 9; ++y) {
+            const int half = (int)SDL_sqrtf(90.f - y*y);
+            block(84-half, 30+y, half*2, 1, sun);
+        }
+    } else {
+        const ImVec4 cloud = color(ImVec4(.96f,.98f,1,1), ImVec4());
+        const int clouds[][2] = {{8, 13}, {82, 8}};
+        for (const auto &c : clouds) {
+            block(c[0]+4, c[1], 9, 3, cloud);
+            block(c[0], c[1]+3, 18, 3, cloud);
+        }
+    }
+    const ImVec4 hills[] = {color(ImVec4(.42f,.7f,.52f,1), ImVec4(.6f,.28f,.38f,1)),
+                            color(ImVec4(.3f,.58f,.36f,1), ImVec4(.36f,.16f,.32f,1))};
+    for (int layer = 0; layer < 2; ++layer)
+        for (int x = 0; x < r.w; ++x) {
+            const int height = layer ? 13 + (int)(2.5f * SDL_cosf(x*.06f + dusk*2))
+                                     : 23 + (int)(5 * SDL_cosf(x*.085f + 1 + dusk*3));
+            block(x, r.h-height, 1, height, hills[layer]);
+        }
+    const ImVec4 shade = mix(hills[1], ImVec4(0,0,0,1), .3f);
+    block(r.w/2-11, r.h-6, 22, 4, shade);
+    block(r.w/2-14, r.h-5, 28, 2, shade);
 }
 
 /* What the bottom line explains: the device used last */
@@ -437,27 +479,28 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             dl->AddRectFilled(l.at(bar.x, bar.y + (float)bar.h*museum.top/lines),
                               l.at(bar.x+bar.w, bar.y + (float)bar.h*(museum.top+view)/lines), ink);
     } else if (page == PAGE_OPTIONS) {
-        window(36, 63, 184, 116, 1);
+        window(36, 54, 184, 124, 1);
         for (int i = 0; i < l.rows; ++i) {
             const SDL_Rect r = l.item(i);
             const bool on = row == i;
             const ImU32 color = on ? picked : ink;
             if (on) {
                 highlight(r, 1, fill);
-                draw_game_arrow(dl, l.at(r.x+5,r.y+2), u, arrow_light, arrow_shadow, still);
+                draw_game_arrow(dl, l.at(r.x+5,r.y+1), u, arrow_light, arrow_shadow, still);
             }
             if (i == l.rows-1) {
-                label("Back", r.x+18, r.y+2, 16, color, 0);
+                label("Back", r.x+18, r.y+1, 16, color, 0);
                 continue;
             }
-            const SettingId id = selector_options[i];
-            const bool value = settings_get(id) != 0;
-            label(settings_info(id)->label, r.x+18, r.y+2, 16, color, 0);
-            label(value ? "On" : "Off", r.x+r.w-9, r.y+2, 16, on ? picked : value ? ink : quiet, 1);
+            const bool first = i == OPTION_REMEMBER;
+            const SettingId id = first ? SETTING_SKIP_SELECTOR : selector_options[i-OPTION_FIRST];
+            const bool value = first ? remember : settings_get(id) != 0;
+            label(first ? "Remember my choice" : settings_info(id)->label, r.x+18, r.y+1, 16, color, 0);
+            label(value ? "On" : "Off", r.x+r.w-9, r.y+1, 16, on ? picked : value ? ink : quiet, 1);
         }
-        status = "Changes save automatically";
+        status = row == OPTION_REMEMBER ? "Skips this menu. Undo it in F1, Video" : "Changes save automatically";
     } else {
-        const char *names[] = {"EarthBound", available && !native ? "MaternalBound Redux (Preview)" : "MaternalBound Redux"};
+        const char *names[] = {"EarthBound", "MaternalBound Redux"};
         const char *details[] = {"The original adventure",
 #ifdef __ANDROID__
                                  !available ? "Needs your ROM once to set up" :
@@ -465,48 +508,41 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
                                  rejected ? "Check your Redux pack or paths" :
                                  !available ? "Not available for this launch" :
 #endif
-                                 native ? "Redux story, maps and music" : "Update it in EarthBound with F1"};
+                                 native ? "Redux story, maps and music" : "Preview. Update it in EarthBound with F1"};
         const int heroes[] = {SPRITE_NESS, SPRITE_PAULA};
         for (int i = 0; i < 2; ++i) {
             const SDL_Rect r = l.item(i);
             const bool on = row == i, usable = i == ROW_EARTHBOUND || available || setup_redux;
-            window(r.x, r.y, r.w, r.h, on ? 1 : .5f); /* the picked card stands out */
-            if (on) {
-                highlight(r, 4, fill);
-                draw_game_arrow(dl, l.at(r.x+10,r.y+12), u, arrow_light, arrow_shadow, still);
-            }
+            /* The picked card stands out. With the cursor on the bar both wait. */
+            const float light = on ? 1 : row <= ROW_REDUX ? .5f : .75f;
+            window(r.x, r.y, r.w, r.h, light);
+            if (on) highlight(r, 4, fill);
             /* The highlighted card's hero walks in place. t stays 0 with reduced motion. */
-            if (!contrast)
-                selector_sprite(dl, l, heroes[i], r.x+34, r.y+32, 1, false, usable ? 1 : .35f,
+            if (!contrast) {
+                const float shown = (on ? 1 : row <= ROW_REDUX ? .68f : .85f) * (usable ? 1 : .5f);
+                const SDL_Rect view = {r.x+4, r.y+4, r.w-8, 58};
+                selector_view(dl, l, view, i == ROW_REDUX, shown);
+                selector_sprite(dl, l, heroes[i], view.x + view.w/2, view.y+54, 2, false, shown,
                                 on && usable ? (int)(t * WALK_STEPS) & 1 : 0);
-            const int x = r.x + (contrast ? 24 : 52);
-            label(names[i], x, r.y+4, 16, on ? picked : usable ? ink : quiet, 0);
-            label(details[i], x, r.y+19, 16, on && !contrast ? ink : on ? picked : quiet, 0);
+            }
+            const int y = r.y + (contrast ? 34 : 63);
+            label(names[i], r.x + r.w/2.f, y, 16, on ? picked : usable ? ink : quiet);
         }
-        const SDL_Rect ask = l.item(ROW_COMPARE);
-        const bool asking = row == ROW_COMPARE;
-        if (contrast && !asking) window(ask.x, ask.y, ask.w, ask.h, 1);
-        else highlight(ask, 0, asking ? fill : IM_COL32(18,12,46,150));
-        label("What's the difference?", ask.x + ask.w/2.f, ask.y+1, 16, asking ? picked : ink);
-        const SDL_Rect hall = l.item(ROW_MUSEUM);
-        const bool visiting = row == ROW_MUSEUM;
-        if (contrast && !visiting) window(hall.x, hall.y, hall.w, hall.h, 1);
-        else highlight(hall, 0, visiting ? fill : IM_COL32(18,12,46,150));
-        label("Museum", hall.x + hall.w/2.f, hall.y+1, 16, visiting ? picked : ink);
-        const char *small[] = {remember ? "Remember my choice: On" : "Remember my choice: Off", "Options", "Quit"};
-        for (int i = 0; i < 3; ++i) {
-            const SDL_Rect r = l.item(ROW_REMEMBER + i);
-            const bool on = row == ROW_REMEMBER + i;
-            if (on) highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
+        /* Everything else, in one bar */
+        window(8, 141, 240, 26, row >= ROW_COMPARE ? 1 : .6f);
+        const char *small[] = {"What's the difference?", "Museum", "Options", "Quit"};
+        for (int i = 0; i < IM_ARRAYSIZE(small); ++i) {
+            const SDL_Rect r = l.item(ROW_COMPARE + i);
+            const bool on = row == ROW_COMPARE + i;
+            if (on) highlight(r, 0, fill);
             label(small[i], r.x + r.w/2.f, r.y+1, 16, on ? picked : ink);
         }
         status = row == ROW_COMPARE ? "Compare EarthBound and Redux" :
                  row == ROW_MUSEUM ? "Look at sprites and play the music" :
-                 row == ROW_REMEMBER ? "Skips this menu. Undo it in F1, Video" :
-                 row == ROW_OPTIONS ? "Sound and accessibility" :
-                 row == ROW_QUIT ? "Close SaturnValley" : "";
+                 row == ROW_OPTIONS ? "Startup, sound and accessibility" :
+                 row == ROW_QUIT ? "Close SaturnValley" : details[row];
     }
-    label(status, 128, page == PAGE_OPTIONS ? 182 : 184, 16, contrast ? IM_COL32_WHITE : gold);
+    label(status, 128, page == PAGE_OPTIONS ? 182 : 175, 16, contrast ? IM_COL32_WHITE : gold);
 
     /* Prompts use the same key caps and buttons as F1 */
     if (compare) {
@@ -807,16 +843,13 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             }
             if (page != PAGE_MAIN) {
                 row = (row + move + count) % count;
-            } else if (row >= ROW_REMEMBER) {
-                /* The bottom row: left and right walk along it, up and down leave it */
-                if (move) row = move > 0 ? ROW_EARTHBOUND : row == ROW_REMEMBER ? ROW_COMPARE : ROW_MUSEUM;
-                else row = SDL_clamp(row + slide, (int)ROW_REMEMBER, (int)ROW_QUIT);
-            } else if (row >= ROW_COMPARE && !click) {
-                /* The comparison and the Museum share a row too */
-                if (move) row = move < 0 ? ROW_REDUX : row == ROW_COMPARE ? ROW_REMEMBER : ROW_OPTIONS;
-                else if (slide) row = slide < 0 ? ROW_COMPARE : ROW_MUSEUM;
-            } else if (move) {
-                row = row + move < 0 ? ROW_REMEMBER : row + move;
+            } else if (!click && (move || slide)) {
+                /* Left and right walk along the cards or the bar; up and down switch between them */
+                const bool bar = row >= ROW_COMPARE;
+                if (move) row = bar ? (row == ROW_COMPARE ? ROW_EARTHBOUND : ROW_REDUX)
+                                    : (row == ROW_EARTHBOUND ? ROW_COMPARE : ROW_MUSEUM);
+                else row = SDL_clamp(row + slide, bar ? (int)ROW_COMPARE : (int)ROW_EARTHBOUND,
+                                     bar ? (int)ROW_QUIT : (int)ROW_REDUX);
             }
             /* Back goes to Quit Game first; only Back on Quit Game quits */
             if (back && page == PAGE_MAIN) {
@@ -851,8 +884,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     row = page == PAGE_OPTIONS ? ROW_OPTIONS : ROW_COMPARE;
                     page = PAGE_MAIN;
                     cue = 2; // Soft horizontal cursor cue for Back.
+                } else if (page == PAGE_OPTIONS && row == OPTION_REMEMBER) {
+                    remember = !remember; /* saved with the choice */
+                    cue = 122;
                 } else {
-                    SettingId id = selector_options[row];
+                    SettingId id = selector_options[row-OPTION_FIRST];
                     settings_set(id, !settings_get(id));
                     if (id == SETTING_STARTUP_JINGLE && audible) {
                         platform_audio_selector_mix(settings_get(id));
@@ -885,8 +921,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
 #endif
             if (confirm && row == ROW_REDUX) rejected = !available;
             // File select cursor, naming backspace, text input and confirm.
-            if (confirm) cue = rejected ? 125 : row == ROW_REMEMBER ? 122 : 1;
-            if (confirm && row == ROW_REMEMBER) remember = !remember;
+            if (confirm) cue = rejected ? 125 : 1;
             if (confirm && (row == 0 || (row == 1 && available))) {
                 *choice = row == 1 ? GAME_REDUX : GAME_EARTHBOUND;
                 launching = true;
