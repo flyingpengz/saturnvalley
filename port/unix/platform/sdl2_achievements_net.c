@@ -154,7 +154,7 @@ static size_t config_line(char *out, size_t size, size_t n, const char *name, co
 
 /* curl reads the request from its input, so a password or token is never in
  * the list of running programs. The pipe holds all of it before curl starts. */
-static pid_t start_curl(Job *job, int *output) {
+static pid_t start_curl(const Job *job, int *output) {
     static const char fixed[] = "silent\nmax-time = 30\nconnect-timeout = 10\nwrite-out = \"\\n%{http_code}\"\n";
     char config[8192];
     size_t n = SDL_strlcpy(config, fixed, sizeof(config));

@@ -1757,10 +1757,11 @@ static void import_popup(void) {
 
 static void transfer_rows(void) {
     if (link_row("Export save", "Choose where...")) {
-        char name[64], label[48];
+        char label[48];
         bool redux;
         transfer_note = nullptr;
         if (save_import_check(profile.save, label, sizeof(label), &redux)) {
+            char name[64];
             save_export_name(name, sizeof(name));
             save_pick_export(name);
         } else {

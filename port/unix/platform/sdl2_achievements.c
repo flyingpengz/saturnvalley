@@ -88,6 +88,7 @@ static void plain_text(char *out, size_t size, const char *text) {
 
 /* ---- What to show over the game ---- */
 
+/* cppcheck-suppress constParameterCallback */
 static void badge_done(const NetReply *reply, void *user) {
     const unsigned id = (unsigned)(uintptr_t)user;
     for (int i = 0; i < popup_count; i++) {
@@ -208,6 +209,7 @@ static void RC_CCONV server_call(const rc_api_request_t *request, rc_client_serv
     callback(&response, data);
 }
 
+/* cppcheck-suppress constParameterCallback */
 static void RC_CCONV on_event(const rc_client_event_t *event, rc_client_t *rc) {
     char text[96];
     switch (event->type) {
@@ -250,6 +252,7 @@ static bool is_connection_error(int result) {
     return result == RC_NO_RESPONSE || result == RC_INVALID_JSON || result == RC_API_FAILURE;
 }
 
+/* cppcheck-suppress constParameterCallback */
 static void RC_CCONV game_loaded(int result, const char *message, rc_client_t *rc, void *data) {
     (void)data;
     if (result != RC_OK) {
@@ -271,6 +274,7 @@ static void RC_CCONV game_loaded(int result, const char *message, rc_client_t *r
     popup_add(user_name, text, NULL);
 }
 
+/* cppcheck-suppress constParameterCallback */
 static void RC_CCONV signed_in(int result, const char *message, rc_client_t *rc, void *data) {
     const bool with_password = data != NULL;
     if (result != RC_OK) {
