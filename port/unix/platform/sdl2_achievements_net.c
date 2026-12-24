@@ -1,5 +1,6 @@
 /* Web requests for the achievements (sdl2_achievements_net.h): WinHTTP on
- * Windows, the system's curl on macOS and Linux as in sdl2_update.c. */
+ * Windows, Java on Android (Game.java), the system's curl on macOS and Linux as
+ * in sdl2_update.c. */
 
 #include "sdl2_achievements_net.h"
 
@@ -10,7 +11,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
-#elif !defined(__ANDROID__)
+#elif defined(__ANDROID__)
+#include <jni.h>
+#else
 #include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
@@ -133,7 +136,44 @@ static void perform(Job *job) {
     SDL_free(url);
     SDL_free(agent);
 }
-#elif !defined(__ANDROID__)
+#elif defined(__ANDROID__)
+static jbyteArray java_bytes(JNIEnv *env, const char *text) {
+    const jsize size = (jsize)strlen(text);
+    jbyteArray out = (*env)->NewByteArray(env, size);
+    if (out)
+        (*env)->SetByteArrayRegion(env, out, 0, size, (const jbyte *)text);
+    return out;
+}
+
+/* Game.web answers with the status in two bytes and then the body, or null */
+static void perform(Job *job) {
+    JNIEnv *env = SDL_AndroidGetJNIEnv();
+    if (!(PLAIN_HTTP || SDL_strncmp(job->url, "https://", 8) == 0) || !env || (*env)->PushLocalFrame(env, 8) < 0)
+        return;
+    jobject game = SDL_AndroidGetActivity();
+    jclass cls = game ? (*env)->GetObjectClass(env, game) : NULL;
+    jmethodID web = cls ? (*env)->GetMethodID(env, cls, "web", "(Ljava/lang/String;[BLjava/lang/String;)[B") : NULL;
+    jstring url = web ? (*env)->NewStringUTF(env, job->url) : NULL;
+    jstring agent = url ? (*env)->NewStringUTF(env, job->agent) : NULL;
+    jbyteArray post = agent && job->post ? java_bytes(env, job->post) : NULL;
+    jbyteArray answer = NULL;
+    if (agent && (post || !job->post))
+        answer = (jbyteArray)(*env)->CallObjectMethod(env, game, web, url, post, agent);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        answer = NULL;
+    }
+    const jsize size = answer ? (*env)->GetArrayLength(env, answer) - 2 : -1;
+    if (size >= 0 && (job->reply.body = SDL_malloc((size_t)size + 1)) != NULL) {
+        jbyte status[2];
+        (*env)->GetByteArrayRegion(env, answer, 0, 2, status);
+        (*env)->GetByteArrayRegion(env, answer, 2, size, (jbyte *)job->reply.body);
+        job->reply.size = (size_t)size;
+        job->reply.status = (uint8_t)status[0] << 8 | (uint8_t)status[1];
+    }
+    (*env)->PopLocalFrame(env, NULL);
+}
+#else
 /* One line of a curl config: name = "value" */
 static size_t config_line(char *out, size_t size, size_t n, const char *name, const char *value) {
     const int head = snprintf(out + n, size - n, "%s = \"", name);
@@ -232,8 +272,6 @@ static void perform(Job *job) {
         reply->status = SDL_atoi(reply->body + line);
     reply->size = line - 1;
 }
-#else
-static void perform(Job *job) { (void)job; }
 #endif
 
 static int job_thread(void *data) {
@@ -246,14 +284,6 @@ static int job_thread(void *data) {
     finished_end = &job->next;
     SDL_UnlockMutex(lock);
     return 0;
-}
-
-bool net_available(void) {
-#ifdef __ANDROID__
-    return false;
-#else
-    return true;
-#endif
 }
 
 bool net_request(const char *url, const char *post, const char *user_agent, NetDone done, void *user) {

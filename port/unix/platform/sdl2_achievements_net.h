@@ -17,7 +17,6 @@ typedef struct {
 /* Runs on the main thread, from net_poll */
 typedef void (*NetDone)(const NetReply *reply, void *user);
 
-bool net_available(void);
 /* `post`: form data to send, or NULL to fetch. False: it never started. */
 bool net_request(const char *url, const char *post, const char *user_agent, NetDone done, void *user);
 void net_poll(void);
