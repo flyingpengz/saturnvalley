@@ -710,12 +710,12 @@ static SDL_Texture *effects_picture(void) {
     return effects_tex;
 }
 
-void platform_video_scale_mode(SDL_Texture *texture, SDL_ScaleMode mode) {
+void platform_video_scale_mode(SDL_Texture *which, SDL_ScaleMode mode) {
     SDL_ScaleMode now;
-    if (SDL_GetTextureScaleMode(texture, &now) == 0 && now == mode)
+    if (SDL_GetTextureScaleMode(which, &now) == 0 && now == mode)
         return;
-    SDL_SetTextureScaleMode(texture, mode);
-    SDL_GL_BindTexture(texture, NULL, NULL); /* noted here; other renderers have no such call */
+    SDL_SetTextureScaleMode(which, mode);
+    SDL_GL_BindTexture(which, NULL, NULL); /* noted here; other renderers have no such call */
 }
 
 /* Draw the frame to the window: nearest-neighbour into prescale_tex at the

@@ -741,9 +741,9 @@ void print_psi_name(uint16_t psi_name_id) {
 }
 
 void get_psi_name_label(uint16_t ability_id, char *out, size_t out_size) {
-    uint8_t name[PSI_NAME_SIZE];
     size_t n = 0;
     if (ability_id < PSI_MAX_ENTRIES) {
+        uint8_t name[PSI_NAME_SIZE];
         int len = psi_name_text(psi_ability_data[ability_id].name, name);
         for (int i = 0; i < len && n + 2 < out_size; i++)
             out[n++] = eb_char_to_ascii(name[i]);

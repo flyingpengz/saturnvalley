@@ -22,7 +22,7 @@ void platform_video_screen_changed(void);
 
 /* SDL_SetTextureScaleMode, safe between frames. SDL's OpenGL renderers bind the
  * texture there without noting it, and then draw the next one with it. */
-void platform_video_scale_mode(SDL_Texture *texture, SDL_ScaleMode mode);
+void platform_video_scale_mode(SDL_Texture *which, SDL_ScaleMode mode);
 
 /* Present the last frame again, with the menu on top (the game is paused). */
 void platform_video_present_again(void);

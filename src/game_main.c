@@ -1620,8 +1620,8 @@ StepResult mode_step_overworld(ModeState *mst) {
                         /* Use the same inline result as selecting it there. */
                         g_mode_push_init.pause_menu.phase = PM_ENTER;
                         g_mode_push_init.pause_menu.result_ready = 1;
-                        g_mode_push_init.pause_menu.result = page & AUX_GOODS ? (redux ? 1 : 2)
-                                                             : page & AUX_PSI ? 3 : (redux ? 2 : 4);
+                        g_mode_push_init.pause_menu.result = (page & AUX_GOODS) ? (redux ? 1 : 2)
+                                                             : (page & AUX_PSI) ? 3 : (redux ? 2 : 4);
                     }
                     st->phase = OWP_POST_TELEPORT;
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_PAUSE_MENU, &g_mode_push_init);

@@ -21,7 +21,10 @@ SEEDS = (11, 222, 3333)  # the dice decide when these two happen
 CASES = {
     "walking": ([*FIELD, *STEPS * 3], lambda n, strength, ms: n == 0),
     "an earthquake": ([*FIELD, "say 14EBE2", "wait 300"], lambda n, strength, ms: n > 10 and strength == 60),
-    "a SMAAAASH": ([*FIGHT, "ehp 0 9000", "ehp 1 9000", "rng SEED 7", *BASH * 140], lambda n, strength, ms: strength == 80),
+    "a SMAAAASH": (
+        [*FIGHT, "ehp 0 9000", "ehp 1 9000", "rng SEED 7", *BASH * 140],
+        lambda n, strength, ms: strength == 80,
+    ),
     "a mortal blow": ([*STRONG, *WEAK, "rng SEED 7", *BASH * 60], lambda n, strength, ms: (strength, ms) == (100, 700)),
 }
 
@@ -33,7 +36,11 @@ def main():
         jobs = {
             (g, n): [
                 pool.submit(
-                    run, folder, g, f"{n.replace(' ', '-')}-{seed}", [*(s.replace("SEED", str(seed)) for s in steps), "rumble end"]
+                    run,
+                    folder,
+                    g,
+                    f"{n.replace(' ', '-')}-{seed}",
+                    [*(s.replace("SEED", str(seed)) for s in steps), "rumble end"],
                 )
                 for seed in (SEEDS if any("SEED" in s for s in steps) else (0,))
             ]
