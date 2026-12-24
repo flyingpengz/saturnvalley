@@ -682,6 +682,14 @@ static SDL_Texture *effects_picture(void) {
     return effects_tex;
 }
 
+void platform_video_scale_mode(SDL_Texture *texture, SDL_ScaleMode mode) {
+    SDL_ScaleMode now;
+    if (SDL_GetTextureScaleMode(texture, &now) == 0 && now == mode)
+        return;
+    SDL_SetTextureScaleMode(texture, mode);
+    SDL_GL_BindTexture(texture, NULL, NULL); /* noted here; other renderers have no such call */
+}
+
 /* Draw the frame to the window: nearest-neighbour into prescale_tex at the
  * whole-number factor prescale_n, then one linear pass to the output rect. */
 static void draw_game(void) {
@@ -710,7 +718,7 @@ static void draw_game(void) {
         prescale_n = n;
     }
     if (prescale_tex)
-        SDL_SetTextureScaleMode(prescale_tex, direct ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        platform_video_scale_mode(prescale_tex, direct ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
     if (direct && !smooth_pending) {
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);

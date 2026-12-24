@@ -362,7 +362,7 @@ void museum_draw_picture(ImDrawList *dl, const SelectorLayout &l, int slot, int 
     /* A whole number of screen pixels for each one of the art's, where it fits */
     const float dots = size * l.scale;
     if (dots >= 1) size = SDL_floorf(dots) / l.scale;
-    SDL_SetTextureScaleMode(t.texture, dots >= 1 ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+    platform_video_scale_mode(t.texture, dots >= 1 ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
     ImVec2 from = l.at(x + (w - t.width*size)/2, y + (h - t.height*size)/2);
     from = ImVec2(SDL_roundf(from.x), SDL_roundf(from.y));
     dl->AddImage((ImTextureID)(intptr_t)t.texture, from,

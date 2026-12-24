@@ -1,6 +1,7 @@
 #ifndef SDL2_VIDEO_H
 #define SDL2_VIDEO_H
 
+#include <SDL_render.h>
 #include <stdbool.h>
 
 /* Desktop-only video controls (port/unix/platform/sdl2_video.c). */
@@ -18,6 +19,10 @@ void platform_video_apply_setting(int id);
 void platform_video_picture_size(int *w, int *h);
 /* The window has moved or changed size: Auto follows a new screen shape */
 void platform_video_screen_changed(void);
+
+/* SDL_SetTextureScaleMode, safe between frames. SDL's OpenGL renderers bind the
+ * texture there without noting it, and then draw the next one with it. */
+void platform_video_scale_mode(SDL_Texture *texture, SDL_ScaleMode mode);
 
 /* Present the last frame again, with the menu on top (the game is paused). */
 void platform_video_present_again(void);
