@@ -182,12 +182,29 @@ void ImGui_ImplSDLRenderer2_RenderDrawData(ImDrawData* draw_data, SDL_Renderer* 
                 SDL_Rect r = { (int)(clip_min.x), (int)(clip_min.y), (int)(clip_max.x - clip_min.x), (int)(clip_max.y - clip_min.y) };
                 SDL_RenderSetClipRect(renderer, &r);
 
-                const float* xy = (const float*)(const void*)((const char*)(vtx_buffer + pcmd->VtxOffset) + offsetof(ImDrawVert, pos));
-                const float* uv = (const float*)(const void*)((const char*)(vtx_buffer + pcmd->VtxOffset) + offsetof(ImDrawVert, uv));
+                // SaturnValley: SDL checks and copies every vertex it is given, for each command.
+                // Give it only the ones this command uses, or a big list costs commands x vertices.
+                const ImDrawIdx* cmd_idx = idx_buffer + pcmd->IdxOffset;
+                ImDrawIdx first = (ImDrawIdx)-1, last = 0;
+                for (unsigned int i = 0; i < pcmd->ElemCount; i++)
+                {
+                    if (cmd_idx[i] < first) { first = cmd_idx[i]; }
+                    if (cmd_idx[i] > last) { last = cmd_idx[i]; }
+                }
+                if (pcmd->ElemCount == 0)
+                    continue;
+                static ImVector<ImDrawIdx> used_idx;
+                used_idx.resize((int)pcmd->ElemCount);
+                for (unsigned int i = 0; i < pcmd->ElemCount; i++)
+                    used_idx.Data[i] = (ImDrawIdx)(cmd_idx[i] - first);
+                const ImDrawVert* used_vtx = vtx_buffer + pcmd->VtxOffset + first;
+
+                const float* xy = (const float*)(const void*)((const char*)used_vtx + offsetof(ImDrawVert, pos));
+                const float* uv = (const float*)(const void*)((const char*)used_vtx + offsetof(ImDrawVert, uv));
 #if SDL_VERSION_ATLEAST(2,0,19)
-                const SDL_Color* color = (const SDL_Color*)(const void*)((const char*)(vtx_buffer + pcmd->VtxOffset) + offsetof(ImDrawVert, col)); // SDL 2.0.19+
+                const SDL_Color* color = (const SDL_Color*)(const void*)((const char*)used_vtx + offsetof(ImDrawVert, col)); // SDL 2.0.19+
 #else
-                const int* color = (const int*)(const void*)((const char*)(vtx_buffer + pcmd->VtxOffset) + offsetof(ImDrawVert, col)); // SDL 2.0.17 and 2.0.18
+                const int* color = (const int*)(const void*)((const char*)used_vtx + offsetof(ImDrawVert, col)); // SDL 2.0.17 and 2.0.18
 #endif
 
                 // Bind texture, Draw
@@ -196,8 +213,8 @@ void ImGui_ImplSDLRenderer2_RenderDrawData(ImDrawData* draw_data, SDL_Renderer* 
                     xy, (int)sizeof(ImDrawVert),
                     color, (int)sizeof(ImDrawVert),
                     uv, (int)sizeof(ImDrawVert),
-                    draw_list->VtxBuffer.Size - pcmd->VtxOffset,
-                    idx_buffer + pcmd->IdxOffset, pcmd->ElemCount, sizeof(ImDrawIdx));
+                    last - first + 1,
+                    used_idx.Data, (int)pcmd->ElemCount, sizeof(ImDrawIdx));
             }
         }
     }
