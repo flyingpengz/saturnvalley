@@ -293,7 +293,7 @@ Every page has a line at the bottom that explains the option you are on. **F1 > 
 Reset all settings** puts every tab back to how it started, and asks first. Your saves
 and buttons are kept.
 
-The Video tab has the picture options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons (**Change buttons**), and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+The Video tab has the picture options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Auto**, the default for scaling and aspect ratio, picks what suits your screen. **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons (**Change buttons**), and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
 
 **F1 > Controls > Stick sensitivity** sets how far the left stick has to move. Lower
 it if the party walks by itself, and raise it if the stick feels stiff.
