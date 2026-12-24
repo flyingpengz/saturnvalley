@@ -1595,7 +1595,10 @@ StepResult mode_step_overworld(ModeState *mst) {
                 /* Redux's librarian advertises Select. Route it before
                  * PAD_CANCEL consumes it for the HP display. */
                 bool map_select = (core.pad1_pressed & PAD_SELECT) && town_map_in_key_items();
-                bool goods = (platform_input_get_aux() & AUX_GOODS) != 0;
+                /* A second screen's shortcuts to a page of the command menu */
+                uint16_t page = platform_input_get_aux() & (AUX_GOODS | AUX_PSI | AUX_EQUIP);
+                if ((page & AUX_PSI) && !party_can_use_psi())
+                    page = 0;
                 /* Redux new_controls.ccs: A and L talk, X opens the menu, B and
                  * Start show HP/PP, Select opens the map. With Context action
                  * on, A still opens the menu when nothing is nearby. */
@@ -1608,16 +1611,17 @@ StepResult mode_step_overworld(ModeState *mst) {
                     map_buttons = PAD_SELECT;
                     talk_buttons = PAD_A | PAD_L;
                 }
-                if (goods || (core.pad1_pressed & menu_buttons) || (qol_context_action && !redux && (core.pad1_pressed & PAD_Y))) {
+                if (page || (core.pad1_pressed & menu_buttons) || (qol_context_action && !redux && (core.pad1_pressed & PAD_Y))) {
                     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
                     g_mode_push_init.pause_menu.phase =
                         qol_context_action && !(core.pad1_pressed & (redux ? PAD_X : PAD_Y))
                             ? PM_CONTEXT : PM_ENTER;
-                    if (goods) {
-                        /* Use the same inline result as selecting Goods. */
+                    if (page) {
+                        /* Use the same inline result as selecting it there. */
                         g_mode_push_init.pause_menu.phase = PM_ENTER;
                         g_mode_push_init.pause_menu.result_ready = 1;
-                        g_mode_push_init.pause_menu.result = redux ? 1 : 2;
+                        g_mode_push_init.pause_menu.result = page & AUX_GOODS ? (redux ? 1 : 2)
+                                                             : page & AUX_PSI ? 3 : (redux ? 2 : 4);
                     }
                     st->phase = OWP_POST_TELEPORT;
                     return STEP_RESULT_PUSH_INIT(GAME_MODE_PAUSE_MENU, &g_mode_push_init);

@@ -31,6 +31,7 @@ static inline uint16_t rand_limit(uint16_t limit) {
 
 /* ---- EB character encoding constants ---- */
 #define EB_CHAR_SPACE     0x50
+#define ENEMY_MY_PET      160   /* named after the player's pet */
 #define EB_CHAR_A_MINUS_1 0x70  /* CHAR::A_ - 1 = 0x71 - 1 */
 
 /* ---- Shared data tables ---- */

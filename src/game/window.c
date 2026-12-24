@@ -2081,6 +2081,24 @@ static int16_t menu_option_at_pixel(const WindowInfo *w, int mx, int my) {
     return best;
 }
 
+bool hppp_slot_point(int slot, int *x, int *y) {
+    int count = game_state.player_controlled_party_count & 0xFF;
+    *x = EB_VIEWPORT_PAD_LEFT + 8 * (HPPP_CENTER_TILE - count * HPPP_WINDOW_WIDTH / 2) +
+         8 * HPPP_WINDOW_WIDTH * slot + 4 * HPPP_WINDOW_WIDTH;
+    /* The bottom row of the box, raised or not */
+    *y = EB_VIEWPORT_PAD_TOP + 8 * (active_hppp_row() + HPPP_WINDOW_HEIGHT) - 4;
+    return hppp_slot_at_pixel(*x, *y) == slot;
+}
+
+bool menu_option_point(const WindowInfo *w, int index, int *x, int *y) {
+    if (!w || index < 0 || index >= w->menu_count)
+        return false;
+    const MenuItem *item = window_menu_item(w, (unsigned)index);
+    *x = EB_VIEWPORT_PAD_LEFT + ((int)w->x + item->text_x + 2) * 8 + item->pixel_align;
+    *y = EB_VIEWPORT_PAD_TOP + ((int)w->y + item->text_y * 2 + 1) * 8 + 8;
+    return menu_option_at_pixel(w, *x, *y) == index;
+}
+
 /* SM_MAIN input handling (assembly @CURSOR_BLINK_LOOP body after the per-frame
  * tick). Reads directional/confirm/cancel input and mutates `st`/`w`. Returns
  * the StepResult; *handled is set true if the result should be returned to the

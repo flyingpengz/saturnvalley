@@ -1081,7 +1081,6 @@ uint16_t copy_enemy_name(const uint8_t *src, uint8_t *dest, uint16_t length, uin
     return pos;
 }
 
-#define ENEMY_MY_PET    160
 
 /*
  * FIX_ATTACKER_NAME (asm/text/fix_attacker_name.asm)

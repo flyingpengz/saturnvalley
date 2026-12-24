@@ -859,6 +859,12 @@ void recalc_character_miss_rate(uint16_t character_id);
  * and returns the next available letter (1='A', 2='B', ..., 26='Z', 0=none left). */
 uint8_t find_next_enemy_letter(uint16_t enemy_id);
 
+/* A second screen's list of targets. False when `index` of that row (0 front,
+ * 1 back) can't be picked. The name is EB-encoded, and the pixel (x, y) picks
+ * that enemy. */
+bool battle_target_name(uint16_t row, uint16_t index, uint16_t action_param, uint8_t *out, size_t out_size);
+bool battle_target_point(uint16_t row, uint16_t index, uint16_t action_param, int *x, int *y);
+
 /* BATTLE_INIT_ENEMY_STATS (asm/battle/init_enemy_stats.asm)
  * Initialize a battler from the enemy configuration table. Sets all stats,
  * PSI resistances, initial status effects, money, and experience. */

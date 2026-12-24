@@ -649,6 +649,10 @@ static uint16_t find_first_character_with_psi(void) {
     return 0;
 }
 
+bool party_can_use_psi(void) {
+    return find_first_character_with_psi() != 0;
+}
+
 /* COUNT_CHARACTERS_WITH_PSI — Port of asm/text/count_characters_with_psi.asm.
  *
  * Returns the number of party members who can use PSI. */

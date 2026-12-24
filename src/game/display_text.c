@@ -709,29 +709,50 @@ bool redux_pk_names(void) {
  * Otherwise indexes PSI_NAME_TABLE by (psi_name_id - 1).
  * US prints through PRINT_STRING_WITH_WORDWRAP: a name that doesn't fit on
  * the rest of the line moves whole to the next (indented) line. */
-void print_psi_name(uint16_t psi_name_id) {
-
+static int psi_name_text(uint16_t psi_name_id, uint8_t out[PSI_NAME_SIZE]) {
+    int len = 0;
     if (psi_name_id == 1 && redux_pk_names()) {
         /* redux_changes.ccs stores "PPK " before the name and prints from the
          * second letter. Print PK for saves that hold EarthBound's "PSI " too. */
-        uint8_t name[sizeof(game_state.favourite_thing)] = { 0x80, 0x7B, 0x50 };
-        int len = 3;
-        while (len < (int)sizeof(name) - 1 && game_state.favourite_thing[len + 1] != 0x00) {
-            name[len] = game_state.favourite_thing[len + 1];
+        out[len++] = 0x80;
+        out[len++] = 0x7B;
+        out[len++] = 0x50;
+        while (len < (int)sizeof(game_state.favourite_thing) - 1 && game_state.favourite_thing[len + 1] != 0x00) {
+            out[len] = game_state.favourite_thing[len + 1];
             len++;
         }
-        print_string_with_wordwrap(name, (int16_t)len);
     } else if (psi_name_id == 1) {
         /* PSI Rockin — print favourite_thing (EB-encoded in game_state, null-terminated) */
-        int len = 0;
-        while (len < (int)sizeof(game_state.favourite_thing) && game_state.favourite_thing[len] != 0x00) len++;
-        print_string_with_wordwrap(game_state.favourite_thing, (int16_t)len);
+        for (; len < (int)sizeof(game_state.favourite_thing) && game_state.favourite_thing[len] != 0x00; len++)
+            out[len] = game_state.favourite_thing[len];
     } else if (psi_name_id > 1 && (psi_name_id - 1) < PSI_NAME_MAX_ENTRIES) {
         const uint8_t *entry = psi_name_data + (uint32_t)(psi_name_id - 1) * PSI_NAME_SIZE;
-        int len = 0;
-        while (len < PSI_NAME_SIZE && entry[len] != 0x00) len++;
-        print_string_with_wordwrap(entry, (int16_t)len);
+        for (; len < PSI_NAME_SIZE && entry[len] != 0x00; len++)
+            out[len] = entry[len];
     }
+    return len;
+}
+
+void print_psi_name(uint16_t psi_name_id) {
+    uint8_t name[PSI_NAME_SIZE];
+    int len = psi_name_text(psi_name_id, name);
+    if (psi_name_id >= 1 && psi_name_id <= PSI_NAME_MAX_ENTRIES)
+        print_string_with_wordwrap(name, (int16_t)len);
+}
+
+void get_psi_name_label(uint16_t ability_id, char *out, size_t out_size) {
+    uint8_t name[PSI_NAME_SIZE];
+    size_t n = 0;
+    if (ability_id < PSI_MAX_ENTRIES) {
+        int len = psi_name_text(psi_ability_data[ability_id].name, name);
+        for (int i = 0; i < len && n + 2 < out_size; i++)
+            out[n++] = eb_char_to_ascii(name[i]);
+        while (n && out[n - 1] == ' ')
+            n--;
+        if (n)
+            out[n++] = ' ';
+    }
+    out[n] = '\0';
 }
 
 /* Print a full PSI ability name (name + suffix like "α").

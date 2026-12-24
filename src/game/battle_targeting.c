@@ -85,6 +85,47 @@ static int enemy_at_pixel(int mx, int my, uint16_t action_param) {
     return -1;
 }
 
+static const Battler *target_battler(uint16_t row, uint16_t index, uint16_t action_param) {
+    const uint16_t count = row == 0 ? bt.num_battlers_in_front_row : bt.num_battlers_in_back_row;
+    if (row > 1 || index >= count ||
+        (action_param != 0xFFFF && !check_battle_action_targetable(row, index, action_param)))
+        return NULL;
+    return &bt.battlers_table[(row == 0 ? bt.front_row_battlers : bt.back_row_battlers)[index] & 0xFF];
+}
+
+bool battle_target_name(uint16_t row, uint16_t index, uint16_t action_param, uint8_t *out, size_t out_size) {
+    const Battler *b = target_battler(row, index, action_param);
+    if (!b || out_size < 4)
+        return false;
+    size_t n = 0;
+    const uint8_t *name = b->id == ENEMY_MY_PET ? game_state.pet_name : enemy_config_table[b->id].name;
+    const size_t size = b->id == ENEMY_MY_PET ? sizeof(game_state.pet_name) : ENEMY_NAME_SIZE;
+    for (; n < size && n + 3 < out_size && name[n]; n++)
+        out[n] = name[n];
+    /* The letter is there only when the battle has more than one of them */
+    if (b->the_flag && !(b->the_flag == 1 && find_next_enemy_letter(b->enemy_type_id) == 2)) {
+        out[n++] = EB_CHAR_SPACE;
+        out[n++] = (uint8_t)(b->the_flag + EB_CHAR_A_MINUS_1);
+    }
+    out[n] = 0;
+    return true;
+}
+
+bool battle_target_point(uint16_t row, uint16_t index, uint16_t action_param, int *x, int *y) {
+    const Battler *b = target_battler(row, index, action_param);
+    if (!b || !b->sprite)
+        return false;
+    const int w = (int)get_battle_sprite_width(b->sprite) * 8;
+    const int h = (int)get_battle_sprite_height(b->sprite) * 8;
+    const int left = EB_VIEWPORT_PAD_LEFT + (int)b->sprite_x - bt.screen_effect_horizontal_offset - w / 2;
+    const int top = EB_VIEWPORT_PAD_TOP + (int)b->sprite_y - bt.screen_effect_vertical_offset - h;
+    /* Another enemy may stand in front of part of it */
+    for (*y = top + 4; *y < top + h; *y += 8)
+        for (*x = left + 4; *x < left + w; *x += 8)
+            if (enemy_at_pixel(*x, *y, action_param) == ((row << 8) | index))
+                return true;
+    return false;
+}
 
 /*
  * FIND_NEXT_BATTLER_IN_ROW (asm/battle/ui/find_next_battler_in_row.asm)
