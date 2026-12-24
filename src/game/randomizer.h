@@ -1,7 +1,7 @@
 /*
  * Randomizer: shuffles what presents hold, what shops sell, which wild enemies
  * live where, what everyone looks like and more. Each kind of thing has a style
- * of its own: off, fair or chaos. Nearly everything only trades places inside
+ * of its own: off, light, fair or chaos. Nearly everything only trades places inside
  * the game's own tables, so what was in the game still is, somewhere. Numbers
  * such as prices are multiplied, within limits.
  *
@@ -23,24 +23,24 @@
 extern "C" {
 #endif
 
-#define RANDOMIZER_VERSION 0u    /* 0 to 3 */
-#define RANDOMIZER_SEEDS (1u << 25)
+#define RANDOMIZER_VERSION 1u    /* 0 to 3 */
+#define RANDOMIZER_SEEDS (1u << 21)
 #define RANDOMIZER_LETTERS 12
 #define RANDOMIZER_CODE_SIZE 15  /* "K3F7-Q9TB-20VX" and its terminator */
 
-/* What can be shuffled. A code has room for 16. */
+/* What can be shuffled. A code has no room for more. */
 typedef enum {
     RANDOM_PRESENTS, RANDOM_SHOPS, RANDOM_PRICES, RANDOM_DROPS, RANDOM_START,
     RANDOM_ENEMIES, RANDOM_STRENGTH, RANDOM_REWARDS,
     RANDOM_GROWTH, RANDOM_PSI, RANDOM_PARTY, RANDOM_PEOPLE, RANDOM_COLORS, RANDOM_BACKGROUNDS, RANDOM_MUSIC,
     RANDOM_KINDS
 } RandomizerKind;
-enum { RANDOM_OFF, RANDOM_FAIR, RANDOM_CHAOS, RANDOM_STYLES };
+enum { RANDOM_OFF, RANDOM_LIGHT, RANDOM_FAIR, RANDOM_CHAOS, RANDOM_STYLES };
 enum { CAVE_NONE, CAVE_SHORT, CAVE_MEDIUM, CAVE_LONG, CAVE_LENGTHS };
 
 typedef struct {
     uint32_t seed;               /* below RANDOMIZER_SEEDS */
-    uint8_t style[RANDOM_KINDS]; /* off, fair or chaos */
+    uint8_t style[RANDOM_KINDS]; /* off, light, fair or chaos */
     uint8_t cave;                /* the Ancient Cave: none, short, medium or long */
     bool redux;                  /* the game the code is for */
 } RandomizerOptions;

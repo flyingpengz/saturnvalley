@@ -3,7 +3,7 @@
 //   wait N | key NAME | mouse X Y | click X Y | vpad KIND|remove|CONTROL [VALUE]
 //   wheel N | copy TEXT (to the clipboard) | size W H | set KEY VALUE (this run only)
 //   shot FILE.bmp | state | song | random (the letters typed, the first adventure) |
-//   styles (of a new adventure: one digit for each kind, 0 to 2, the cave, 0 to 3, and its game) | quit
+//   styles (of a new adventure: one digit for each kind, 0 to 3, the cave, 0 to 3, and its game) | quit
 // EB_SELECTOR_REDUX=missing|preview|native shows that card without the pack.
 // Used by tests/check_selector.py.
 namespace {

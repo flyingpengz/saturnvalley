@@ -361,7 +361,7 @@ static void cave(FILE *f, const RandomizerTables *before, const RandomizerTables
 
 void randomizer_spoilers(FILE *f, const RandomizerOptions *o, const RandomizerTables *before,
                          const RandomizerTables *after, const CavePlan *plan) {
-    static const char *const styles[] = {"off", "fair", "chaos"};
+    static const char *const styles[] = {"off", "light", "fair", "chaos"};
     char code[RANDOMIZER_CODE_SIZE];
     const uint8_t *on = o->style;
     randomizer_code(o, code);

@@ -40,9 +40,12 @@ size_t random_below(Random *r, size_t count) {
     return (size_t)(((mix(r->state) >> 32) * (uint64_t)count) >> 32);
 }
 
+typedef struct { uint16_t low, high; } Limits;
+
 /* A percentage, as often below 100 as above it */
-static unsigned random_percent(Random *r, unsigned low, unsigned high) {
-    return (unsigned)(random_below(r, 2) ? 100 + random_below(r, high - 99) : low + random_below(r, 101 - low));
+static unsigned random_percent(Random *r, Limits limits) {
+    return (unsigned)(random_below(r, 2) ? 100 + random_below(r, limits.high - 99u)
+                                         : limits.low + random_below(r, 101u - limits.low));
 }
 
 /* No I, L, O or U: easy to read out and to copy by hand */
@@ -50,13 +53,17 @@ static const char digits[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 static unsigned check_bits(uint64_t payload) { return (unsigned)(mix(payload + 1) >> 60); }
 
-/* 25 bits of seed, 26 for 16 styles, 2 for the Ancient Cave, 2 of version, 1
+/* 21 bits of seed, 2 for each style, 2 for the Ancient Cave, 2 of version, 1
  * for the game, and 4 to catch typing mistakes */
+enum { STYLE_BITS = 2, STYLES_BITS = RANDOM_KINDS * STYLE_BITS, STYLES_AT = 5, SEED_AT = STYLES_AT + STYLES_BITS };
+_Static_assert(SEED_AT + 21 + 4 == RANDOMIZER_LETTERS * 5, "a code is full");
+_Static_assert(RANDOM_STYLES == 1 << STYLE_BITS, "every style fits");
+
 void randomizer_code(const RandomizerOptions *o, char out[RANDOMIZER_CODE_SIZE]) {
     uint32_t styles = 0;
     for (int i = RANDOM_KINDS; i--;)
-        styles = styles * RANDOM_STYLES + o->style[i] % RANDOM_STYLES;
-    const uint64_t payload = (uint64_t)(o->seed % RANDOMIZER_SEEDS) << 31 | (uint64_t)styles << 5 |
+        styles = styles << STYLE_BITS | (o->style[i] & (RANDOM_STYLES - 1u));
+    const uint64_t payload = (uint64_t)(o->seed % RANDOMIZER_SEEDS) << SEED_AT | (uint64_t)styles << STYLES_AT |
                              (unsigned)(o->cave & 3) << 3 | RANDOMIZER_VERSION << 1 | (unsigned)o->redux;
     const uint64_t bits = payload << 4 | check_bits(payload);
     char *to = out;
@@ -86,12 +93,9 @@ bool randomizer_parse(const char *code, RandomizerOptions *o) {
     const uint64_t payload = bits >> 4;
     if (count != RANDOMIZER_LETTERS || check_bits(payload) != (bits & 15) || (payload >> 1 & 3) != RANDOMIZER_VERSION)
         return false;
-    RandomizerOptions read = {.seed = (uint32_t)(payload >> 31), .cave = payload >> 3 & 3, .redux = payload & 1};
-    uint32_t styles = payload >> 5 & ((1u << 26) - 1);
-    for (int i = 0; i < RANDOM_KINDS; i++, styles /= RANDOM_STYLES)
-        read.style[i] = (uint8_t)(styles % RANDOM_STYLES);
-    if (styles)
-        return false;
+    RandomizerOptions read = {.seed = (uint32_t)(payload >> SEED_AT), .cave = payload >> 3 & 3, .redux = payload & 1};
+    for (int i = 0; i < RANDOM_KINDS; i++)
+        read.style[i] = payload >> (STYLES_AT + i * STYLE_BITS) & (RANDOM_STYLES - 1);
     *o = read;
     return true;
 }
@@ -139,12 +143,13 @@ static bool similar(unsigned a, unsigned b, unsigned floor, unsigned times, unsi
 typedef struct {
     uint8_t *at;
     unsigned was, now, where; /* where: the store, for shops */
+    bool stays;
 } Slot;
 
 typedef struct Shuffle Shuffle;
 struct Shuffle {
     const RandomizerTables *tables;
-    bool chaos;
+    bool light, chaos;
     Slot *slots;
     size_t count, room;
     bool (*fits)(const Shuffle *s, const Slot *slot, unsigned thing);
@@ -152,15 +157,20 @@ struct Shuffle {
 
 static void add_slot(Shuffle *s, uint8_t *at, unsigned thing, unsigned where) {
     if (s->count < s->room)
-        s->slots[s->count++] = (Slot){at, thing, thing, where};
+        s->slots[s->count++] = (Slot){at, thing, thing, where, false};
 }
 
 /* Start from the original game and trade two places at a time, only when both
- * trades fit. Any point along the way is a valid game, so this always ends in one. */
+ * trades fit. Any point along the way is a valid game, so this always ends in one.
+ * In a light shuffle two out of three places stay out of it. */
 static void trade(Shuffle *s, Random random) {
+    for (size_t i = 0; s->light && i < s->count; i++)
+        s->slots[i].stays = random_below(&random, 3) != 0;
     for (size_t n = s->count * 40; n; n--) {
         Slot *a = &s->slots[random_below(&random, s->count)];
         Slot *b = &s->slots[random_below(&random, s->count)];
+        if (a->stays || b->stays)
+            continue;
         if (a->now != b->now && a->where != b->where && s->fits(s, a, b->now) && s->fits(s, b, a->now)) {
             const unsigned thing = a->now;
             a->now = b->now;
@@ -375,37 +385,39 @@ static void scale16(uint8_t *at, unsigned percent, unsigned cap) {
         put16(at, now < 1 ? 1 : now > most ? most : now);
 }
 
-static void change_strength(const RandomizerTables *t, bool chaos, Random random) {
-    const unsigned low = chaos ? 50 : 80, high = chaos ? 200 : 125;
+static void change_strength(const RandomizerTables *t, unsigned style, Random random) {
+    static const Limits limits[] = {[RANDOM_LIGHT] = {90, 110}, [RANDOM_FAIR] = {80, 125}, [RANDOM_CHAOS] = {50, 200}};
     for (size_t i = 0; (i + 1) * ENEMY_SIZE <= t->enemies.size; i++) {
         uint8_t *enemy = t->enemies.data + i * ENEMY_SIZE;
         if (!plain_enemy(enemy))
             continue;
         Random r = {mix(random.state + first_twin(t, i))};
         /* The first enemies stay ones a new player can beat */
-        const unsigned most = get16(enemy + ENEMY_OFFENSE) <= 20 && high > 125 ? 125 : high;
-        scale16(enemy + ENEMY_HP, random_percent(&r, low, most), 9999);
-        scale16(enemy + ENEMY_OFFENSE, random_percent(&r, low, most), 255);
-        scale16(enemy + ENEMY_DEFENSE, random_percent(&r, low, most), 255);
-        const unsigned speed = enemy[ENEMY_SPEED] * random_percent(&r, low, most) / 100;
+        Limits within = limits[style];
+        if (get16(enemy + ENEMY_OFFENSE) <= 20 && within.high > 125)
+            within.high = 125;
+        scale16(enemy + ENEMY_HP, random_percent(&r, within), 9999);
+        scale16(enemy + ENEMY_OFFENSE, random_percent(&r, within), 255);
+        scale16(enemy + ENEMY_DEFENSE, random_percent(&r, within), 255);
+        const unsigned speed = enemy[ENEMY_SPEED] * random_percent(&r, within) / 100;
         enemy[ENEMY_SPEED] = (uint8_t)(speed > 255 ? 255 : speed);
     }
 }
 
-static void change_rewards(const RandomizerTables *t, bool chaos, Random random) {
-    const unsigned low = chaos ? 33 : 70, high = chaos ? 300 : 140;
+static void change_rewards(const RandomizerTables *t, unsigned style, Random random) {
+    static const Limits limits[] = {[RANDOM_LIGHT] = {85, 120}, [RANDOM_FAIR] = {70, 140}, [RANDOM_CHAOS] = {33, 300}};
     for (size_t i = 0; (i + 1) * ENEMY_SIZE <= t->enemies.size; i++) {
         uint8_t *enemy = t->enemies.data + i * ENEMY_SIZE;
         if (!plain_enemy(enemy))
             continue;
         Random r = {mix(random.state + first_twin(t, i))};
         const uint32_t was = get32(enemy + ENEMY_EXP);
-        uint32_t exp = (uint32_t)(((uint64_t)was * random_percent(&r, low, high) + 50) / 100);
+        uint32_t exp = (uint32_t)(((uint64_t)was * random_percent(&r, limits[style]) + 50) / 100);
         if (was && !exp)
             exp = 1;
         put16(enemy + ENEMY_EXP, exp & 0xFFFF);
         put16(enemy + ENEMY_EXP + 2, exp >> 16);
-        scale16(enemy + ENEMY_MONEY, random_percent(&r, low, high), 9999);
+        scale16(enemy + ENEMY_MONEY, random_percent(&r, limits[style]), 9999);
     }
 }
 
@@ -439,10 +451,11 @@ static void shuffle_colors(Shuffle *s, Random random) {
 
 /* ---- Prices, and what everyone starts with ---- */
 
-static void change_prices(const RandomizerTables *t, bool chaos, Random random) {
+static void change_prices(const RandomizerTables *t, unsigned style, Random random) {
+    static const Limits limits[] = {[RANDOM_LIGHT] = {85, 120}, [RANDOM_FAIR] = {70, 140}, [RANDOM_CHAOS] = {33, 300}};
     for (unsigned i = 1; (i + 1) * ITEM_SIZE <= t->items.size; i++) {
         uint8_t *cost = t->items.data + i * ITEM_SIZE + ITEM_COST;
-        const unsigned percent = random_percent(&random, chaos ? 33 : 70, chaos ? 300 : 140);
+        const unsigned percent = random_percent(&random, limits[style]);
         if (!get16(cost) || story_item(t, i))
             continue;
         unsigned now = (get16(cost) * percent + 50) / 100;
@@ -451,8 +464,11 @@ static void change_prices(const RandomizerTables *t, bool chaos, Random random) 
     }
 }
 
-/* Three things in Ness's pack that a shop or a present has, and some money */
-static void change_start(const RandomizerTables *t, bool chaos, Random random) {
+/* Three things in Ness's pack that a shop or a present has, or one in a light
+ * shuffle, and some money */
+static void change_start(const RandomizerTables *t, unsigned style, Random random) {
+    const bool chaos = style == RANDOM_CHAOS;
+    const int gifts = style == RANDOM_LIGHT ? 1 : 3;
     uint8_t *ness = t->start.data;
     uint8_t choices[256];
     size_t count = 0;
@@ -467,8 +483,8 @@ static void change_start(const RandomizerTables *t, bool chaos, Random random) {
         if (found)
             choices[count++] = (uint8_t)i;
     }
-    put16(ness + START_MONEY, (unsigned)(chaos ? random_below(&random, 1000) : 20 + random_below(&random, 181)));
-    for (int at = START_ITEMS, given = 0; at < START_SIZE && given < 3 && count; at++) {
+    put16(ness + START_MONEY, (unsigned)(chaos ? random_below(&random, 1000) : 20 + random_below(&random, style == RANDOM_LIGHT ? 81 : 181)));
+    for (int at = START_ITEMS, given = 0; at < START_SIZE && given < gifts && count; at++) {
         if (ness[at])
             continue;
         const size_t pick = random_below(&random, count);
@@ -482,7 +498,9 @@ static void change_start(const RandomizerTables *t, bool chaos, Random random) {
 
 /* How fast each of the seven stats grows. Chaos trades them within a person,
  * so that Jeff may be the strong one and still end up as good as he was. */
-static void change_growth(const RandomizerTables *t, bool chaos, Random random) {
+static void change_growth(const RandomizerTables *t, unsigned style, Random random) {
+    static const Limits limits[] = {[RANDOM_LIGHT] = {88, 115}, [RANDOM_FAIR] = {75, 135}, [RANDOM_CHAOS] = {100, 100}};
+    const bool chaos = style == RANDOM_CHAOS;
     if (t->growth.size < GROWTH_CHARS * GROWTH_STATS)
         return;
     unsigned cap = 0;
@@ -497,7 +515,7 @@ static void change_growth(const RandomizerTables *t, bool chaos, Random random) 
                 stats[i] = stats[j];
                 stats[j] = was;
             } else {
-                const unsigned now = (stats[i] * random_percent(&random, 75, 135) + 50) / 100;
+                const unsigned now = (stats[i] * random_percent(&random, limits[style]) + 50) / 100;
                 stats[i] = (uint8_t)(now < 2 ? 2 : now > cap ? cap : now);
             }
         }
@@ -654,7 +672,11 @@ static void change_party(Shuffle *s, RandomizerTables *t, Random random) {
     }
     if (count < HEROES)
         return;
-    for (int who = 0; who < HEROES; who++) {
+    /* A light shuffle changes two of them */
+    const size_t first = random_below(&random, HEROES), second = (first + 1 + random_below(&random, HEROES - 1)) % HEROES;
+    for (size_t who = 0; who < HEROES; who++) {
+        if (s->light && who != first && who != second)
+            continue;
         point_hero(t, walking[who], sizeof(walking[who]) / sizeof(**walking), add_hero(t, chosen[who], false));
         point_hero(t, climbing[who], sizeof(climbing[who]) / sizeof(**climbing), add_hero(t, chosen[who], true));
     }
@@ -754,18 +776,19 @@ bool randomizer_shuffle(const RandomizerOptions *o, RandomizerTables *t) {
         const unsigned kind = order[i];
         if (o->style[kind] == RANDOM_OFF)
             continue;
+        s.light = o->style[kind] == RANDOM_LIGHT;
         s.chaos = o->style[kind] == RANDOM_CHAOS;
         const Random random = random_stream(o->seed, kind + 1);
         switch (kind) {
         case RANDOM_PRESENTS: shuffle_presents(&s, random); break;
         case RANDOM_SHOPS: shuffle_shops(&s, random); break;
-        case RANDOM_PRICES: change_prices(t, s.chaos, random); break;
+        case RANDOM_PRICES: change_prices(t, o->style[kind], random); break;
         case RANDOM_DROPS: shuffle_drops(&s, random); break;
-        case RANDOM_START: change_start(t, s.chaos, random); break;
+        case RANDOM_START: change_start(t, o->style[kind], random); break;
         case RANDOM_ENEMIES: ok = shuffle_enemies(&s, random); break;
-        case RANDOM_STRENGTH: change_strength(t, s.chaos, random); break;
-        case RANDOM_REWARDS: change_rewards(t, s.chaos, random); break;
-        case RANDOM_GROWTH: change_growth(t, s.chaos, random); break;
+        case RANDOM_STRENGTH: change_strength(t, o->style[kind], random); break;
+        case RANDOM_REWARDS: change_rewards(t, o->style[kind], random); break;
+        case RANDOM_GROWTH: change_growth(t, o->style[kind], random); break;
         case RANDOM_PSI: shuffle_psi(&s, random); break;
         case RANDOM_PARTY: change_party(&s, t, random); break;
         case RANDOM_PEOPLE: shuffle_people(&s, random); break;

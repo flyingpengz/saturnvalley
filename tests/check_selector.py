@@ -103,12 +103,16 @@ def pointer(width, height):
         ([f"click {museum(128, 160)}", "wait 3"], "main", MUSEUM),
         ([f"click {at(92, 154)}", "wait 3"], "random", 0),
         ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
-        (["styles"], "styles", "110101000000000,0,earthbound"),
-        ([f"click {at(68, 48)}", "wait 3"], "random-new", 0),
-        ([f"click {at(187, 78)}", "wait 3"], "random-new", 10),
-        (["styles"], "styles", "210101000010000,0,earthbound"),
-        ([f"mouse {at(68, 93)}", "wait 3"], "random-new", 3),
-        ([f"click {at(217, 172)}", "wait 3"], "random", 0),
+        (["styles"], "styles", "220202000000000,0,earthbound"),
+        ([f"click {at(40, 66)}", "wait 3"], "random-new", 1),  # Items
+        ([f"mouse {at(40, 84)}", "wait 3"], "random-new", 1),  # only a click opens another tab
+        ([f"click {at(100, 70)}", "wait 3"], "random-new", 8),  # presents, one further
+        (["styles"], "styles", "320202000000000,0,earthbound"),
+        ([f"click {at(168, 108)}", "wait 3"], "random-new", 10),  # shop prices, one back
+        (["styles"], "styles", "323202000000000,0,earthbound"),
+        ([f"click {at(100, 162)}", "wait 3"], "random-new", 10),  # nothing there
+        ([f"mouse {at(40, 142)}", "wait 3"], "random-new", 5),
+        ([f"click {at(40, 159)}", "wait 3"], "random", 0),
         ([f"click {at(128, 70)}", "wait 3"], "random-code", 0),
         ([f"click {at(64, 84)}", "wait 3"], "random-code", 2),  # the arrow above the third letter
         ([f"click {at(32, 120)}", "wait 3"], "random-code", 0),  # and the one below the first
@@ -125,12 +129,12 @@ def key(name):
 
 # Codes of the original game, seeds 0 to 5, last played first
 ADVENTURES = [
-    "0000-0000-4906",
-    "0000-1000-490F",
-    "0000-2000-4904",
-    "0000-3000-4907",
-    "0000-4000-4903",
-    "0000-56TY-9N0C",  # everything in chaos
+    "0000-0000-0011",
+    "0000-G000-0017",
+    "0001-0000-0013",
+    "0001-G000-001E",
+    "0002-0000-0018",
+    "0000-FZZZ-ZZHE",  # everything in chaos
 ]
 
 
@@ -205,31 +209,40 @@ CASES = {
         ([*key("Down"), *key("Right"), *key("Return")], "random", 0),
         (key("Up"), "random", 2),  # Back; no adventures yet
         ([*key("Down"), *key("Return")], "random-new", 0),
-        # Two columns with the kinds, and a row with the game, the cave, Start and Back
-        (key("Up"), "random-new", 16),
-        (key("Return"), "random-new", 16),  # no other game without native Redux
-        (["styles"], "styles", "110101000000000,0,earthbound"),
-        (key("Left"), "random-new", 19),
-        (key("Up"), "random-new", 15),
-        (key("Down"), "random-new", 18),
-        (key("Left"), "random-new", 17),
-        ([*key("Return"), "styles"], "styles", "110101000000000,1,earthbound"),
-        ([*key("Return"), *key("Return"), "styles"], "styles", "110101000000000,3,earthbound"),
-        ([*key("Return"), "styles"], "styles", "110101000000000,0,earthbound"),
-        ([*key("Up"), *key("Down")], "random-new", 16),
-        ([*key("Right"), *key("Right")], "random-new", 18),
-        (key("Down"), "random-new", 8),
-        (key("Right"), "random-new", 0),
-        (key("Left"), "random-new", 8),
-        (key("Return"), "random-new", 8),  # off, fair, chaos and off again
-        (["styles"], "styles", "110101001000000,0,earthbound"),
-        ([*key("Return"), "styles"], "styles", "110101002000000,0,earthbound"),
-        ([*key("Return"), "styles"], "styles", "110101000000000,0,earthbound"),
-        # All of them: mixed goes to off. Start does nothing then.
-        ([*key("Up"), *key("Up"), *key("Return")], "random-new", 15),
-        (["styles"], "styles", "000000000000000,0,earthbound"),
-        ([*key("Down"), *key("Return")], "random-new", 18),
-        ([*key("Up"), *key("Return"), *key("Return"), "styles"], "styles", "222222222222222,0,earthbound"),
+        # Tabs: Adventure, Items, Enemies, Party, World, Start and Back. Their rows come after them.
+        (key("Up"), "random-new", 6),
+        (key("Down"), "random-new", 0),
+        (key("Left"), "random-new", 0),
+        (key("Right"), "random-new", 7),
+        (key("Return"), "random-new", 7),  # no other game without native Redux
+        (["styles"], "styles", "220202000000000,0,earthbound"),
+        ([*key("Down"), *key("Right"), "styles"], "styles", "220202000000000,1,earthbound"),
+        ([*key("Left"), *key("Left"), "styles"], "styles", "220202000000000,3,earthbound"),
+        ([*key("Return"), "styles"], "styles", "220202000000000,0,earthbound"),
+        # Setups: Light, Fair, Chaos, Items only, Looks only, No shuffle and around to Classic
+        ([*key("Down"), *key("Right"), "styles"], "styles", "111111111111111,0,earthbound"),
+        ([*key("Right"), "styles"], "styles", "222222222222222,0,earthbound"),
+        ([*key("Right"), "styles"], "styles", "333333333333333,0,earthbound"),
+        ([*key("Right"), "styles"], "styles", "222220000000000,0,earthbound"),
+        ([*key("Right"), "styles"], "styles", "000000000022222,0,earthbound"),
+        ([*key("Right"), "styles"], "styles", "000000000000000,0,earthbound"),
+        ([*key("Escape"), *key("Up"), *key("Up"), *key("Return")], "random-new", 5),  # nothing to start
+        ([*key("Down"), *key("Down"), *key("Return"), *key("Up"), *key("Up")], "random-new", 9),
+        ([*key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
+        # The kinds of a tab: off, light, fair, chaos and off again, or all of them
+        ([*key("Escape"), *key("Down"), *key("Down"), *key("Return")], "random-new", 7),
+        ([*key("Up"), *key("Return")], "random-new", 10),
+        (["styles"], "styles", "220202010000000,0,earthbound"),
+        ([*key("Left"), *key("Left"), "styles"], "styles", "220202030000000,0,earthbound"),
+        ([*key("Down"), *key("Right"), "styles"], "styles", "220202220000000,0,earthbound"),
+        ([*key("Right"), "styles"], "styles", "220203330000000,0,earthbound"),
+        # That mix has no name: it is saved, comes back after the others, and is there next time
+        ([*key("Escape"), *key("Up"), *key("Up"), *key("Right"), *key("Up")], "random-new", 10),
+        ([*key("Left"), *key("Right"), *key("Return")], "random-new", 10),
+        ([*key("Up"), *key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
+        ([*key("Left"), "styles"], "styles", "220203330000000,0,earthbound"),
+        ([*key("Left"), "styles"], "styles", "000000000000000,0,earthbound"),
+        (key("Escape"), "random-new", 0),
         (key("Escape"), "random", 0),
         ([*key("Down"), *key("Return")], "random-code", 0),
         ([*key("k"), *key("3"), *key("o"), *key("l")], "random-code", 4),  # o is 0 and l is 1
@@ -253,11 +266,11 @@ CASES = {
     # With Redux the game can be changed, and its codes are fine too
     "random-redux": [
         ([*key("Down"), *key("Right"), *key("Return"), *key("Return")], "random-new", 0),
-        ([*key("Up"), *key("Return"), "styles"], "styles", "110101000000000,0,redux"),
-        ([*key("Return"), "styles"], "styles", "110101000000000,0,earthbound"),
-        (key("Escape"), "random", 0),
-        ([*key("Down"), *key("Return"), "copy 0000-1000-490t", *key("Ctrl+V")], "random-code", 12),
-        (["random"], "random", "00001000490T,none"),
+        ([*key("Return"), *key("Return"), "styles"], "styles", "220202000000000,0,redux"),
+        ([*key("Left"), "styles"], "styles", "220202000000000,0,earthbound"),
+        ([*key("Escape"), *key("Escape")], "random", 0),
+        ([*key("Down"), *key("Return"), "copy 0000-g000-001y", *key("Ctrl+V")], "random-code", 12),
+        (["random"], "random", "0000G000001Y,none"),
     ],
     # Six adventures: four in view, the last one played on top
     "random-saved": [

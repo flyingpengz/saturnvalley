@@ -429,26 +429,37 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
         label("Back", r.x + r.w/2.f, r.y+2, 16, picked);
     } else if (page == PAGE_RANDOM_NEW) {
-        window(6, 34, 244, 150, 1);
-        const RandomizerOptions &next = randoms.next;
+        const bool inside = row >= TAB_ROWS;
+        window(6, 35, 74, 137, inside ? .7f : 1);
+        window(80, 35, 170, 137, inside ? 1 : .7f);
         for (int i = 0; i < l.rows; ++i) {
             const SDL_Rect r = l.item(i);
             const bool on = row == i;
-            const int style = i < NEW_ALL ? next.style[i] : random_all(next);
             if (on) highlight(r, 0, fill);
-            if (i >= NEW_GAME) {
-                label(i == NEW_GAME ? next.redux ? "Redux" : "EarthBound" : i == NEW_CAVE ? random_way_name(next.cave) :
-                      i == NEW_START ? "Start" : "Back", r.x + r.w/2.f, r.y, 16, on ? picked : ink);
+            const ImU32 color = on ? picked : ink;
+            if (i < TAB_ROWS) {
+                /* A bar marks the open tab */
+                if (i == randoms.tab) dl->AddRectFilled(l.at(r.x+1,r.y+3), l.at(r.x+3,r.y+r.h-3), on ? picked : contrast ? ink : gold);
+                label(i == TAB_START ? "Start" : i == TAB_BACK ? "Back" : random_tabs[i].name, r.x+7, r.y+.5f, 16,
+                      !on && i == randoms.tab && !contrast ? gold : color, 0);
                 continue;
             }
-            label(i == NEW_ALL ? "All of them" : randomizer_kind_name((RandomizerKind)i),
-                  r.x+4, r.y - .5f, 16, on ? picked : ink, 0);
-            label(random_style_name(style), r.x+r.w-4, r.y - .5f, 16,
-                  on ? picked : style == RANDOM_CHAOS && !contrast ? gold : style ? ink : quiet, 1);
+            const int setting = random_setting(i);
+            const char *value = random_setting_value(setting);
+            const float middle = r.x + r.w - VALUE_WIDTH/2.f, y = r.y + r.h/2.f;
+            label(random_setting_name(setting), r.x+6, r.y+1, 16, color, 0);
+            label(value, middle, r.y+1, 16, on ? picked : !SDL_strcmp(value, "Off") ? quiet :
+                  !SDL_strcmp(value, "Chaos") && !contrast ? gold : ink);
+            if (!on || setting == NEW_SAVE) continue;
+            /* Left and right change it */
+            const float left = r.x + r.w - VALUE_WIDTH + 4, right = r.x + r.w - 4;
+            dl->AddTriangleFilled(l.at(left,y), l.at(left+4,y+4), l.at(left+4,y-4), picked);
+            dl->AddTriangleFilled(l.at(right,y), l.at(right-4,y-4), l.at(right-4,y+4), picked);
         }
-        dl->AddRectFilled(l.at(12,162), l.at(244,163), quiet);
-        random_status(page, row, native, random_line, sizeof(random_line));
-        status = random_line;
+        char help[2][64];
+        random_new_help(row, help);
+        label(help[0], 128, 174, 16, ink);
+        label(help[1], 128, 187, 16, contrast ? IM_COL32_WHITE : gold);
     } else if (page == PAGE_RANDOM) {
         const SDL_Rect last = l.item(l.rows-1);
         window(28, 38, 200, last.y+last.h - 30, 1);
@@ -644,9 +655,10 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             label(text, r.x + r.w/2.f, r.y, 16, on ? picked : ink);
         }
     }
-    label(status, 128, page == PAGE_OPTIONS ? 182 : page == PAGE_RANDOM_NEW ? 186 : page == PAGE_RANDOM ? 185 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
+    label(status, 128, page == PAGE_OPTIONS ? 182 : page == PAGE_RANDOM ? 185 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
 
-    const int foot = l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
+    const bool settings = page == PAGE_RANDOM_NEW && row >= TAB_ROWS;
+    const int foot = page == PAGE_RANDOM_NEW ? 205 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
     /* Prompts use the same key caps and buttons as F1 */
     if (compare) {
         /* Back is the only item, so it needs no prompt */
@@ -673,18 +685,18 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             pen = pass ? ImVec2(SDL_roundf(size.x/2 - pen.x/2), l.at(0,viewer ? 201 : foot).y) : ImVec2(0,0);
             if (keys) {
                 button("Arrows", 0, pass);
-                word(viewer ? "Browse" : page == PAGE_RANDOM_CODE ? "Change" : "Move", pass);
+                word(viewer ? "Browse" : page == PAGE_RANDOM_CODE || settings ? "Change" : "Move", pass);
             } else {
-                word(viewer ? "D-pad: Browse" : page == PAGE_RANDOM_CODE ? "D-pad: Change" : "D-pad: Move", pass);
+                word(viewer ? "D-pad: Browse" : page == PAGE_RANDOM_CODE || settings ? "D-pad: Change" : "D-pad: Move", pass);
             }
             pen.x += 14*u;
-            if (page != PAGE_SPRITES) {
+            if (page != PAGE_SPRITES && !settings) {
                 const int song = museum_id(MUSEUM_MUSIC, museum.pick[MUSEUM_MUSIC]);
                 button("Enter", SDL_CONTROLLER_BUTTON_A, pass);
                 word(page != PAGE_MUSIC ? "Select" : museum.playing && museum.playing == song ? "Stop" : "Play", pass);
             }
-            if (viewer) {
-                if (page != PAGE_SPRITES) pen.x += 14*u;
+            if (viewer || settings) {
+                if (page == PAGE_MUSIC) pen.x += 14*u;
                 button("Esc", SDL_CONTROLLER_BUTTON_B, pass);
                 word("Back", pass);
             }
@@ -866,6 +878,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             bool confirm = false, back = false, click = false, pointed = false;
             int move = 0, slide = 0;
             int turn_letter = 0; /* a click on the arrow above or below a letter */
+            bool turn_back = false; /* a click on the arrow left of a value */
             const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
             if (e.type == SDL_CONTROLLERBUTTONUP || e.type == SDL_CONTROLLERDEVICEREMOVED ||
                 (e.type == SDL_CONTROLLERAXISMOTION && SDL_abs(e.caxis.value) < 8000 &&
@@ -947,6 +960,13 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     const float y = (e.button.y - layout.top) / layout.scale - layout.item(hit).y;
                     turn_letter = y < 13 ? 1 : y >= 35 ? -1 : 0;
                 }
+                if (page == PAGE_RANDOM_NEW) {
+                    /* On the way to its rows the pointer may cross other tabs: only a click opens one */
+                    if (!click && hit < TAB_START) continue;
+                    const SDL_Rect r = layout.item(hit);
+                    const float x = (e.button.x - layout.left) / layout.scale - (r.x + r.w - VALUE_WIDTH);
+                    turn_back = click && x >= 0 && x < 14;
+                }
                 row = hit;
                 pointed = true;
                 prompt = (click ? e.button.which : e.motion.which) == SDL_TOUCH_MOUSEID ? PROMPT_TAP : PROMPT_CLICK;
@@ -996,13 +1016,40 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 }
                 continue;
             }
+            if (page == PAGE_RANDOM_NEW) {
+                const int setting = random_setting(row);
+                if (setting >= 0) {
+                    if (back) {
+                        row = randoms.tab;
+                        cue = 2;
+                    } else if (move) {
+                        row = TAB_ROWS + (row - TAB_ROWS + move + count - TAB_ROWS) % (count - TAB_ROWS);
+                    } else if (confirm || (slide && setting != NEW_SAVE)) {
+                        cue = random_change(setting, slide ? slide : turn_back ? -1 : 1) ? 122 : 125;
+                    }
+                } else if (back || (confirm && row == TAB_BACK)) {
+                    page = PAGE_RANDOM;
+                    row = RANDOM_NEW;
+                    cue = 2;
+                } else if (confirm && row == TAB_START) {
+                    if (randoms.next.cave || random_any(randoms.next)) {
+                        char code[RANDOMIZER_CODE_SIZE];
+                        randomizer_new_code(randoms.next, code);
+                        play_random(code);
+                    } else cue = 125;
+                } else {
+                    row = (row + move + TAB_ROWS) % TAB_ROWS;
+                    if (row < TAB_START) randoms.tab = row;
+                    if (slide > 0 || (confirm && !click)) row = TAB_ROWS;
+                    if (confirm) cue = 1;
+                }
+                continue;
+            }
             if (page == PAGE_RANDOM && random_scroll(row, move)) {
                 cue = 3;
                 continue;
             }
-            if (page == PAGE_RANDOM_NEW) {
-                row = random_step(row, move, slide);
-            } else if (page != PAGE_MAIN) {
+            if (page != PAGE_MAIN) {
                 row = (row + move + count) % count;
             } else if (!click && (move || slide)) {
                 /* Left and right walk along the cards or the bar; up and down switch between them */
@@ -1039,31 +1086,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     else cue = 125;
                 } else if (confirm) {
                     page = row == RANDOM_NEW ? PAGE_RANDOM_NEW : PAGE_RANDOM_CODE;
+                    randoms.tab = TAB_ADVENTURE;
                     row = 0;
                     cue = 1;
-                }
-                continue;
-            }
-            if (page == PAGE_RANDOM_NEW) {
-                if (back || (confirm && row == NEW_BACK)) {
-                    page = PAGE_RANDOM;
-                    row = RANDOM_NEW;
-                    cue = 2;
-                } else if (confirm && row == NEW_GAME) {
-                    randoms.next.redux = randoms.both && !randoms.next.redux;
-                    cue = randoms.both ? 122 : 125;
-                } else if (confirm && row == NEW_CAVE) {
-                    randoms.next.cave = (uint8_t)((randoms.next.cave + 1) % CAVE_LENGTHS);
-                    cue = 122;
-                } else if (confirm && row < NEW_GAME) {
-                    random_cycle(&randoms.next, row);
-                    cue = 122;
-                } else if (confirm && !randoms.next.cave && !random_any(randoms.next)) {
-                    cue = 125;
-                } else if (confirm) {
-                    char code[RANDOMIZER_CODE_SIZE];
-                    randomizer_new_code(randoms.next, code);
-                    play_random(code);
                 }
                 continue;
             }

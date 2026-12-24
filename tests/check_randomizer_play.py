@@ -23,6 +23,7 @@ from check_randomizer import (
     ENEMIES,
     FAIR,
     ITEMS,
+    LIGHT,
     NPCS,
     PLACE_PTRS,
     SPRITES,
@@ -73,7 +74,7 @@ def play(game, code, save, lines):
 
 def item_name(tables, item):
     name = tables[ITEMS][item * 39 : item * 39 + 25].split(b"\0")[0]
-    return "".join(chr(c - 0x30) for c in name if c >= 0x50)
+    return "".join(chr(c - 0x30) for c in name if c >= 0x50).replace("`", "_")  # as the log has it
 
 
 def check_present(game, code, tables, case):
@@ -162,8 +163,8 @@ def main():
             dressed = text.value.decode()
             rules.lib.randomizer_code(ctypes.byref(options(77, rules.redux)), text)
             jobs.append(pool.submit(check_looks, game, dressed, text.value.decode()))
-            for style in (FAIR, CHAOS):
-                chosen = options(20261223, rules.redux, style)
+            for style in (LIGHT, FAIR, CHAOS):
+                chosen = options(261223, rules.redux, style)
                 rules.lib.randomizer_code(ctypes.byref(chosen), text)
                 code, tables = text.value.decode(), rules.shuffle(chosen)
                 assert tables[ENEMIES] != rules.old[ENEMIES] and len(tables[SPRITES]) > len(rules.old[SPRITES])

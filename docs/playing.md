@@ -118,31 +118,40 @@ To see the selector on every launch, turn off Skip main menu in F1 > More.
 ### Randomizer
 
 **Randomizer > New adventure** starts EarthBound or Redux from the beginning with
-things moved around. Each kind of thing can be **Off**, **Fair** or **Chaos**, and
-**All of them** changes every one at once.
+things moved around. The tabs on the left hold the settings:
 
-| Kind | Fair | Chaos |
-| --- | --- | --- |
-| **Presents**, **Shops**, **Enemy drops** | Trade things of similar worth | Anything can turn up anywhere |
-| **Shop prices** | 70% to 140% | A third to three times as much |
-| **Starting items** | Three cheap things and $20 to $200 | Three of anything and $0 to $999 |
-| **Wild enemies** | Trade places with enemies of similar strength | The strength can differ more |
-| **Enemy stats** | 80% to 125%, bosses too | Half to double. The first enemies stay beatable |
-| **EXP and money** | 70% to 140% | A third to three times as much |
-| **Level-ups** | Each stat grows a bit faster or slower | Everyone's stats trade places |
-| **PSI levels** | Similar levels trade, and alpha comes before beta | Any of their own PSI at any of their levels |
-| **Party looks** | The four look like other people | They may look like enemies |
-| **Townspeople** | People trade looks | Enemies on the map join in |
-| **Enemy colors**, **Backgrounds** | Trade places in battles without a boss | Boss battles join in |
-| **Music** | Places trade songs, and so do battles | Battle songs in towns too |
+- **Adventure**: the game, the mode (the story or the [Ancient Cave](#ancient-cave)) and the
+  setup, which changes all the other tabs at once. **Save as my setup** keeps your own mix as
+  one more setup.
+- **Items**, **Enemies**, **Party** and **World**: what is shuffled. **All of these** changes
+  every setting on the tab.
+- **Start** begins the adventure.
+
+Left and right change a setting, and the lines at the bottom say what it does. Each can be
+**Off** or one of these:
+
+| Setting | Light | Fair | Chaos |
+| --- | --- | --- | --- |
+| **Presents**, **Shops**, **Enemy drops** | Like Fair, for one in three | Trade things of similar worth | Anything can turn up anywhere |
+| **Shop prices** | 85% to 120% | 70% to 140% | A third to three times as much |
+| **Starting items** | One cheap thing and $20 to $100 | Three cheap things and $20 to $200 | Three of anything and $0 to $999 |
+| **Wild enemies** | Like Fair, for one group in three | Trade places with enemies of similar strength | The strength can differ more |
+| **Enemy stats** | 90% to 110%, bosses too | 80% to 125% | Half to double. The first enemies stay beatable |
+| **EXP and money** | 85% to 120% | 70% to 140% | A third to three times as much |
+| **Level-ups** | 88% to 115% | 75% to 135% | Everyone's stats trade places |
+| **PSI levels** | Like Fair, for one in three | Similar levels trade, and alpha comes before beta | Any of their own PSI at any of their levels |
+| **Party looks** | Two of the four look like other people | All four do | They may look like enemies |
+| **Townspeople** | One in three trades looks | People trade looks | Enemies on the map join in |
+| **Enemy colors**, **Backgrounds** | Like Fair, for one in three | Trade places in battles without a boss | Boss battles join in |
+| **Music** | Like Fair, for one song in three | Places trade songs, and so do battles | Battle songs in towns too |
 
 The items the story asks for never move, bosses stay in their places, and the last battle
 is not touched, so the story can always be finished.
 
 #### Ancient Cave
 
-**Randomizer > New adventure** has a second way to play, instead of the story. **Short cave**,
-**Medium cave** and **Long cave** turn the whole map into one maze of 3, 6 or 9 floors. Every door
+**Mode** in **Randomizer > New adventure** has a second way to play, instead of the story.
+**Short cave**, **Medium cave** and **Long cave** turn the whole map into one maze of 3, 6 or 9 floors. Every door
 leads somewhere else. All four friends are together from the start, enemies get stronger
 on each floor, and a sanctuary boss guards the way to the next one. Giygas waits at the end.
 
@@ -152,7 +161,7 @@ on each floor, and a sanctuary boss guards the way to the next one. Giygas waits
 - Everything in the table above can be shuffled as well.
 - Stuck? The file under **F1 > More > Spoilers** lists the way through, room by room.
 
-Every adventure has a code such as `0000-1000-490F`. A friend can type or paste it in
+Every adventure has a code such as `0000-G000-0017`. A friend can type or paste it in
 **Randomizer > Enter a code** to play the same one. The code holds the choices too.
 F1 > More shows the code of the adventure you are playing. Mods load before
 the shuffle, so use the same mods to get the same adventure.
