@@ -1295,7 +1295,7 @@ static void copy_extra_blocks(uint8_t *to, const uint8_t *from) {
         if (to) {
             memcpy(to, blocks[i].ptr, blocks[i].size);
             to += blocks[i].size;
-        } else {
+        } else if (from) {
             memcpy(blocks[i].ptr, from, blocks[i].size);
             from += blocks[i].size;
         }

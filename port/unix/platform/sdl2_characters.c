@@ -301,7 +301,8 @@ static bool read_sheet(int index, int number, Sheet *s) {
     const uint8_t *colors = ASSET_DATA(ASSET_SPRITE_GROUP_PALETTES_PAL);
     if (!colors || ASSET_SIZE(ASSET_SPRITE_GROUP_PALETTES_PAL) < 8 * 32)
         return false;
-    uint32_t *pixels = (c->ours ? read_zipped : png_read)(path, 128 * SHEET_SIDE, &w, &h);
+    uint32_t *pixels = c->ours ? read_zipped(path, 128 * SHEET_SIDE, &w, &h)
+                               : png_read(path, 128 * SHEET_SIDE, &w, &h);
     if (!pixels)
         return false;
     s->width = w / SHEET_SIDE;
@@ -487,8 +488,8 @@ static void dress(RandomizerTables *t, int hero, int character, uint8_t *bank, u
         const size_t old = (uint16_t)(get16(pointer) - SPRITES_ROM);
         if (old + SPRITE_GROUPING_HEADER_SIZE > t->sprites.size)
             continue;
-        bool climbs = false;
         if (poses[i].sheet != loaded) {
+            bool climbs = false;
             loaded = 0;
             bool ok = read_sheet(character, poses[i].sheet, sheet);
             if (!ok && (poses[i].sheet == CLIMBING || poses[i].sheet == CLIMBING_ON || poses[i].sheet == 6 || poses[i].sheet == 437)) {

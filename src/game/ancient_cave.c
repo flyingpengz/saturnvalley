@@ -801,9 +801,10 @@ static int floor_at(Cave *c, int x, int y) {
 static bool fill_presents(Cave *c) {
     const RandomizerTable *npcs = &c->tables->npcs;
     const size_t people = npcs->size / NPC_SIZE;
-    Ranked *things = malloc(people * 2 * sizeof(*things)), *places = things + people;
+    Ranked *things = malloc(people * 2 * sizeof(*things));
     if (!things)
         return false;
+    Ranked *places = things + people;
     size_t count = 0, place_count = 0;
     unsigned sector = 0, index = 0;
     Person p;
@@ -867,7 +868,7 @@ static unsigned placed_level(const RandomizerTables *t, unsigned placement, unsi
 /* Each floor has the enemies of a stretch of the real game, weakest first */
 static void fill_enemies(Cave *c, CaveTables *map, int floors) {
     enum { MOST = 512 };
-    Ranked ranked[MOST];
+    Ranked ranked[MOST] = {{0}};
     uint8_t runs[MOST];
     uint16_t becomes[CAVE_MAX_FLOORS][MOST];
     int count = 0;

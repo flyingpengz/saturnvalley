@@ -5,6 +5,6 @@
 #ifndef EB_CORE_STATE_LAYOUT_H
 #define EB_CORE_STATE_LAYOUT_H
 
-#define STATE_LAYOUT_SOURCE_HASH 0xA27817B2u /* over 346 definitions */
+#define STATE_LAYOUT_SOURCE_HASH 0xD28F324Fu /* over 351 definitions */
 
 #endif /* EB_CORE_STATE_LAYOUT_H */

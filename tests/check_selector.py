@@ -385,7 +385,9 @@ def stop_started_game(menu):
     if sys.platform != "win32":
         return
     find = f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={menu}'"
-    stop = f"{find} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
+    path = str(EXE.resolve()).replace("'", "''")
+    ours = f"Where-Object {{ $_.ExecutablePath -eq '{path}' }}"  # Windows gives old ids to new programs
+    stop = f"{find} | {ours} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
     subprocess.run(["powershell", "-NoProfile", "-Command", stop], check=False, capture_output=True)  # noqa: S603, S607
 
 

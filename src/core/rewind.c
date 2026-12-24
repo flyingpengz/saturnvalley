@@ -108,7 +108,7 @@ static uint32_t pack_step(const uint8_t *before, const uint8_t *after) {
         uint32_t start = i;
         while (i < words && word_at(before, i) != word_at(after, i))
             i++;
-        uint16_t run[2] = {(uint16_t)(start - from), (uint16_t)(i - start)};
+        const uint16_t run[2] = {(uint16_t)(start - from), (uint16_t)(i - start)};
         memcpy(out, run, RUN_HEADER);
         memcpy(out + RUN_HEADER, before + (size_t)start * WORD, (size_t)run[1] * WORD);
         out += RUN_HEADER + (size_t)run[1] * WORD;
