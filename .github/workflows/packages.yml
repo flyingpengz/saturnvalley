@@ -44,6 +44,19 @@ jobs:
         env:
           CC: clang
           CXX: clang++
+      - name: Check the finished file
+        run: |
+          file=$PWD/out/SaturnValley-Linux-x86_64.AppImage
+          sha256sum "$file"
+          mkdir check && cd check
+          "$file" --appimage-extract >/dev/null
+          unzip -tq squashfs-root/usr/bin/characters.zip
+          squashfs-root/AppRun --profile-info
+          SDL_VIDEODRIVER=dummy squashfs-root/AppRun --list-controllers
+          # It should stay open at the setup screen until it is stopped
+          status=0
+          SDL_AUDIODRIVER=dummy timeout 15 xvfb-run -a "$file" --appimage-extract-and-run || status=$?
+          [ "$status" = 124 ]
       - uses: actions/upload-artifact@v7
         with:
           name: SaturnValley-Linux
