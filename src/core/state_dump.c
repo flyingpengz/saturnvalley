@@ -39,6 +39,7 @@
 #ifdef EB_REWIND
 #include "game/redux_battle_party.h"
 #endif
+#include "game/ancient_cave.h"
 #include "intro/file_select.h"
 #include "tamp/compressor.h"
 #include "tamp/decompressor.h"
@@ -1148,6 +1149,7 @@ static void rebind_after_load(void) {
      * Without this a cold-boot resume scrolls within the stale VRAM nametable
      * (map "loops") because fill_tilemaps() has no arrangement data to stream. */
     map_loader_savestate_rebind();
+    ancient_cave_savestate_rebind();
 }
 
 /* Validate a slot (CRC + section layout, see validate_slot_stream), then apply its

@@ -68,6 +68,9 @@ extern bool ancient_cave_won; /* Giygas is beaten: show the ending as soon as hi
 /* The start of a new game, with Ness in his room and no prologue */
 void ancient_cave_begin(void);
 
+/* After a rewind or a loaded state, which carry the story flags but not ancient_cave_won */
+void ancient_cave_savestate_rebind(void);
+
 /* What becomes of a script that takes the party somewhere (teleport_dest_table).
  * CAVE_STAY still fades out and in again, as after a night at a hotel. */
 typedef enum { CAVE_GO, CAVE_STAY, CAVE_THE_END } CaveTeleport;

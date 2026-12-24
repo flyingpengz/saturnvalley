@@ -5,10 +5,11 @@
 Plays a stretch, rewinds to exactly where it began and plays the same buttons again.
 Every frame of the second time must look like the first, and the story flags, items,
 characters and HP must match at the end. Covers walking, doors, talking, menus, whole
-battles and losing one. Runs without a window on Linux, and needs the isolated build,
-EB_PACK, REDUX_PACK and SV_PLAYTEST_SAVES. With SHOT_DIR it keeps the logs.
+battles and losing one, and some of it again in a randomized adventure. Runs without a window on Linux, and needs the isolated build,
+EB_PACK, REDUX_PACK, SV_PLAYTEST_SAVES and a C compiler. With SHOT_DIR it keeps the logs.
 """
 
+import ctypes
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from check_cheats import FIGHT, SAVE
+from check_randomizer import CHAOS, build, options
 from check_redux_dialogue import EXE, LOAD, PACK, playtest_saves
 
 FAST_AFTER = 180  # game_main.c REWIND_FAST_AFTER
@@ -61,10 +63,19 @@ SCENES = {
         ],
     ),
 }
+SHUFFLED = {f"shuffled {scene}": scene for scene in ("walk", "door", "battle", "win")}
+
+
+def adventure(game):
+    """The code of a randomized adventure with everything on Chaos."""
+    code = ctypes.create_string_buffer(15)
+    ctypes.CDLL(build()).randomizer_code(ctypes.byref(options(7, game == "redux", CHAOS)), code)
+    return code.value.decode()
 
 
 def play(folder, game, scene, wait, back):
-    setup, stretch = SCENES[scene]
+    setup, stretch = SCENES[SHUFFLED.get(scene, scene)]
+    code = adventure(game) if scene in SHUFFLED else None
     stretch = [SAY[game] if step == "SAY" else step for step in stretch]
     if wait > 1:  # two more frames are one more step
         stretch += ["wait 2"]
@@ -73,6 +84,8 @@ def play(folder, game, scene, wait, back):
     env = {**os.environ, "XDG_DATA_HOME": str(work)}
     info = subprocess.check_output([EXE, "--game", game, "--profile-info"], env=env, text=True)  # noqa: S603
     save = Path(re.search(r"^save=(.*)", info, re.M)[1])
+    if code:
+        save = Path(re.search(r"^pack=(.*)", info, re.M)[1]).parent / "random" / code / save.name
     save.parent.mkdir(parents=True, exist_ok=True)
     for place in (save, work / "earthbound.srm"):  # EarthBound's test build reads the working folder
         shutil.copyfile(playtest_saves() / SAVE / "earthbound.srm", place)
@@ -96,8 +109,7 @@ def play(folder, game, scene, wait, back):
     proc = subprocess.run(  # noqa: S603
         [
             EXE,
-            "--game",
-            game,
+            *(["--random", code] if code else ["--game", game]),
             "--pack",
             pack,
             "--headless",
@@ -166,8 +178,8 @@ def compare(work, trace, game, scene, start, held, back):
 
 if __name__ == "__main__":
     folder = Path(tempfile.mkdtemp(prefix="rewind-"))
-    only = os.environ.get("SCENES", "").split()
-    jobs = [(g, s) for g in ("earthbound", "redux") for s in SCENES if not only or s in only]
+    only = os.environ.get("SCENES", "").split(",")
+    jobs = [(g, s) for g in ("earthbound", "redux") for s in [*SCENES, *SHUFFLED] if only == [""] or s in only]
     with ThreadPoolExecutor(4) as pool:
         results = []
         for ok, line in pool.map(lambda job: check(folder, *job), jobs):

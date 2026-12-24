@@ -5,7 +5,7 @@
 Linux only, because every run gets its own XDG_DATA_HOME. Runs without a window and
 needs the isolated build, EB_PACK, REDUX_PACK and a C compiler. The caves themselves
 are tested by check_ancient_cave.py. This walks through the doors with the buttons,
-fights the bosses, saves at a phone, loses a battle and continues. Enemies on the
+fights the bosses, rewinds the ending, saves at a phone, loses a battle and continues. Enemies on the
 map are off and battles are won by the test buttons, so it says nothing about how
 hard a cave is.
 """
@@ -34,6 +34,7 @@ SHORT, MEDIUM, LONG = 1, 2, 3
 CAVES = [("earthbound", 5, SHORT), ("redux", 11, SHORT), ("earthbound", 24, LONG), ("redux", 25, LONG)]
 BOSSES = dict(zip(BOSS_FLAGS, (209, 451, 676, 705, 995, 1118, 1246, 1276), strict=True))
 MONSTER_OFF = 11
+GIYGAS_BEATEN = 73
 PHONE = 610
 DOOR, STAIRS = 2, 4
 FACE_RIGHT = 2  # everyone else comes out of a door one tile further right
@@ -268,6 +269,21 @@ class Walk:
         assert f"FLAG {flag} = 1" in s.log, f"boss {flag} is not beaten"
         self.beaten.add(flag)
 
+    def rewind_the_end(self):
+        """Back into Giygas's last words, which must end the same way, then back into the battle."""
+        s = self.session
+        for fight in (False, True):
+            for _ in range(60):
+                s.do("rewind on", f"wait {10 if fight else 1}", "rewind off", f"flag {GIYGAS_BEATEN}")
+                beaten = f"FLAG {GIYGAS_BEATEN} = 1" in s.log
+                if "ENDING" not in s.modes and beaten != fight:
+                    break
+            assert "ENDING" not in s.modes and beaten != fight, f"rewound to {s.modes}, beaten {beaten}"
+            if fight:
+                s.do("until input 1500 advance", "wait 20", "2 SELECT+START")
+            s.do("until in:ENDING 9000 advance")
+            assert "ENDING" in s.modes, f"no ending after a rewind: {s.modes}"
+
     def to_the_end(self):
         lair = self.near(LAST_ROOM[1] * W + LAST_ROOM[0])
         lost = 0
@@ -295,6 +311,7 @@ class Walk:
         assert "BATTLE" in s.modes, f"Giygas does not fight, party at {s.x},{s.y}"
         s.do("wait 150", "until input 1500 advance", "wait 20", "2 SELECT+START", "until in:ENDING 9000 advance")
         assert "ENDING" in s.modes, s.modes
+        self.rewind_the_end()
         s.do("until in:INTRO_LOGO 60000 -")
         assert "INTRO_LOGO" in s.modes, s.modes
         s.close()

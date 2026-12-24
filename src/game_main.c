@@ -1693,6 +1693,7 @@ StepResult mode_step_overworld(ModeState *mst) {
             return STEP_RESULT_PUSH_INIT(GAME_MODE_ENDING, &g_mode_push_init);
 
         case OWP_CAVE_OVER:
+            ancient_cave_won = false; /* a rewind during the ending sets it again */
             *st = (OverworldModeState){ .phase = OWP_BOOT_SETUP };
             return STEP_RESULT_CONTINUE();
 

@@ -41,6 +41,10 @@ void ancient_cave_begin(void) {
     ancient_cave_won = false;
 }
 
+void ancient_cave_savestate_rebind(void) {
+    ancient_cave_won = ancient_cave_active && event_flag_get(EVENT_FLAG_WIN_GIEGU);
+}
+
 CaveTeleport ancient_cave_teleport(unsigned dest_id) {
     if (!ancient_cave_active)
         return CAVE_GO;
