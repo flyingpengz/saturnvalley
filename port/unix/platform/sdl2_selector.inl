@@ -557,7 +557,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             const SDL_Rect r = l.item(i);
             const bool on = row == i;
             if (on) highlight(r, 0, fill);
-            if (i >= PARTY_FOLDER) {
+            if (i >= CHARACTER_HEROES) {
                 label(i == PARTY_FOLDER ? "Add your own" : "Back",
                       r.x + r.w/2.f, r.y, 16, on ? picked : ink);
                 continue;
@@ -1223,10 +1223,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                         row = 0;
                     }
                     cue = characters_count() ? 1 : 125;
-                } else if (row >= PARTY_FOLDER) {
-                    row = move ? move < 0 ? PARTY_FOLDER - 1 : 0 : slide ? PARTY_FOLDER + PARTY_BACK - row : row;
+                } else if (row >= CHARACTER_HEROES) {
+                    row = move ? move < 0 ? CHARACTER_HEROES - 1 : 0 :
+                          slide && PARTY_FOLDER >= 0 ? PARTY_FOLDER + PARTY_BACK - row : row;
                 } else if (move) {
-                    row = row + move < 0 ? (int)PARTY_FOLDER : row + move;
+                    row = row + move < 0 ? (int)CHARACTER_HEROES : row + move;
                 }
                 continue;
             }

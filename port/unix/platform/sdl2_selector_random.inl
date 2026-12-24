@@ -19,8 +19,13 @@ constexpr struct {
 };
 enum { VALUE_WIDTH = 94 }; /* the value of a row, with an arrow at each end */
 /* PAGE_RANDOM_CODE: one row for each letter, then these */
-/* PAGE_RANDOM_PARTY: Ness, Paula, Jeff and Poo, then these */
+/* PAGE_RANDOM_PARTY: Ness, Paula, Jeff and Poo, then these. Android keeps the
+ * folder for more characters where no other app can reach it. */
+#ifdef SV_ANDROID_MENU
+enum { PARTY_FOLDER = -1, PARTY_BACK = CHARACTER_HEROES, PARTY_ROWS };
+#else
 enum { PARTY_FOLDER = CHARACTER_HEROES, PARTY_BACK, PARTY_ROWS };
+#endif
 enum { CODE_LETTERS = RANDOMIZER_LETTERS, CODE_START = CODE_LETTERS, CODE_BACK, CODE_ROWS };
 
 struct RandomPages {
@@ -69,7 +74,7 @@ SDL_Rect random_item(int page, int row) {
         return {84, 42 + 19*(row - TAB_ROWS), 162, 18};
     }
     if (page == PAGE_RANDOM_PARTY) {
-        if (row < PARTY_FOLDER) return {38, 41 + 26*row, 180, 26};
+        if (row < CHARACTER_HEROES) return {38, 41 + 26*row, 180, 26};
         return row == PARTY_FOLDER ? SDL_Rect{38, 152, 120, 16} : SDL_Rect{170, 152, 48, 16};
     }
     if (row < CODE_LETTERS) return {24 + 16*row + 8*(row/4), 78, 16, 48};

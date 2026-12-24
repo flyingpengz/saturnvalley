@@ -453,9 +453,9 @@ const pixel_t *video_last_frame(void) {
 static void push_android_options(void) {
 #ifdef __ANDROID__
     char text[64];
-    SDL_snprintf(text, sizeof(text), "%d,%d,%d,%d,%d", settings_get(SETTING_TOUCH_SIZE),
+    SDL_snprintf(text, sizeof(text), "%d,%d,%d,%d,%d,%d", settings_get(SETTING_TOUCH_SIZE),
                  settings_get(SETTING_TOUCH_OPACITY), settings_get(SETTING_SECOND_BRIGHTNESS),
-                 settings_get(SETTING_REFRESH), settings_get(SETTING_OTHER_AUDIO));
+                 settings_get(SETTING_REFRESH), settings_get(SETTING_OTHER_AUDIO), settings_get(SETTING_REWIND));
     android_call("options", !settings_used(SETTING_RUN_BUTTON), text);
 #endif
 }
@@ -947,6 +947,7 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_REWIND) {
         rewind_set_enabled(settings_get(SETTING_REWIND) != 0);
+        push_android_options(); /* it has a touch button */
         return;
     }
     if (id >= SETTING_CHEAT_HP && id <= SETTING_CHEAT_EXP) {

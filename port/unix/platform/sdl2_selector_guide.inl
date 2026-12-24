@@ -38,7 +38,11 @@ constexpr GuidePage guide_styles[] = {
 };
 constexpr GuidePage guide_characters[] = {
     {"Characters", "Pick who Ness, Paula, Jeff and Poo look like, from hundreds of characters.\n"
-     "*Random: Somebody new in each adventure.\n*Add your own: Opens the folder for them."},
+     "*Random: Somebody new in each adventure."
+#ifndef SV_ANDROID_MENU
+     "\n*Add your own: Opens the folder for them."
+#endif
+    },
 };
 constexpr GuidePage guide_codes[] = {
     {"Codes", "Each adventure has a code. Pick Enter a code and type a friend's to play the same one.\n"
@@ -48,7 +52,12 @@ constexpr GuidePage guide_codes[] = {
 constexpr GuidePage guide_spoilers[] = {
     {"Spoiler file", "A text file with everything that changed: what each present holds, what shops sell, who looks "
      "like whom, and the way through an Ancient Cave."},
-    {"Open it", "While you play an adventure, press F1 and pick More, then Spoilers.\n"
+    {"Open it",
+#ifdef SV_ANDROID_MENU
+     "While you play an adventure, open the menu and pick More, then Spoilers.\n"
+#else
+     "While you play an adventure, press F1 and pick More, then Spoilers.\n"
+#endif
      "Leave it closed if you want to be surprised."},
 };
 

@@ -116,8 +116,14 @@ static void open_zip(void) {
     enum { END = 22, LISTED = 46, LOCAL = 30 };
     static bool tried;
     char path[1200];
-    char *base = tried ? NULL : SDL_GetBasePath();
+    if (tried)
+        return;
     tried = true;
+#ifdef __ANDROID__
+    char *base = SDL_strdup(""); /* SDL finds it inside the app */
+#else
+    char *base = SDL_GetBasePath();
+#endif
     if (!base)
         return;
     snprintf(path, sizeof(path), "%.1100scharacters.zip", base);

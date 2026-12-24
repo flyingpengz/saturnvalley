@@ -2,6 +2,7 @@
 #include "sdl2_backups.h"
 #include "sdl2_characters.h"
 #include "sdl2_fs.h"
+#include "sdl2_menu.h"
 #include "sdl2_profile.h"
 #include "data/asset_pack.h"
 #include "data/assets.h"
@@ -159,7 +160,13 @@ bool randomizer_apply(void) {
 #endif
 }
 
-void randomizer_open_spoilers(void) { open_folder(spoilers); }
+void randomizer_open_spoilers(void) {
+#ifdef __ANDROID__
+    android_call("showText", false, spoilers); /* no other app can read it */
+#else
+    open_folder(spoilers);
+#endif
+}
 
 /* The folder of one game's adventures, or of one of them */
 static bool adventure_path(char *out, size_t size, GameVariant variant, const char *code) {
