@@ -652,6 +652,10 @@ bool menu_init(SDL_Window *window, SDL_Renderer *renderer) {
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr; /* window layout is not worth a file */
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    /* A held direction goes on after a moment, slowly enough to stop on a row.
+     * ImGui moves the cursor after 0.72 of the delay, at 1.25 times the rate. */
+    io.KeyRepeatDelay = 0.6f;
+    io.KeyRepeatRate = 0.15f;
     set_style();
     if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer) ||
         !ImGui_ImplSDLRenderer2_Init(renderer)) {
@@ -861,16 +865,30 @@ static void focus_row(void) {
 }
 
 // Keep vertical navigation in ImGui. Horizontal input edits the focused row.
-static int row_direction(void) {
+static int row_direction(bool repeat = false) {
     if (!ImGui::IsItemFocused())
         return 0;
+    /* A press that brought the cursor here, still held, must not change the
+     * setting too: a press repeats only on the row it began on. */
+    static ImGuiID row;
+    static int seen;
+    static double since;
+    if (row != ImGui::GetItemID() || seen < ImGui::GetFrameCount() - 1)
+        since = ImGui::GetTime();
+    row = ImGui::GetItemID();
+    seen = ImGui::GetFrameCount();
+    auto pressed = [&](ImGuiKey key) {
+        return ImGui::IsKeyPressed(key, false) ||
+               (repeat && ImGui::IsKeyPressed(key) &&
+                ImGui::GetKeyData(key)->DownDuration <= ImGui::GetTime() - since);
+    };
     /* A d-pad rolled into a diagonal while moving up or down must not also
      * change the setting: sideways counts only with up and down let go. */
     const bool vertical = ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown);
-    bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) ||
-                (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft)); /* the stick too (backend) */
-    bool right = ImGui::IsKeyPressed(ImGuiKey_RightArrow) ||
-                 (!vertical && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight));
+    bool left = pressed(ImGuiKey_LeftArrow) ||
+                (!vertical && pressed(ImGuiKey_GamepadDpadLeft)); /* the stick too (backend) */
+    bool right = pressed(ImGuiKey_RightArrow) ||
+                 (!vertical && pressed(ImGuiKey_GamepadDpadRight));
     if (left || right) {
         ImGui::NavMoveRequestCancel();
         /* That also skips showing the focus, which the mouse may have hidden */
@@ -986,7 +1004,7 @@ static void setting_widget(SettingId id) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     bool pressed = ImGui::InvisibleButton("row", ImVec2(width, ImGui::GetFrameHeight()),
                                           ImGuiButtonFlags_EnableNav);
-    int step = row_direction();
+    int step = row_direction(info->type == SETTING_INT);
     p.y += ImGui::GetStyle().FramePadding.y;
     ImVec2 col(p.x + SDL_floorf(width * 0.46f), p.y);
     ImDrawList *dl = ImGui::GetWindowDrawList();

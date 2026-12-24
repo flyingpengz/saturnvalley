@@ -168,6 +168,18 @@ int input_menu_deadzone(void) {
     return deadzone > 16000 ? deadzone : 16000;
 }
 
+StickDirection input_menu_stick(void) {
+    static StickDirection held[MAX_PADS];
+    StickDirection result = STICK_NONE;
+    for (int i = 0; i < MAX_PADS; i++) {
+        held[i] = !pads[i] ? STICK_NONE :
+            bindings_menu_stick(held[i], SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_LEFTX),
+                                SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_LEFTY), input_menu_deadzone());
+        if (held[i]) result = held[i];
+    }
+    return result;
+}
+
 /* Which pad inputs (label space) are held on any open pad, as a bit set
  * indexed by pad input (buttons 0..63, triggers 64/65) */
 typedef struct { uint64_t buttons; uint8_t triggers; int16_t stick_x, stick_y; } PadHeld;

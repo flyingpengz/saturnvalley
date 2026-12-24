@@ -843,6 +843,7 @@ static void ImGui_ImplSDL2_UpdateGamepadAnalog(ImGui_ImplSDL2_Data* bd, ImGuiIO&
     io.AddKeyAnalogEvent(key, merged_value > 0.1f, merged_value);
 }
 
+#include "../../../platform/sdl2_input.h" // SaturnValley: input_menu_stick()
 static void ImGui_ImplSDL2_UpdateGamepads()
 {
     ImGui_ImplSDL2_Data* bd = ImGui_ImplSDL2_GetBackendData();
@@ -878,24 +879,14 @@ static void ImGui_ImplSDL2_UpdateGamepads()
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceUp,      SDL_CONTROLLER_BUTTON_Y);              // Xbox Y, PS Triangle
     ImGui_ImplSDL2_UpdateGamepadButton(bd, io, ImGuiKey_GamepadFaceDown,    SDL_CONTROLLER_BUTTON_A);              // Xbox A, PS Cross
     // SaturnValley: the left stick also works as the d-pad, so it moves the
-    // menu cursor (this ImGui only scrolls with it). Pushed past half way,
-    // and only along its stronger axis, so a diagonal doesn't move and edit.
+    // menu cursor (this ImGui only scrolls with it).
     {
-        bool stick_left = false, stick_right = false, stick_up = false, stick_down = false;
-        for (SDL_GameController* gamepad : bd->Gamepads)
-        {
-            int x = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX);
-            int y = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTY);
-            int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
-            if (ax > 16000 && ax >= ay) { stick_left |= x < 0; stick_right |= x > 0; }
-            if (ay > 16000 && ay > ax) { stick_up |= y < 0; stick_down |= y > 0; }
-        }
+        const int stick = input_menu_stick();
         const SDL_GameControllerButton dpad[4] = { SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN };
         const ImGuiKey keys[4] = { ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown };
-        const bool stick[4] = { stick_left, stick_right, stick_up, stick_down };
         for (int i = 0; i < 4; i++)
         {
-            bool down = stick[i];
+            bool down = stick == i + 1; // StickDirection
             for (SDL_GameController* gamepad : bd->Gamepads)
                 down |= SDL_GameControllerGetButton(gamepad, dpad[i]) != 0;
             io.AddKeyEvent(keys[i], down);

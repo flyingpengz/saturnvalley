@@ -1003,7 +1003,8 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
     int hold_move = 0, hold_slide = 0; /* a pad direction held in the Museum or on a code */
     Uint32 hold_at = 0;
     bool remember = settings_get(SETTING_SKIP_SELECTOR);
-    bool launching = false, stick[2] = {};
+    bool launching = false;
+    StickDirection stick = STICK_NONE;
     const Uint32 start = SDL_GetTicks();
     Uint32 selected = 0;
     float heat = 0, last = 0;
@@ -1046,7 +1047,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             bool turn_back = false; /* a click on the arrow left of a value */
             const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
             if (e.type == SDL_CONTROLLERBUTTONUP || e.type == SDL_CONTROLLERDEVICEREMOVED ||
-                (e.type == SDL_CONTROLLERAXISMOTION && SDL_abs(e.caxis.value) < 8000 &&
+                (e.type == SDL_CONTROLLERAXISMOTION && !input_menu_stick() &&
                  e.caxis.axis <= SDL_CONTROLLER_AXIS_LEFTY))
                 hold_move = hold_slide = 0;
             if (e.type == SDL_MOUSEWHEEL && viewer && e.wheel.y) {
@@ -1094,10 +1095,11 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 if (e.type == SDL_CONTROLLERAXISMOTION) {
                     const int axis = e.caxis.axis;
                     if (axis != SDL_CONTROLLER_AXIS_LEFTX && axis != SDL_CONTROLLER_AXIS_LEFTY) continue;
-                    if (SDL_abs(e.caxis.value) < 8000) stick[axis] = false;
-                    if (stick[axis] || SDL_abs(e.caxis.value) < input_menu_deadzone()) continue;
-                    stick[axis] = true;
-                    (axis == SDL_CONTROLLER_AXIS_LEFTX ? slide : move) = e.caxis.value < 0 ? -1 : 1;
+                    const StickDirection was = stick;
+                    stick = input_menu_stick();
+                    if (!stick || stick == was) continue;
+                    move = (stick == STICK_DOWN) - (stick == STICK_UP);
+                    slide = (stick == STICK_RIGHT) - (stick == STICK_LEFT);
                 } else {
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) turn_page = -1;
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) turn_page = 1;

@@ -26,6 +26,8 @@ bool input_port_key(SDL_Scancode sc);
 bool input_port_pad(int padin);
 /* How far the left stick goes before menus listen to it */
 int input_menu_deadzone(void);
+/* Where the left stick of any pad points in a menu, one direction at a time */
+StickDirection input_menu_stick(void);
 
 /* Scripted playtests (headless): set the pointer for this frame, in
  * game-picture pixels. moved is implied; clicked sets the left-click edge. */

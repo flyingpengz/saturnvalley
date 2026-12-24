@@ -67,6 +67,11 @@ int bindings_pad_input_from_sdl(int button, PadStyle style);
 PadStyle bindings_pad_style(SDL_GameController *pad);
 
 /* Track the two analog triggers separately for each controller. */
+/* Left stick in a menu: one direction at a time. held is what this gave last,
+ * and stays until the stick comes well back, so a stick that rests near the
+ * deadzone moves once. */
+typedef enum { STICK_NONE, STICK_LEFT, STICK_RIGHT, STICK_UP, STICK_DOWN } StickDirection;
+StickDirection bindings_menu_stick(StickDirection held, int x, int y, int deadzone);
 /* Left stick as an 8-way d-pad: -1, 0 or 1 per axis (y negative is up) */
 void bindings_stick_direction(int x, int y, int deadzone, int *dx, int *dy);
 int bindings_trigger_press(uint8_t *held, Uint8 axis, Sint16 value);

@@ -77,6 +77,16 @@ int main(void) {
     bindings_stick_direction(-32768, -32768, 16000, &dx, &dy);
     assert(dx == -1 && dy == -1);
 
+    /* In a menu: one direction, kept until the stick comes well back */
+    assert(bindings_menu_stick(STICK_NONE, 15000, 0, 16000) == STICK_NONE);
+    assert(bindings_menu_stick(STICK_NONE, 30000, 20000, 16000) == STICK_RIGHT);
+    assert(bindings_menu_stick(STICK_RIGHT, 20000, 30000, 16000) == STICK_RIGHT);
+    assert(bindings_menu_stick(STICK_RIGHT, 9000, 0, 16000) == STICK_RIGHT);
+    assert(bindings_menu_stick(STICK_RIGHT, 7000, 0, 16000) == STICK_NONE);
+    assert(bindings_menu_stick(STICK_RIGHT, 5000, -30000, 16000) == STICK_UP);
+    assert(bindings_menu_stick(STICK_UP, 0, 12000, 16000) == STICK_NONE); /* springs past the middle */
+    assert(bindings_menu_stick(STICK_NONE, -32768, 0, 16000) == STICK_LEFT);
+
     uint8_t pad = 0, second = 0;
     int left = SDL_CONTROLLER_AXIS_TRIGGERLEFT;
     assert(bindings_trigger_press(&pad, SDL_CONTROLLER_AXIS_LEFTX, 30000) == PADIN_NONE);

@@ -216,6 +216,18 @@ void bindings_stick_direction(int x, int y, int deadzone, int *dx, int *dy) {
         *dy = y < 0 ? -1 : 1;
 }
 
+StickDirection bindings_menu_stick(StickDirection held, int x, int y, int deadzone) {
+    const int push[] = {0, -x, x, -y, y};
+    if (held && push[held] > deadzone / 2)
+        return held;
+    int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    if (ax <= deadzone && ay <= deadzone)
+        return STICK_NONE;
+    if (ax >= ay)
+        return x < 0 ? STICK_LEFT : STICK_RIGHT;
+    return y < 0 ? STICK_UP : STICK_DOWN;
+}
+
 int bindings_trigger_press(uint8_t *held, Uint8 axis, Sint16 value) {
     if (axis != SDL_CONTROLLER_AXIS_TRIGGERLEFT && axis != SDL_CONTROLLER_AXIS_TRIGGERRIGHT)
         return PADIN_NONE;
