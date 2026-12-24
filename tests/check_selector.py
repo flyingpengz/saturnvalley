@@ -50,6 +50,9 @@ def pad(kind, confirm, back):
         (["random"], "random", "0Z          ,none"),
         (["vpad dpup 1", "wait 60", "vpad dpup 0", "wait 3"], "random-code", 2),
         (tap(back), "random", 1),
+        ([*tap("dpdown"), *tap("dpdown"), *tap(confirm)], "random-guide", 0),
+        ([*tap("rightshoulder"), "guide"], "guide", "0,1"),
+        ([*tap(back), *tap("dpup"), *tap("dpup")], "random", 1),
         (tap(back), "main", RANDOM),
         (tap("dpright"), "main", MUSEUM),
         (["vpad leftx 30000", "wait 5", "vpad leftx 0", "wait 3"], "main", OPTIONS),
@@ -107,15 +110,21 @@ def pointer(width, height):
         ([f"click {at(92, 154)}", "wait 3"], "random", 0),
         ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
         (["styles"], "styles", "220202000000000,0,earthbound"),
-        ([f"click {at(40, 66)}", "wait 3"], "random-new", 1),  # Items
-        ([f"mouse {at(40, 84)}", "wait 3"], "random-new", 1),  # only a click opens another tab
-        ([f"click {at(100, 70)}", "wait 3"], "random-new", 8),  # presents, one further
+        ([f"click {at(40, 63)}", "wait 3"], "random-new", 1),  # Items
+        ([f"mouse {at(40, 79)}", "wait 3"], "random-new", 1),  # only a click opens another tab
+        ([f"click {at(100, 70)}", "wait 3"], "random-new", 10),  # presents, one further
         (["styles"], "styles", "320202000000000,0,earthbound"),
-        ([f"click {at(168, 108)}", "wait 3"], "random-new", 10),  # shop prices, one back
+        ([f"click {at(168, 108)}", "wait 3"], "random-new", 12),  # shop prices, one back
         (["styles"], "styles", "323202000000000,0,earthbound"),
-        ([f"click {at(100, 162)}", "wait 3"], "random-new", 10),  # nothing there
-        ([f"mouse {at(40, 142)}", "wait 3"], "random-new", 5),
-        ([f"click {at(40, 159)}", "wait 3"], "random", 0),
+        ([f"click {at(100, 162)}", "wait 3"], "random-new", 12),  # nothing there
+        ([f"mouse {at(40, 147)}", "wait 3"], "random-new", 6),
+        ([f"click {at(18, 210)}", "wait 3"], "random-guide", 0),
+        ([f"mouse {at(40, 95)}", "wait 3"], "random-guide", 0),  # only a click opens another topic
+        ([f"click {at(40, 95)}", "wait 3"], "random-guide", 3),
+        ([f"click {at(230, 189)}", "wait 3", "guide"], "guide", "3,1"),
+        ([f"click {at(97, 189)}", "wait 3", f"click {at(97, 189)}", "wait 3", "guide"], "guide", "3,4"),
+        ([f"click {at(40, 193)}", "wait 3"], "random-new", 8),
+        ([f"click {at(40, 163)}", "wait 3"], "random", 0),
         ([f"click {at(128, 70)}", "wait 3"], "random-code", 0),
         ([f"click {at(64, 84)}", "wait 3"], "random-code", 2),  # the arrow above the third letter
         ([f"click {at(32, 120)}", "wait 3"], "random-code", 0),  # and the one below the first
@@ -210,14 +219,23 @@ CASES = {
     ],
     "random": [
         ([*key("Down"), *key("Right"), *key("Return")], "random", 0),
-        (key("Up"), "random", 2),  # Back; no adventures yet
+        (key("Up"), "random", 3),  # the guide, under Back; no adventures yet
+        (key("Return"), "random-guide", 0),
+        (["guide"], "guide", "0,0"),
+        ([*key("Left"), "guide"], "guide", "0,2"),
+        ([*key("Return"), "guide"], "guide", "0,0"),
+        ([*key("Down") * 3, *key("Right"), "guide"], "guide", "3,1"),  # Items, Shops
+        ([*key("PageUp"), *key("PageUp"), "guide"], "guide", "3,4"),
+        (key("Up") * 4, "random-guide", 9),  # Back keeps the topic that is open
+        (["guide"], "guide", "0,0"),
+        (key("Return"), "random", 3),
         ([*key("Down"), *key("Return")], "random-new", 0),
-        # Tabs: Adventure, Items, Enemies, Party, World, Start and Back. Their rows come after them.
-        (key("Up"), "random-new", 6),
+        # Tabs: Adventure, Items, Enemies, Party, World, Surprise me, Start, Back and the guide. Their rows come after them.
+        (key("Up"), "random-new", 8),  # the guide
         (key("Down"), "random-new", 0),
         (key("Left"), "random-new", 0),
-        (key("Right"), "random-new", 7),
-        (key("Return"), "random-new", 7),  # no other game without native Redux
+        (key("Right"), "random-new", 9),
+        (key("Return"), "random-new", 9),  # no other game without native Redux
         (["styles"], "styles", "220202000000000,0,earthbound"),
         ([*key("Down"), *key("Right"), "styles"], "styles", "220202000000000,1,earthbound"),
         ([*key("Left"), *key("Left"), "styles"], "styles", "220202000000000,3,earthbound"),
@@ -229,24 +247,28 @@ CASES = {
         ([*key("Right"), "styles"], "styles", "222220000000000,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "000000000022222,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "000000000000000,0,earthbound"),
-        ([*key("Escape"), *key("Up"), *key("Up"), *key("Return")], "random-new", 5),  # nothing to start
-        ([*key("Down"), *key("Down"), *key("Return"), *key("Up"), *key("Up")], "random-new", 9),
+        ([*key("Escape"), *key("Up") * 3, *key("Return")], "random-new", 6),  # nothing to start
+        ([*key("Down") * 3, *key("Return"), *key("Up"), *key("Up")], "random-new", 11),
         ([*key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
         # The kinds of a tab: off, light, fair, chaos and off again, or all of them
-        ([*key("Escape"), *key("Down"), *key("Down"), *key("Return")], "random-new", 7),
-        ([*key("Up"), *key("Return")], "random-new", 10),
+        ([*key("Escape"), *key("Down"), *key("Down"), *key("Return")], "random-new", 9),
+        ([*key("Up"), *key("Return")], "random-new", 12),
         (["styles"], "styles", "220202010000000,0,earthbound"),
         ([*key("Left"), *key("Left"), "styles"], "styles", "220202030000000,0,earthbound"),
         ([*key("Down"), *key("Right"), "styles"], "styles", "220202220000000,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "220203330000000,0,earthbound"),
         # That mix has no name: it is saved, comes back after the others, and is there next time
-        ([*key("Escape"), *key("Up"), *key("Up"), *key("Right"), *key("Up")], "random-new", 10),
-        ([*key("Left"), *key("Right"), *key("Return")], "random-new", 10),
+        ([*key("Escape"), *key("Up"), *key("Up"), *key("Right"), *key("Up")], "random-new", 12),
+        ([*key("Left"), *key("Right"), *key("Return")], "random-new", 12),
         ([*key("Up"), *key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
         ([*key("Left"), "styles"], "styles", "220203330000000,0,earthbound"),
         ([*key("Left"), "styles"], "styles", "000000000000000,0,earthbound"),
         (key("Escape"), "random-new", 0),
-        (key("Escape"), "random", 0),
+        # A surprise is a mix without a name, so Classic comes after it, and it is there again before Classic
+        ([*key("Up") * 4, *key("Return")], "random-new", 5),
+        ([*key("Down") * 4, *key("Right"), *key("Down"), *key("Down")], "random-new", 11),
+        ([*key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
+        ([*key("Escape"), *key("Escape")], "random", 0),
         ([*key("Down"), *key("Return")], "random-code", 0),
         ([*key("k"), *key("3"), *key("o"), *key("l")], "random-code", 4),  # o is 0 and l is 1
         (["random"], "random", "K301        ,none"),
@@ -277,8 +299,8 @@ CASES = {
     ],
     # One of the four can look like any of the characters that come with the game
     "characters": [
-        ([*key("Down"), *key("Right"), *key("Return"), *key("Return"), *key("Up") * 4], "random-new", 3),
-        ([*key("Return"), *key("Up"), *key("Right")], "random-new", 11),  # opens with Enter only
+        ([*key("Down"), *key("Right"), *key("Return"), *key("Return"), *key("Up") * 6], "random-new", 3),
+        ([*key("Return"), *key("Up"), *key("Right")], "random-new", 13),  # opens with Enter only
         (key("Return"), "random-party", 0),
         (key("Up"), "random-party", 4),
         (key("Left"), "random-party", 5),
@@ -295,7 +317,14 @@ CASES = {
         ([*key("2"), *key("Left"), *key("Return")], "random-party", 2),
         (key("Return"), "sprites", 1),  # random
         (key("Escape"), "random-party", 2),
-        (key("Escape"), "random-new", 11),
+        ([*key("Up"), *key("Return"), *key("c"), *key("Return")], "random-party", 1),
+        # A surprise leaves that one alone and makes the others random
+        ([*key("Escape"), *key("Escape"), *key("Down"), *key("Down"), *key("Return")], "random-new", 5),
+        ([*key("Up"), *key("Up"), *key("Return"), *key("Up"), *key("Return"), *key("Return")], "sprites", 1),
+        ([*key("Escape"), *key("Down"), *key("Return")], "sprites", FIRST_C),
+        ([*key("Escape"), *key("Down"), *key("Down"), *key("Return")], "sprites", 1),
+        (key("Escape"), "random-party", 3),
+        (key("Escape"), "random-new", 13),
         ([*key("Escape"), *key("Escape")], "random", 0),
     ],
     # Six adventures: four in view, the last one played on top
@@ -313,7 +342,8 @@ CASES = {
         (["random"], "random", f"            ,{ADVENTURES[1]}"),
         (["wheel -5", "wait 3", "random"], "random", f"            ,{ADVENTURES[2]}"),
         (["wheel 5", "wait 3", "random"], "random", f"            ,{ADVENTURES[0]}"),
-        ([*key("Up"), *key("Up"), *key("Up")], "random", 6),
+        ([*key("Up"), *key("Up"), *key("Up")], "random", 7),
+        (key("Up"), "random", 6),
         (key("Return"), "main", RANDOM),
     ],
     # A new version adds a row under the bar

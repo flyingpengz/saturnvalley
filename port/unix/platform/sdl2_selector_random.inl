@@ -1,16 +1,16 @@
 // The Randomizer's pages in the game selector. Included by sdl2_selector.inl.
 namespace {
-/* PAGE_RANDOM: New adventure, Enter a code, the adventures so far, Back */
+/* PAGE_RANDOM: New adventure, Enter a code, the adventures so far, Back, the guide */
 enum { RANDOM_NEW, RANDOM_ENTER, RANDOM_SAVED, RANDOM_VIEW = 4 };
 /* PAGE_RANDOM_NEW: tabs on the left, then the rows of the open one beside them */
-enum { TAB_ADVENTURE, TAB_ITEMS, TAB_ENEMIES, TAB_PARTY, TAB_WORLD, TAB_START, TAB_BACK, TAB_ROWS };
+enum { TAB_ADVENTURE, TAB_ITEMS, TAB_ENEMIES, TAB_PARTY, TAB_WORLD, TAB_SURPRISE, TAB_START, TAB_BACK, TAB_GUIDE, TAB_ROWS };
 /* What a row changes: a RandomizerKind or one of these */
 enum { NEW_ALL = RANDOM_KINDS, NEW_GAME, NEW_MODE, NEW_SETUP, NEW_SAVE, NEW_CHARACTERS };
 constexpr struct {
     const char *name;
     int count;
     int rows[6];
-} random_tabs[TAB_START] = {
+} random_tabs[TAB_SURPRISE] = {
     {"Adventure", 4, {NEW_GAME, NEW_MODE, NEW_SETUP, NEW_SAVE}},
     {"Items", 6, {NEW_ALL, RANDOM_PRESENTS, RANDOM_SHOPS, RANDOM_PRICES, RANDOM_DROPS, RANDOM_START}},
     {"Enemies", 4, {NEW_ALL, RANDOM_ENEMIES, RANDOM_STRENGTH, RANDOM_REWARDS}},
@@ -46,20 +46,25 @@ const char *random_saved(int row) {
 }
 
 int random_rows(int page) {
-    return page == PAGE_RANDOM ? RANDOM_SAVED + random_view() + 1 : 
+    return page == PAGE_RANDOM ? RANDOM_SAVED + random_view() + 2 :
            page == PAGE_RANDOM_NEW ? TAB_ROWS + random_tabs[randoms.tab].count :
            page == PAGE_RANDOM_PARTY ? (int)PARTY_ROWS : (int)CODE_ROWS;
 }
 
+/* The question mark at the bottom left */
+constexpr SDL_Rect guide_spot = {5, 196, 26, 26};
+
 SDL_Rect random_item(int page, int row) {
     if (page == PAGE_RANDOM) {
+        if (row == random_rows(page) - 1) return guide_spot;
         /* Gaps set the adventures and Back apart */
         const int gaps = (row >= RANDOM_SAVED && randoms.count) + (row >= RANDOM_SAVED + random_view());
         return {36, 46 + 16*row + 5*gaps, 184, 16};
     }
     if (page == PAGE_RANDOM_NEW) {
-        /* A gap sets Start and Back apart */
-        if (row < TAB_ROWS) return {10, 41 + 17*row + 7*(row >= TAB_START), 66, 17};
+        if (row == TAB_GUIDE) return guide_spot;
+        /* A gap sets the ones that open no tab apart */
+        if (row < TAB_ROWS) return {10, 39 + 16*row + 4*(row >= TAB_SURPRISE), 66, 16};
         return {84, 42 + 19*(row - TAB_ROWS), 162, 18};
     }
     if (page == PAGE_RANDOM_PARTY) {
@@ -230,6 +235,22 @@ bool random_change(int setting, int by) {
     return true;
 }
 
+/* A style for everything by chance, and somebody random for those of the four who
+ * have nobody picked. The game and the mode stay. */
+void random_surprise() {
+    static Uint64 state;
+    state += SDL_GetPerformanceCounter();
+    do {
+        for (uint8_t &style : randoms.next.style) {
+            state = state * 6364136223846793005u + 1442695040888963407u;
+            style = (uint8_t)(state >> 62);
+        }
+    } while (!random_any(randoms.next));
+    for (auto &name : randoms.picks.name)
+        if (!name[0]) SDL_strlcpy(name, CHARACTER_RANDOM, sizeof(name));
+    characters_save(&randoms.picks);
+}
+
 const char *random_setting_name(int setting) {
     static const char *const names[] = {"All of these", "Game", "Mode", "Setup", "Save as my setup", "Characters"};
     return setting < NEW_ALL ? randomizer_kind_name((RandomizerKind)setting) : names[setting - NEW_ALL];
@@ -281,7 +302,7 @@ void random_describe(const RandomizerOptions &o, char *out, size_t size) {
 /* What a kind is, and what each style but off does to it */
 const char *random_kind_help(int kind, int style) {
     static const char *const help[RANDOM_KINDS][RANDOM_STYLES] = {
-        {"What is inside presents and trash cans", "One in three trades places with a similar one", "Presents hold things of similar worth", "Any present can hold anything"},
+        {"What presents and trash cans hold", "One in three trades places with a similar one", "Presents hold things of similar worth", "Any present can hold anything"},
         {"What shops sell", "One thing in three changes, for a similar one", "Shops sell things of similar worth", "Any shop can sell anything"},
         {"What things cost", "Up or down by a tenth or so", "Up or down by a third or so", "From a third to three times the price"},
         {"What enemies leave behind", "One in three drops something similar", "Enemies drop things of similar worth", "Any enemy can drop anything"},
@@ -305,7 +326,7 @@ void random_new_help(int row, char out[2][64]) {
     static const char *const groups[TAB_ROWS][2] = {
         {"Which game, and how it is played", "Pick a setup here, or change the other tabs"},
         {"What you find, buy and win", ""}, {"Who you fight, and how hard it is", ""},
-        {"How the four grow, and who they look like", ""}, {"People, colors, battles and music", ""}, {"", ""}, {"", ""}};
+        {"How the four grow, and who they look like", ""}, {"People, colors, battles and music", ""}, {"", ""}, {"", ""}, {"", ""}, {"What all of this means", ""}};
     static const char *const modes[CAVE_LENGTHS] = {
         "The usual story, from the beginning", "3 floors of shuffled rooms, then Giygas",
         "6 floors of shuffled rooms, then Giygas", "9 floors of shuffled rooms, then Giygas"};
@@ -316,6 +337,11 @@ void random_new_help(int row, char out[2][64]) {
         random_describe(o, out[1], sizeof(out[1]));
         SDL_strlcpy(out[0], o.cave ? "Every cave can be finished" :
                     random_ready() ? "The story can always be finished" : "Turn something on first", sizeof(out[0]));
+        return;
+    }
+    if (row == TAB_SURPRISE) {
+        SDL_strlcpy(out[0], "A random mix of settings and characters", sizeof(out[0]));
+        random_describe(o, out[1], sizeof(out[1]));
         return;
     }
     if (setting < 0) {
@@ -384,7 +410,8 @@ void random_status(int page, int row, bool redux_ready, char *out, size_t size) 
             text = "This one needs MaternalBound Redux";
         } else {
             text = row == RANDOM_NEW ? "Shuffle the story, or explore the Ancient Cave" :
-                   row == RANDOM_ENTER ? "Play the same adventure as a friend" : "";
+                   row == RANDOM_ENTER ? "Play the same adventure as a friend" :
+                   row == random_rows(PAGE_RANDOM) - 1 ? "What all of this means" : "";
         }
     } else if (row != CODE_BACK) {
         text = random_code_problem(redux_ready, &o);

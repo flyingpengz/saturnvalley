@@ -62,6 +62,11 @@ bool selector_script_step(int row, int page) {
             fflush(stdout);
             continue;
         }
+        if (!SDL_strcmp(cmd, "guide")) {
+            printf("SELECTOR guide %d,%d\n", guide.topic, guide.page);
+            fflush(stdout);
+            continue;
+        }
         if (!SDL_strcmp(cmd, "styles")) {
             printf("SELECTOR styles ");
             for (uint8_t style : randoms.next.style) printf("%d", style);
@@ -70,7 +75,7 @@ bool selector_script_step(int row, int page) {
             continue;
         }
         if (!SDL_strcmp(cmd, "state")) {
-            static const char *const pages[] = {"main", "options", "compare", "random", "random-new", "random-code", "random-party",
+            static const char *const pages[] = {"main", "options", "compare", "random", "random-new", "random-code", "random-party", "random-guide",
                                                 "museum", "sprites", "music"};
             printf("SELECTOR %s row=%d\n", pages[page], row);
             fflush(stdout);

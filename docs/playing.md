@@ -125,7 +125,11 @@ things moved around. The tabs on the left hold the settings:
   one more setup.
 - **Items**, **Enemies**, **Party** and **World**: what is shuffled. **All of these** changes
   every setting on the tab.
+- **Surprise me** picks every setting by chance, and a random character for each of the four
+  you haven't picked one for. The game and the mode stay. Press it again for another mix.
 - **Start** begins the adventure.
+
+The question mark at the bottom left opens a guide to all of this.
 
 Left and right change a setting, and the lines at the bottom say what it does. Each can be
 **Off** or one of these:
