@@ -155,6 +155,7 @@
 #include "sdl2_settings.h"
 #include "sdl2_video.h"
 #include "sdl2_touch_menu.h"
+#include "sdl2_rumble.h"
 #include "include/pad.h"
 #include "include/constants.h"
 #include "core/math.h"
@@ -1488,6 +1489,9 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else script_error("unknown aux '%s'", arg);
     } else if (strcmp(cmd, "touch") == 0) {
         touch_command(arg);
+    } else if (strcmp(cmd, "rumble") == 0) { /* how many so far, and the last */
+        int strength, ms, n = rumble_count(&strength, &ms);
+        printf("RUMBLE %s %d last %d%% %dms\n", arg, n, strength, ms);
     } else if (strcmp(cmd, "mouse") == 0) {
         int x = 0, y = 0;
         char how[16] = "";

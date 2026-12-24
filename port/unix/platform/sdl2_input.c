@@ -6,6 +6,7 @@
 #include "sdl2_audio.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
+#include "sdl2_rumble.h"
 #include "sdl2_screenshot.h"
 #include "sdl2_touch_menu.h"
 #include "game/cheats.h"
@@ -150,6 +151,15 @@ int input_trigger_press(const SDL_ControllerAxisEvent *axis) {
             if (pads[i] == pad)
                 return bindings_trigger_press(&trigger_held[i], axis->axis, axis->value);
     return PADIN_NONE;
+}
+
+bool input_rumble(int strength, int ms) {
+    bool any = false;
+    const Uint16 force = (Uint16)(0xFFFF * strength / 100);
+    for (int i = 0; i < MAX_PADS; i++)
+        if (pads[i] && SDL_GameControllerHasRumble(pads[i]))
+            any |= SDL_GameControllerRumble(pads[i], force, force, (Uint32)ms) == 0;
+    return any;
 }
 
 static void note_pad_used(SDL_JoystickID id) {
@@ -467,6 +477,7 @@ static void update_cursor(bool menu_open, bool pointer_used) {
 void platform_input_poll(void) {
     SDL_Event event;
 
+    rumble_frame();
     record_frame(); /* --record-video/--record-audio: this frame is rendered */
 
     pad_prev = pad_state;

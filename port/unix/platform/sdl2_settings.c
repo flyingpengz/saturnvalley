@@ -104,6 +104,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
                         GLYPHS_COUNT - 1, glyph_choices,
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
+    [SETTING_RUMBLE] = {"controls.rumble", "Rumble", "Controls", SETTING_BOOL, 1, 0, 1, NULL,
+                        "Feel big hits and earthquakes, on devices and controllers that can rumble."},
     [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Controls", SETTING_ENUM, 0, 0, 2, run_choices,
                             "Hold Run to move faster, or toggle running with each press."},
     [SETTING_RUN_SPEED] = {"gameplay.run_speed", "Run speed", "Controls", SETTING_ENUM, 0, 0, 6, run_speed_choices,

@@ -4,6 +4,7 @@
 #include "sdl2_video.h"
 #include "sdl2_effects.h"
 #include "sdl2_audio.h"
+#include "sdl2_rumble.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
 #include "sdl2_portrait.h"
@@ -965,6 +966,11 @@ void platform_video_apply_setting(int id) {
         return;
     }
 #endif
+    if (id == SETTING_RUMBLE) {
+        if (settings_get(SETTING_RUMBLE))
+            rumble_sample();
+        return;
+    }
     /* Gameplay options need no window (headless scripts set them too) */
     if (id == SETTING_CONTEXT_ACTION) {
         qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
