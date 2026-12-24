@@ -421,7 +421,7 @@ void random_status(int page, int row, bool redux_ready, char *out, size_t size) 
             if (randomizer_parse(code, &o) && (redux_ready || !o.redux)) return random_describe(o, out, size);
             text = "This one needs MaternalBound Redux";
         } else {
-            text = row == RANDOM_NEW ? "Shuffle the story, or explore the Ancient Cave" :
+            text = row == RANDOM_NEW ? "Shuffle the game, or just pick new characters" :
                    row == RANDOM_ENTER ? "Play the same adventure as a friend" :
                    row == random_rows(PAGE_RANDOM) - 1 ? "What all of this means" : "";
         }
