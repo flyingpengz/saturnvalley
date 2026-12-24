@@ -90,7 +90,7 @@ bool selector_script_step(int row, int page) {
         else if (!SDL_strcmp(cmd, "wheel")) {
             SDL_Event e = {};
             e.type = SDL_MOUSEWHEEL;
-            e.wheel.y = SDL_atoi(a);
+            e.wheel.y = SDL_atoi(a); // sdl2-compat drops this on the way, but not that of a real wheel
             SDL_PushEvent(&e);
         } else if (!SDL_strcmp(cmd, "copy")) SDL_SetClipboardText(a);
         else if (!SDL_strcmp(cmd, "vpad")) {

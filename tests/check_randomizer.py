@@ -205,7 +205,8 @@ class Game:
         for kind in KINDS:
             if style[kind] and kind not in moved:
                 n = getattr(self, f"check_{kind}")(new, style[kind], may_change)
-                assert n, f"{kind} changed nothing"
+                # With few levels in play and most trades refused, a light shuffle can leave them all (seed 801)
+                assert n or (kind == "psi" and style[kind] == LIGHT), f"{kind} changed nothing"
                 moved[kind] = n
         for name, b, a, allowed in zip(TABLES, old, new, may_change, strict=True):
             changed = {i for i, (x, y) in enumerate(zip(b, a[: len(b)], strict=True)) if x != y} if b != a else set()
@@ -464,6 +465,7 @@ def main():
             averages = {
                 f"{k[0]} {k[1]}": round(n / totals[(*k, "runs")]) for k, n in sorted(totals.items()) if len(k) == 2
             }
+            assert averages["psi light"], "light never moves a PSI level"
             print(f"{name}: {part * workers} shuffles, moved on average {averages}")
 
 

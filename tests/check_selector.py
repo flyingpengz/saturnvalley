@@ -6,8 +6,8 @@ Needs the QA build (-DSV_ISOLATED_TEST) with its game data set up:
 
 Expects no randomizer adventures yet (on Linux every run gets its own data folder).
 Runs without a window. Every step goes through real SDL events, and the
-selector prints the row it lands on. Nothing is launched and no setting is
-saved. With SHOT_DIR it also saves a picture at several window sizes.
+selector prints the row it lands on. Nothing is launched, and only a setup of
+the randomizer is saved. With SHOT_DIR it also saves a picture at several window sizes.
 """
 
 import os
@@ -342,6 +342,13 @@ if sys.platform != "linux":
     del CASES["random-saved"], CASES["characters"]  # these need a data folder of their own
 
 
+def forget_setup():
+    """Away with the setup that the last run saved in the QA build's own data folder."""
+    info = subprocess.check_output([EXE, "--profile-info"], text=True)  # noqa: S603
+    pack = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"])
+    (pack.parents[1] / "Launcher/randomizer-setup.txt").unlink(missing_ok=True)
+
+
 def data_folder(home, adventures):
     """A data folder with the same game data and a save in each of adventures."""
     for game in ("earthbound", "redux"):
@@ -413,6 +420,8 @@ def check(name, folder):
 def main():
     with tempfile.TemporaryDirectory(prefix="selector-") as scratch:
         folder = Path(scratch)
+        if sys.platform != "linux":
+            forget_setup()
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             runs = [pool.submit(check, name, folder) for name in CASES]
         failed = [str(r.exception()) for r in runs if r.exception()]
