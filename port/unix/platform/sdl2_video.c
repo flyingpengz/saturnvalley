@@ -11,6 +11,7 @@
 #include "data/asset_pack.h"
 #include "intro/title_screen.h"
 #include "core/viewport.h"
+#include "core/rewind.h"
 #include "game/cheats.h"
 #include "game/smooth_camera.h"
 #include "game/qol.h"
@@ -499,6 +500,7 @@ bool platform_video_init(void) {
     qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
     qol_run_speed = settings_run_percent();
     apply_cheats();
+    rewind_set_enabled(settings_get(SETTING_REWIND) != 0);
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
 
@@ -941,6 +943,10 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_FINISH_TEXT) {
         qol_finish_text = settings_get(SETTING_FINISH_TEXT) != 0;
+        return;
+    }
+    if (id == SETTING_REWIND) {
+        rewind_set_enabled(settings_get(SETTING_REWIND) != 0);
         return;
     }
     if (id >= SETTING_CHEAT_HP && id <= SETTING_CHEAT_EXP) {

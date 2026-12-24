@@ -30,6 +30,7 @@ typedef enum {
     ACT_QUICK_SAVE,
     ACT_QUICK_LOAD,
     ACT_SCREENSHOT,
+    ACT_REWIND,       /* held: run the game backward */
     ACT_COUNT
 } InputAction;
 
@@ -76,6 +77,7 @@ const char *bindings_key_name(SDL_Scancode sc);
 
 /* settings.ini: called by sdl2_settings.c */
 bool bindings_load_line(const char *section, const char *key, const char *value);
+void bindings_load_done(void); /* after the last line */
 void bindings_save(FILE *f);
 
 #ifdef __cplusplus

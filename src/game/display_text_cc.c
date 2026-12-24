@@ -2495,8 +2495,16 @@ enum {
 };
 
 /* Upstream keeps these in free RAM ($962B-$9630) for one Moonside script. */
-static uint16_t redux_moonside_hp[2];
-static uint8_t redux_moonside_flavour;
+static struct {
+    uint16_t hp[2];
+    uint8_t flavour;
+} redux_moonside;
+
+#ifdef EB_REWIND
+StateBlock redux_moonside_block(void) {
+    return (StateBlock){&redux_moonside, sizeof(redux_moonside)};
+}
+#endif
 
 /* Cutscene bars share the battle letterbox HDMA. Sprites and BG1-3 are
  * visible inside the window, BG3 outside, as cc_effects.ccs sets them. */
@@ -2674,8 +2682,8 @@ static bool redux_asmcall(ScriptReader *r, ModeState *out_init, GameMode *out_mo
         redux_hppp_window_options(0x0C00);
         return false;
     case REDUX_ASM_STORE_HP:
-        redux_moonside_hp[0] = party_characters[0].current_hp_target;
-        redux_moonside_hp[1] = party_characters[2].current_hp_target;
+        redux_moonside.hp[0] = party_characters[0].current_hp_target;
+        redux_moonside.hp[1] = party_characters[2].current_hp_target;
         return false;
     case REDUX_ASM_RESTORE_HP:
         /* Upstream restores only the targets ($9A15/$9AD3). close_hp has
@@ -2684,21 +2692,21 @@ static bool redux_asmcall(ScriptReader *r, ModeState *out_init, GameMode *out_mo
          * approved 2026-12-20: put current HP back too. */
         for (int i = 0; i < 2; i++) {
             CharStruct *ch = &party_characters[i == 0 ? 0 : 2];
-            ch->current_hp_target = ch->current_hp = redux_moonside_hp[i];
+            ch->current_hp_target = ch->current_hp = redux_moonside.hp[i];
             ch->current_hp_fraction = 0;
         }
-        redux_moonside_hp[0] = redux_moonside_hp[1] = 0;
+        redux_moonside.hp[0] = redux_moonside.hp[1] = 0;
         return false;
     case REDUX_ASM_HP_RED_BOX:
-        redux_moonside_flavour = game_state.text_flavour;
+        redux_moonside.flavour = game_state.text_flavour;
         load_red_window_palette();
         return false;
     case REDUX_ASM_RESTORE_HP_PALETTE:
         /* Text flavour back, then PREVIEW_WINDOW_FLAVOUR ($C1EC8F). */
-        game_state.text_flavour = redux_moonside_flavour;
+        game_state.text_flavour = redux_moonside.flavour;
         text_load_window_gfx();
         load_character_window_palette();
-        redux_moonside_flavour = 0;
+        redux_moonside.flavour = 0;
         return false;
     case REDUX_ASM_UNEQUIP: {
         if (!redux_operands_available(r, 2)) return false;

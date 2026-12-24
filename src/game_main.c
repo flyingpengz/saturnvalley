@@ -8,6 +8,7 @@
 #include "core/lost_frame_check.h"
 #include "core/mode_stack.h"
 #include "core/memory.h"
+#include "core/rewind.h"
 #include "core/state_dump.h"
 #include "core/math.h"
 #include "core/decomp.h"
@@ -68,6 +69,7 @@ typedef enum {
     ROOT_ACTION_NONE = 0,
     ROOT_ACTION_SAVE,   /* F6 / power-off: write a savestate */
     ROOT_ACTION_LOAD,   /* F7: restore the last savestate */
+    ROOT_ACTION_REWIND, /* rewind button held: run backward (host_rewind) */
 } RootAction;
 /* volatile: the embedded power-off ISR calls host_request_capture() (game_main.h),
  * which writes all three, and the firmware polls g_capture_status in a loop. The
@@ -80,6 +82,9 @@ static volatile RootAction g_pending_root_action = ROOT_ACTION_NONE;
  * a failed or abandoned save/load (CAPTURE_NOTICE_FRAMES), so the notice needs no
  * state of its own. Every new request resets it to 0. */
 static volatile int g_capture_unwind_frames = 0;
+
+/* A rewind was given up: do not try again until the button is let go. */
+static bool g_rewind_wait_release;
 
 /* Sticky outcome of the last save/load request, polled by the firmware power-off
  * handshake via host_capture_status() (game_main.h). */
@@ -357,12 +362,18 @@ void host_process_frame(void) {
     if (capture_unwinding && ++g_capture_unwind_frames > CAPTURE_UNWIND_FRAME_CAP) {
         LOG_WARN("savestate: %s abandoned — game did not reach a root boundary "
                  "within %d unwind frames (stuck in an indefinite input-wait?)\n",
-                 g_pending_root_action == ROOT_ACTION_LOAD ? "load" : "capture",
+                 g_pending_root_action == ROOT_ACTION_LOAD ? "load" :
+                 g_pending_root_action == ROOT_ACTION_REWIND ? "rewind" : "capture",
                  CAPTURE_UNWIND_FRAME_CAP);
+        if (g_pending_root_action == ROOT_ACTION_REWIND) {
+            g_rewind_wait_release = true;
+            g_capture_unwind_frames = 0;
+        } else {
+            g_capture_unwind_frames = -CAPTURE_NOTICE_FRAMES;
+            g_capture_status = HOST_CAPTURE_FAILED;  /* never reached the boundary → fail safe */
+        }
         g_pending_root_action = ROOT_ACTION_NONE;
-        g_capture_unwind_frames = -CAPTURE_NOTICE_FRAMES;
         capture_unwinding = false;
-        g_capture_status = HOST_CAPTURE_FAILED;  /* never reached the boundary → fail safe */
     }
     /* Count down the failure notice (see g_capture_unwind_frames). */
     bool capture_notice = !capture_unwinding && g_capture_unwind_frames < 0;
@@ -536,6 +547,14 @@ void host_process_frame(void) {
         host_request_capture();
     if (aux_new & AUX_LOAD_STATE)
         host_request_load();
+#ifdef EB_REWIND
+    if (!(aux & AUX_REWIND))
+        g_rewind_wait_release = false;
+    else if (!g_rewind_wait_release && g_pending_root_action == ROOT_ACTION_NONE && rewind_steps_left()) {
+        g_pending_root_action = ROOT_ACTION_REWIND;
+        g_capture_unwind_frames = 0;
+    }
+#endif
     if (aux_new & AUX_DEBUG_TOGGLE) {
         ow.debug_flag = 1;
         debug_menu_requested = true;
@@ -623,16 +642,16 @@ void host_request_capture(void) {
         g_pending_root_action = ROOT_ACTION_SAVE;
         return;
     }
-    if (g_pending_root_action != ROOT_ACTION_NONE)
-        return; /* already pending — keep the original action + unwind budget */
-    g_pending_root_action = ROOT_ACTION_SAVE;
+    if (g_pending_root_action == ROOT_ACTION_SAVE)
+        return; /* already pending — keep the original unwind budget */
+    g_pending_root_action = ROOT_ACTION_SAVE; /* a rewind gives way, too */
     g_capture_unwind_frames = 0;
     g_capture_status = HOST_CAPTURE_PENDING;
 }
 
 /* Request a savestate restore at the next root-loop boundary. See game_main.h. */
 void host_request_load(void) {
-    if (g_pending_root_action != ROOT_ACTION_NONE)
+    if (g_pending_root_action != ROOT_ACTION_NONE && g_pending_root_action != ROOT_ACTION_REWIND)
         return; /* already pending — keep the original action + unwind budget */
     g_pending_root_action = ROOT_ACTION_LOAD;
     g_capture_unwind_frames = 0;
@@ -663,15 +682,66 @@ __attribute__((weak)) void platform_savestate_freeze_audio(bool freeze) {
     (void)freeze;
 }
 
+static bool g_rewinding;
+
+bool host_rewinding(void) {
+    return g_rewinding;
+}
+
+#ifdef EB_REWIND
+/* Moments are kept every REWIND_INTERVAL (2) frames and shown one a frame, so going
+ * back runs at twice the speed of play. After a while it doubles. */
+#define REWIND_FAST_AFTER 180 /* frames held */
+
+/* The rewind button is held: show kept moments, newest first, until it is let go,
+ * then play on from the one on screen. Runs at the root boundary, so no game code
+ * is suspended while its state is replaced. */
+static void host_rewind(void) {
+    g_rewinding = true; /* also silences the sound (sdl2_audio.c) */
+    uint64_t period = platform_timer_ticks_per_sec() / TARGET_FPS;
+    uint64_t deadline = platform_timer_ticks();
+    for (int held = 0;; held++) {
+        rewind_back(held < REWIND_FAST_AFTER ? 1 : 2);
+        platform_render_frame(NULL);
+        deadline += period;
+        uint64_t now = platform_timer_ticks();
+        if ((int64_t)(now - deadline) > (int64_t)period)
+            deadline = now;
+        if (!platform_headless)
+            platform_timer_sleep_until(deadline);
+        platform_timer_frame_start();
+        platform_input_poll();
+        aux_prev = platform_input_get_aux();
+        /* A save or load asked for from the F1 menu takes over */
+        if (!(aux_prev & AUX_REWIND) || platform_input_quit_requested() ||
+            g_pending_root_action != ROOT_ACTION_NONE)
+            break;
+    }
+    rewind_finish();
+    frame_deadline = platform_timer_ticks();
+    g_rewinding = false;
+}
+#endif
+
 /* Perform a pending save/load, if any. MUST be called only from the outermost host
  * loop (the root boundary) — never from a nested host_process_frame(). See game_main.h. */
 void host_root_boundary(void) {
     RootAction action = g_pending_root_action;
-    if (action == ROOT_ACTION_NONE)
+    if (action == ROOT_ACTION_NONE) {
+#ifdef EB_REWIND
+        rewind_frame();
+#endif
         return;
+    }
 
     g_pending_root_action = ROOT_ACTION_NONE;
     g_capture_unwind_frames = 0;
+#ifdef EB_REWIND
+    if (action == ROOT_ACTION_REWIND) {
+        host_rewind();
+        return;
+    }
+#endif
 
     /* Gate audio output across the blocking slot I/O below: the producer is
      * stalled here (root boundary), so a port with a free-running output

@@ -95,4 +95,7 @@ HostCaptureStatus host_capture_status(void);
 uint32_t host_capture_finished(void);
 bool host_capture_last_was_load(void);
 
+/* The rewind button is held and the game runs backward (core/rewind.h) */
+bool host_rewinding(void);
+
 #endif /* GAME_MAIN_H */

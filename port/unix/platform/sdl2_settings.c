@@ -135,6 +135,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                            "Show the whole picture in cutscenes, without Redux's black bars"},
     [SETTING_ORIGINAL_TITLE] = {"gameplay.original_title", "Original title screen", "Enhancements", SETTING_BOOL, 0, 0, 1,
                                 NULL, "Show EarthBound's title screen instead of Redux's, from the next time it appears"},
+    [SETTING_REWIND] = {"gameplay.rewind", "Rewind", "Saves", SETTING_BOOL, 1, 0, 1, NULL,
+                        "Hold the Rewind button (R, or press the right stick) to go back. Change it in Controls."},
     [SETTING_CHEAT_HP] = {"cheats.infinite_hp", "Infinite HP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
                           "The party's HP stays full and nobody collapses. It does not wake someone who already has."},
     [SETTING_CHEAT_PP] = {"cheats.infinite_pp", "Infinite PP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
@@ -282,6 +284,7 @@ static void load(void) {
         }
     }
     fclose(f);
+    bindings_load_done();
 }
 
 void settings_save(void) {

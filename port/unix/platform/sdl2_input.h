@@ -34,6 +34,8 @@ void platform_input_mouse_inject(int x, int y, bool clicked);
 void platform_input_text_inject(const char *s);
 /* Scripted playtests: hold or release the Run action until changed */
 void platform_input_run_inject(bool held);
+/* Scripted playtests: hold (true) or release (false) the Rewind action. */
+void platform_input_rewind_inject(bool held);
 
 /* Scripted controller tests: attach a software pad of a kind (xbox, ps4,
  * ps5, switch, switch2, generic), set its buttons ("a", "dpup", "start" ...)

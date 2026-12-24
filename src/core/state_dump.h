@@ -2,6 +2,8 @@
 #define CORE_STATE_DUMP_H
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /* Crash-safe ping-pong savestate persistence (build-order items #4 + #5).
  *
@@ -20,6 +22,23 @@
  * NEITHER slot is valid. */
 bool state_dump_save_slots(void);
 bool state_dump_load_slots(void);
+
+#ifdef EB_REWIND
+/* The same state as one block of memory, for rewind (core/rewind.h). It is only good
+ * inside the running process and is never written to a file, so it can also hold what
+ * the slot format leaves out: the per-scanline picture tables, which let a loaded
+ * moment be shown without running a frame, and Redux state kept out of the slots.
+ * Same rule as above: root-loop boundary only. */
+size_t state_dump_memory_size(void);
+void state_dump_memory_save(uint8_t *image);
+void state_dump_memory_load(const uint8_t *image);
+
+/* A module's private state for the memory image */
+typedef struct {
+    void *ptr;
+    size_t size;
+} StateBlock;
+#endif
 
 /* save -> load -> save idempotency self-test on the current live state: returns
  * true iff the loader reads back exactly what the writer wrote (byte-identical).

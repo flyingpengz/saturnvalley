@@ -1189,4 +1189,9 @@ void battle_tables_init(void);
  * Restores overworld map after battle/menu screens. */
 void reload_map(void);
 
+#ifdef EB_REWIND
+#include "core/state_dump.h"
+StateBlock redux_roller_block(void);
+#endif
+
 #endif /* GAME_BATTLE_H */

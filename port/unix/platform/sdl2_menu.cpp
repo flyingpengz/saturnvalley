@@ -31,6 +31,7 @@ extern "C" {
 #include "sdl2_backups.h"
 #include "sdl2_update.h"
 #include "sdl2_version.h"
+#include "core/rewind.h"
 extern "C" {
 #include "game_main.h"
 }
@@ -2301,7 +2302,8 @@ void menu_render(void) {
         notice = false;
     }
     const bool fast = game_is_fast_forward() && !menu_open && !paused_banner;
-    if (!menu_open && !hint && !notice && !paused_banner && !fast)
+    const bool back = host_rewinding() && !menu_open && !paused_banner;
+    if (!menu_open && !hint && !notice && !paused_banner && !fast && !back)
         return;
     if (!ImGui::GetIO().FontDefault && font_get_glyph(FONT_ID_NORMAL, 0))
         install_menu_font();
@@ -2334,8 +2336,12 @@ void menu_render(void) {
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
     keep_focus_mark();
-    if (fast) {
-        const char *label = "Fast Forward";
+    if (fast || back) {
+        char label[32] = "Fast Forward";
+        if (back) {
+            const unsigned left = rewind_steps_left() * REWIND_INTERVAL / 60;
+            SDL_snprintf(label, sizeof(label), "Rewind %u:%02u", left / 60, left % 60);
+        }
         ImGuiViewport *vp = ImGui::GetMainViewport();
         float pad = ImGui::GetFontSize() * .3f;
         ImVec2 size = ImGui::CalcTextSize(label);

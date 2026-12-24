@@ -42,7 +42,7 @@ static int overflow_count = 0;
 
 static void audio_callback(void *userdata, Uint8 *stream, int len) {
     (void)userdata;
-    if (game_is_fast_forward() && !settings_get(SETTING_FAST_FORWARD_MUSIC)) {
+    if (host_rewinding() || (game_is_fast_forward() && !settings_get(SETTING_FAST_FORWARD_MUSIC))) {
         memset(stream, 0, len);
         return;
     }

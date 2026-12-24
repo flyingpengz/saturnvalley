@@ -129,4 +129,9 @@ void redux_stamina_print(void);  /* input script `stamina` */
  * char_id: 0-based row index, mode: column index. */
 uint16_t lookup_playable_char_sprite(uint16_t char_id, uint16_t mode);
 
+#ifdef EB_REWIND
+#include "core/state_dump.h"
+StateBlock redux_stamina_block(void);
+#endif
+
 #endif /* GAME_POSITION_BUFFER_H */

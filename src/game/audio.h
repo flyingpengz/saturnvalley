@@ -46,6 +46,10 @@ uint16_t get_current_music(void);
 /* Re-sync the audio engine after a savestate load: restart the music named by the
  * restored audio_state (the live APU is still playing the pre-load track). */
 void audio_resync_after_load(void);
+/* Rewind: the number of the music playing now, and a return to the moment that had
+ * `stamp`. The song restarts only if it was changed since. */
+uint32_t audio_music_stamp(void);
+void audio_resync_after_rewind(uint32_t stamp);
 
 /* Invalidate the music track cache so the next change_music() call
    will take effect even if the same track ID is requested.
@@ -79,6 +83,8 @@ static inline void write_apu_port2(uint8_t value) { (void)value; }
 static inline uint16_t get_current_music(void) { return 0; }
 static inline void audio_invalidate_music_cache(void) {}
 static inline void audio_resync_after_load(void) {}
+static inline uint32_t audio_music_stamp(void) { return 0; }
+static inline void audio_resync_after_rewind(uint32_t stamp) { (void)stamp; }
 static inline void audio_process_sfx_queue(void) {}
 static inline void audio_generate_samples(int16_t *buffer, int samples) { (void)buffer; (void)samples; }
 static inline void audio_lock(void) {}

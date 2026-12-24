@@ -36,6 +36,9 @@
 #include "game/flyover.h"
 #include "game/inventory.h"
 #include "game/ending.h"
+#ifdef EB_REWIND
+#include "game/redux_battle_party.h"
+#endif
 #include "intro/file_select.h"
 #include "tamp/compressor.h"
 #include "tamp/decompressor.h"
@@ -1132,6 +1135,21 @@ static bool validate_slot_stream(int slot, uint32_t plen, uint32_t expected_crc)
     return true;
 }
 
+static void rebind_after_load(void) {
+    /* Rebuild the raw pointers in the directly-serialized sections from their
+     * serializable companions (offsets / ids) — savestate pointer purge, build
+     * item #3. The pack/unpack sections rebuild their own pointers inside unpack(). */
+    window_savestate_rebind();
+    overworld_savestate_rebind();
+    psi_animation_savestate_rebind();
+    battle_savestate_rebind();
+    spotlight_savestate_rebind();
+    /* Rebuild the non-serialized map scratch (tileset arrangement buffer, etc.).
+     * Without this a cold-boot resume scrolls within the stale VRAM nametable
+     * (map "loops") because fill_tilemaps() has no arrangement data to stream. */
+    map_loader_savestate_rebind();
+}
+
 /* Validate a slot (CRC + section layout, see validate_slot_stream), then apply its
  * sections to the live globals. Validation finishes BEFORE any write to live state,
  * so a torn, corrupt or layout-mismatched slot is rejected with the running game
@@ -1178,18 +1196,7 @@ static bool read_slot(int slot) {
         }
     }
 
-    /* Rebuild the raw pointers in the directly-serialized sections from their
-     * serializable companions (offsets / ids) — savestate pointer purge, build
-     * item #3. The pack/unpack sections rebuild their own pointers inside unpack(). */
-    window_savestate_rebind();
-    overworld_savestate_rebind();
-    psi_animation_savestate_rebind();
-    battle_savestate_rebind();
-    spotlight_savestate_rebind();
-    /* Rebuild the non-serialized map scratch (tileset arrangement buffer, etc.).
-     * Without this a cold-boot resume scrolls within the stale VRAM nametable
-     * (map "loops") because fill_tilemaps() has no arrangement data to stream. */
-    map_loader_savestate_rebind();
+    rebind_after_load();
     known_set(slot, seq, crc, plen);
     return true;
 }
@@ -1269,6 +1276,62 @@ bool state_dump_load_slots(void) {
     else if (second >= 0 && read_slot(second)) ok = true;
     return ok;
 }
+
+#ifdef EB_REWIND
+/* ---- Memory image (rewind) ---- */
+
+/* What the slots leave out, after the sections. One of `to` and `from` is NULL. */
+static void copy_extra_blocks(uint8_t *to, const uint8_t *from) {
+    const StateBlock blocks[] = {
+        {ppu.wh0_table, sizeof(ppu) - offsetof(PPUState, wh0_table)},
+        redux_stamina_block(),
+        redux_roller_block(),
+        redux_moonside_block(),
+        redux_battle_party_block(),
+    };
+    for (size_t i = 0; i < sizeof(blocks) / sizeof(blocks[0]); i++) {
+        if (to) {
+            memcpy(to, blocks[i].ptr, blocks[i].size);
+            to += blocks[i].size;
+        } else {
+            memcpy(blocks[i].ptr, from, blocks[i].size);
+            from += blocks[i].size;
+        }
+    }
+}
+
+size_t state_dump_memory_size(void) {
+    size_t size = sizeof(ppu) - offsetof(PPUState, wh0_table) + redux_stamina_block().size +
+                  redux_roller_block().size + redux_moonside_block().size + redux_battle_party_block().size;
+    for (int i = 0; i < SECTION_COUNT; i++)
+        size += k_sections[i].size;
+    return size;
+}
+
+void state_dump_memory_save(uint8_t *image) {
+    for (int i = 0; i < SECTION_COUNT; i++) {
+        const StateSection *s = &k_sections[i];
+        if (s->pack)
+            s->pack(s->ptr);
+        memcpy(image, s->ptr, s->size);
+        image += s->size;
+    }
+    copy_extra_blocks(image, NULL);
+}
+
+void state_dump_memory_load(const uint8_t *image) {
+    for (int i = 0; i < SECTION_COUNT; i++) {
+        const StateSection *s = &k_sections[i];
+        memcpy(s->ptr, image, s->size);
+        if (s->unpack)
+            s->unpack(s->ptr);
+        image += s->size;
+    }
+    rebind_after_load();
+    /* Last: the rebind resets some of these for a slot that lacks them */
+    copy_extra_blocks(NULL, image);
+}
+#endif /* EB_REWIND */
 
 /* ---- Desktop diagnostics (the `--selftest-savestate` flag) ---- */
 

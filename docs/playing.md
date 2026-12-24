@@ -263,6 +263,8 @@ straight away. To rebuild the data, delete those files.
 | Tab | Right trigger | Toggle fast-forward. |
 | Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Controls) |
 | F12 | None | Save a screenshot |
+| F1 | Left stick (press), Guide, or Back + Start | Open or close the settings menu |
+| R | Right stick (press) | Hold to rewind |
 
 These are the default keys and controller buttons. Rebind them in F1 > Controls > Change buttons, and pick the button prompt style in Controls (keyboard, Xbox, PlayStation, Switch, or auto). The game menus, battle target selection, text prompts and the naming keyboard also take the mouse: left-click picks, and right-click works as B to back out. On the naming keyboard, type names with the PC keyboard. F1 opens the settings menu and pauses the game (F1 or Esc closes it). F11 or Alt+Enter
 switches fullscreen. F1 > Saves offers four manual slots with local save times.
@@ -270,6 +272,14 @@ Choose Save or Load on a slot. Confirm before overwriting a state or loading
 over your current session. F6 and F7 use a separate quick state. F5 turns on debug
 mode, F3 shows an FPS overlay, and F8/F9 dump the plain game picture and video
 memory to `debug/` for bug reports.
+
+Versions after 0.7.0 can also rewind. **Hold R** (or press and hold the right stick) to do it. The game runs backward at
+twice normal speed, and faster after three seconds. Let go to play on from there. It
+works while walking, talking and fighting, and after losing a battle. The corner shows
+how much is left to go back to, up to about 18 minutes. The history starts when you load
+a game. It is lost when you quit, go back to the title or change the aspect ratio. Rewinding never
+changes a save you made in the game. Turn it off in **F1 > Saves > Rewind**. Up to
+0.7.0 the left stick did not open the settings menu.
 
 **F12** saves a screenshot of the picture as you see it, at full size and with any
 screen effects, but without the F1 menu. To take one from a controller, pick a
@@ -362,7 +372,7 @@ aspect ratio takes effect at the next door or map change. Changes apply at once 
 `settings.ini` in the same folder as the asset pack
 (`%APPDATA%\SaturnValley\SaturnValley` on Windows). Delete that file to go back
 to the defaults. The menu works with the keyboard (arrows, Enter or Space, Esc),
-the mouse, or a controller (Guide, or Back+Start, opens it). Up and Down
+the mouse, or a controller (press the left stick, Guide, or Back+Start to open it). Up and Down
 pick a tab on the left, and Right or A goes into its page. Esc or B goes back to the
 tabs, and once more closes the menu. L and R change the tab from anywhere.
 

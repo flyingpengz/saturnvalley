@@ -22,6 +22,7 @@ static const ActionInfo actions[ACT_COUNT] = {
     [ACT_QUICK_SAVE] = {"quick_save", "Quick save", 0},
     [ACT_QUICK_LOAD] = {"quick_load", "Quick load", 0},
     [ACT_SCREENSHOT] = {"screenshot", "Screenshot", 0},
+    [ACT_REWIND] = {"rewind", "Rewind (hold)", 0},
 };
 
 /* The keys the port has always used, and an SNES-like pad layout by label */
@@ -46,6 +47,7 @@ static const SDL_Scancode default_keys[ACT_COUNT][BIND_KEYS] = {
     [ACT_QUICK_SAVE] = {SDL_SCANCODE_F6},
     [ACT_QUICK_LOAD] = {SDL_SCANCODE_F7},
     [ACT_SCREENSHOT] = {SDL_SCANCODE_F12},
+    [ACT_REWIND] = {SDL_SCANCODE_R},
 };
 
 static const int default_pad[ACT_COUNT] = {
@@ -63,15 +65,12 @@ static const int default_pad[ACT_COUNT] = {
     [ACT_SELECT] = SDL_CONTROLLER_BUTTON_BACK,
     [ACT_FAST_FORWARD] = PADIN_RIGHT_TRIGGER,
     [ACT_RUN] = PADIN_LEFT_TRIGGER,
-#ifdef __ANDROID__
-    [ACT_MENU] = SDL_CONTROLLER_BUTTON_RIGHTSTICK,
-#else
-    [ACT_MENU] = PADIN_NONE,
-#endif
+    [ACT_MENU] = SDL_CONTROLLER_BUTTON_LEFTSTICK,
     [ACT_FULLSCREEN] = PADIN_NONE,
     [ACT_QUICK_SAVE] = PADIN_NONE,
     [ACT_QUICK_LOAD] = PADIN_NONE,
     [ACT_SCREENSHOT] = PADIN_NONE,
+    [ACT_REWIND] = SDL_CONTROLLER_BUTTON_RIGHTSTICK,
 };
 
 static SDL_Scancode keys[ACT_COUNT][BIND_KEYS];
@@ -148,13 +147,11 @@ void bindings_set_pad(InputAction a, int padin) {
     ensure_ready();
     if ((unsigned)a >= ACT_COUNT)
         return;
+    /* The menu can lose its button: Guide and Back+Start always open it */
     if (padin != PADIN_NONE)
-        for (int i = 0; i < ACT_COUNT; i++) {
-            if (i == ACT_MENU && a != ACT_MENU)
-                continue;
+        for (int i = 0; i < ACT_COUNT; i++)
             if (pads[i] == padin)
                 pads[i] = PADIN_NONE;
-        }
     pads[a] = padin;
 }
 
@@ -301,6 +298,9 @@ static int pad_from_ini(const char *s) {
     return b == SDL_CONTROLLER_BUTTON_INVALID ? PADIN_NONE : (int)b;
 }
 
+/* Which [pad] lines the file had, for bindings_load_done() */
+static bool pad_lines, pad_rewind_line;
+
 /* [keys]: "up=Up" and "up_alt=W" (SDL scancode names, empty for none; a
  * key's name can be "," or ";", so each key has its own line). [pad]: SDL
  * button names. */
@@ -317,8 +317,14 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
         if (slot < 0)
             continue;
         if (is_pad) {
-            if (slot == 0)
+            if (slot == 0) {
+                pad_lines = true;
+                pad_rewind_line |= a == ACT_REWIND;
                 pads[a] = pad_from_ini(value);
+                for (int b = a + 1; pads[a] != PADIN_NONE && b < ACT_COUNT; b++)
+                    if (pads[b] == pads[a])
+                        pads[b] = PADIN_NONE; /* as for keys, below */
+            }
         } else {
             SDL_Scancode sc = *value ? SDL_GetScancodeFromName(value) : SDL_SCANCODE_UNKNOWN;
             keys[a][slot] = sc;
@@ -332,6 +338,26 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
         return true;
     }
     return true; /* an unknown action in a known section: ignore it */
+}
+
+static bool pad_free(int padin) {
+    for (int a = 0; a < ACT_COUNT; a++)
+        if (pads[a] == padin)
+            return false;
+    return true;
+}
+
+/* Settings saved before rewind existed: the menu had no button, or the right
+ * stick on Android. Move it to the left stick and give rewind the right one,
+ * unless the player uses those sticks for something else. */
+void bindings_load_done(void) {
+    if (!pad_lines || pad_rewind_line)
+        return;
+    if ((pads[ACT_MENU] == PADIN_NONE || pads[ACT_MENU] == SDL_CONTROLLER_BUTTON_RIGHTSTICK) &&
+        pad_free(SDL_CONTROLLER_BUTTON_LEFTSTICK))
+        pads[ACT_MENU] = SDL_CONTROLLER_BUTTON_LEFTSTICK;
+    if (pads[ACT_REWIND] == PADIN_NONE && pad_free(SDL_CONTROLLER_BUTTON_RIGHTSTICK))
+        pads[ACT_REWIND] = SDL_CONTROLLER_BUTTON_RIGHTSTICK;
 }
 
 void bindings_save(FILE *f) {

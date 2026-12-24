@@ -399,9 +399,30 @@ void audio_shutdown(void) {
     dataset_table_count = 0;
 }
 
+/* Which state of the music plays now. Every song change or music effect (a fade,
+ * for one) gets a new number, so two moments with the same number sound the same. */
+static uint32_t music_stamp, music_stamp_last;
+
+static void music_changed(void) {
+    music_stamp = ++music_stamp_last;
+}
+
+uint32_t audio_music_stamp(void) {
+    return music_stamp;
+}
+
+void audio_resync_after_rewind(uint32_t stamp) {
+    if (stamp != music_stamp) {
+        audio_resync_after_load();
+        music_stamp = stamp;
+    }
+    sfx_queue_start = sfx_queue_end = 0;
+}
+
 void change_music(uint16_t track_id) {
     if (!apu) return;
     if (track_id == audio_state.current_music_track) return;
+    music_changed();
 
     /* Assembly line 14-16: STOP_SOUND_EFFECT when transitions are enabled */
     if (!ow.disabled_transitions) {
@@ -495,6 +516,7 @@ void play_sfx(uint16_t sfx_id) {
 
 void stop_music(void) {
     if (!apu) return;
+    music_changed();
 
     audio_lock();
     apu_port_write(0, 0x00);
@@ -545,6 +567,7 @@ void write_apu_port1(uint8_t value) {
      * then toggles bit 7 of the flipper. The SPC700 engine detects
      * new port 1 commands by watching bit 7 toggle. */
     if (!apu) return;
+    music_changed();
     audio_lock();
     apu_port_write(1, value | audio_effect_bit_flipper);
     audio_effect_bit_flipper ^= 0x80;
@@ -555,6 +578,7 @@ void write_apu_port2(uint8_t value) {
     /* Port of WRITE_APU_PORT2 (asm/overworld/write_apu_port2.asm).
      * Directly writes a byte to APU port 2 (no bit-flip protocol). */
     if (!apu) return;
+    music_changed();
     audio_lock();
     apu_port_write(2, value);
     audio_unlock();

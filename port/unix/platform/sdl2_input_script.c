@@ -102,6 +102,8 @@
  *   winclick X Y     (windowed runs) left-click window pixel (X,Y), for the F1 menu
  *   goods            print the item ids in each member's bag
  *   stamina          print Redux's running state
+ *   rewind [on|off]  hold or release the Rewind button; prints REWIND with the
+ *                    kept moments left, the bytes they use and the game's frame
  *   run on|off       hold or release the Run action (the QOL run button)
  *
  * Root-boundary commands (applied between frames, at the main loop root):
@@ -158,6 +160,7 @@
 #include "data/assets.h"
 #include "include/binary.h"
 #include "core/memory.h"
+#include "core/rewind.h"
 #include "core/mode_stack.h"
 #include "entity/entity.h"
 #include "game/audio.h"
@@ -1483,6 +1486,13 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else
             script_error("usage: run on|off%s", "");
         printf("RUN %s\n", arg);
+    } else if (strcmp(cmd, "rewind") == 0) {
+        if (strcmp(arg, "on") == 0 || strcmp(arg, "off") == 0)
+            platform_input_rewind_inject(arg[1] == 'n');
+        else if (arg[0])
+            script_error("usage: rewind [on|off]%s", "");
+        printf("REWIND %s steps=%u bytes=%u frame=%u music=%u\n", arg, (unsigned)rewind_steps_left(),
+               (unsigned)rewind_bytes_used(), (unsigned)core.frame_counter, (unsigned)audio_music_stamp());
     } else if (strcmp(cmd, "stamina") == 0) {
         redux_stamina_print();
     } else if (strcmp(cmd, "vpad") == 0) {

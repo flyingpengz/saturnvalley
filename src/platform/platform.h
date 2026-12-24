@@ -92,6 +92,7 @@ void platform_render_frame(scanline_stamp_cb_t fps_overlay_cb);
 #define AUX_TOGGLE_RUN   (1 << 9)   /* Companion: toggle a latched Run action */
 #define AUX_GOODS        (1 << 8)   /* Companion: open the Goods menu */
 #define AUX_LOAD_STATE   (1 << 7)   /* F7: restore the last savestate */
+#define AUX_REWIND       (1 << 10)  /* R: run the game backward while held */
 
 bool platform_input_init(void);
 void platform_input_shutdown(void);

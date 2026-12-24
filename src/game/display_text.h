@@ -370,4 +370,9 @@ void set_text_pixel_position(uint16_t row, uint16_t pixel_pos);
 #define TRIANGLE_TILE_SMALL 0x3C15
 #define TRIANGLE_TILE_CLEAR 0xBC11
 
+#ifdef EB_REWIND
+#include "core/state_dump.h"
+StateBlock redux_moonside_block(void);
+#endif
+
 #endif /* GAME_DISPLAY_TEXT_H */

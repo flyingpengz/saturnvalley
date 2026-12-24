@@ -185,6 +185,12 @@ static bool party_changed(void) {
     return false;
 }
 
+#ifdef EB_REWIND
+StateBlock redux_battle_party_block(void) {
+    return (StateBlock){&party, sizeof(party)};
+}
+#endif
+
 void redux_battle_party_reset(void) {
     party.loaded = 0;
     party.raised = 0;
