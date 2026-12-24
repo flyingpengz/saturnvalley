@@ -85,7 +85,8 @@ jobs:
           # A blank file of the right size: setup must start and turn it down
           head -c 3145728 /dev/zero >"$HOME/Library/Application Support/SaturnValley/SaturnValley/blank.sfc"
           "$app/Contents/MacOS/SaturnValley" >build/mac/setup.log 2>&1 &
-          sleep 25
+          sleep 23
+          open "$app" && sleep 2 # to the front, for the picture
           screencapture -x build/mac/bad-rom.png
           pkill SaturnValley || true
           cat build/mac/setup.log
