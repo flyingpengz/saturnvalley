@@ -1535,8 +1535,8 @@ static ImVec2 draw_tab_list(void) {
         tabs_focused = true;
         if (refocus || appearing)
             continue;
-        /* Coming from the page or the buttons below: back to the tab that is open */
-        if (!from_tabs && i != current_tab && !pressed) {
+        /* Coming from the page or the buttons below: back to the tab that is open, unless a click or a tap is on it */
+        if (!from_tabs && i != current_tab && !pressed && !ImGui::IsItemActive()) {
             focus_tabs = true;
             continue;
         }
