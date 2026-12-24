@@ -497,6 +497,7 @@ bool platform_video_init(void) {
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
     qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
+    qol_run_speed = settings_run_percent();
     apply_cheats();
     env = getenv("EB_SMOOTH_CAMERA_PROFILE");
     smooth_profile = env && env[0] && strcmp(env, "0") != 0;
@@ -914,6 +915,10 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_SKIP_REMINDER_CALLS) {
         qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
+        return;
+    }
+    if (id == SETTING_RUN_SPEED) {
+        qol_run_speed = settings_run_percent();
         return;
     }
     if (id == SETTING_ENDLESS_RUN) {

@@ -303,7 +303,7 @@ choose. Effects can be combined, and each game remembers its own.
 - **Miniature** blurs the top and bottom while you walk, so towns look like models.
   It waits while text, a menu or a battle is on screen.
 
-**F1 > Enhancements** has optional conveniences. Run button, Context action and
+**F1 > Enhancements** has optional conveniences. Run button, Run speed, Context action and
 Start pauses are in **F1 > Controls**. All but Start pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
@@ -313,6 +313,8 @@ own: hold Y (keyboard V) to run, and A talks and checks.
 - **Run button** defaults to Off. Choose Hold or Toggle in F1 > Controls.
   Use Left Shift or the left trigger. Toggle keeps you running
   until the next press. The game remembers the setting between sessions.
+- **Run speed**, in F1 > Controls, sets how fast running is, from 1.25x to 3x walking speed.
+  Normal is 2x in EarthBound and 1.5x in Redux. In EarthBound it needs Run button to be on.
 - **Fast Forward** appears in the upper right while fast-forward is active.
 - **Faster text** shows dialogue at once.
 - **Finish text** lets you press A or B while text is appearing to show the rest

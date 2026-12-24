@@ -1,6 +1,7 @@
 #include "game/qol.h"
 
 bool qol_run_held;
+int qol_run_speed;
 bool qol_faster_text;
 bool qol_finish_text;
 bool qol_endless_run;

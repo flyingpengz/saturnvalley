@@ -38,6 +38,7 @@ typedef enum {
     SETTING_STICK_SENSITIVITY, /* 1..9: how little of a push the left stick needs */
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
     SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
+    SETTING_RUN_SPEED,       /* 0 normal, then settings_run_percent() */
     SETTING_ENDLESS_RUN,     /* bool QOL, Redux only: running uses no stamina */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_FINISH_TEXT,     /* bool QOL: a press prints the rest of the page at once */
@@ -141,6 +142,8 @@ void settings_set_redux(bool on);
 bool settings_used(SettingId id);
 
 int settings_get(SettingId id);
+/* Run speed as qol_run_speed has it */
+int settings_run_percent(void);
 /* Clamp, store, save the file (unless headless) and apply the change. */
 void settings_set(SettingId id, int value);
 /* Store without saving or applying (command-line overrides for one run). */

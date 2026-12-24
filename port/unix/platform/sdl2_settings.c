@@ -19,6 +19,7 @@ static const char *const touch_opacity_choices[] = {"Faint", "Normal", "Solid"};
 #endif
 static const char *const exp_choices[] = {"Normal", "2x", "4x", "8x"};
 static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
+static const char *const run_speed_choices[] = {"Normal", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x"};
 static const char *const scaling_choices[SCALING_COUNT] = {
     "Sharp (fill screen)", "Integer only", "Nearest",
 };
@@ -112,6 +113,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
     [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Controls", SETTING_ENUM, 0, 0, 2, run_choices,
                             "Hold Run to move faster, or toggle running with each press."},
+    [SETTING_RUN_SPEED] = {"gameplay.run_speed", "Run speed", "Controls", SETTING_ENUM, 0, 0, 6, run_speed_choices,
+                           "How fast running is next to walking. Normal is 2x in EarthBound and 1.5x in Redux."},
     [SETTING_ENDLESS_RUN] = {"gameplay.endless_run", "Endless running", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                              "Run for as long as you like. The party never gets tired."},
     [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
@@ -201,6 +204,11 @@ int settings_get(SettingId id) {
     if ((unsigned)id >= SETTING_COUNT)
         return 0;
     return settings_used(id) ? values[id] : infos[id].def;
+}
+
+int settings_run_percent(void) {
+    static const int percent[] = {0, 125, 150, 175, 200, 250, 300};
+    return percent[settings_get(SETTING_RUN_SPEED)];
 }
 
 static int clamp(SettingId id, int v) {

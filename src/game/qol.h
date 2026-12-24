@@ -9,8 +9,12 @@
  * (port/unix/platform/sdl2_settings.c); the game reads them where needed. */
 
 /* Run button: the bound Run key or pad button is held this frame and the
- * option is on. Doubles the normal walking step. */
+ * option is on. Doubles the normal walking step, or see below. */
 extern bool qol_run_held;
+
+/* How fast running is, in percent of walking, for the run button and Redux's
+ * own run. 0 is each one's own speed: 200 and 150. */
+extern int qol_run_speed;
 
 /* Faster text: print dialogue text at once instead of letter by letter. */
 extern bool qol_faster_text;

@@ -1132,6 +1132,10 @@ static int32_t apply_speed_modifier(int32_t speed, uint32_t modifier) {
     return asr8_int32(product);
 }
 
+/* How much of a step the next one is, for a run that isn't a whole number of steps */
+#define WHOLE_STEP 0x00010000
+static uint32_t step_part = WHOLE_STEP;
+
 static int32_t adjust_position(int16_t direction, uint16_t surface_flags,
                                int32_t pos, const int32_t *speeds) {
     uint16_t ws = game_state.walking_style;
@@ -1153,8 +1157,10 @@ static int32_t adjust_position(int16_t direction, uint16_t surface_flags,
     } else if (redux_menus()) {
         /* run_patch.ccs and fast_terrain.ccs: running replaces the skip
          * sandwich's speed and works with every walking style. The run button
-         * option below has its own speed and uses no stamina. */
-        delta = redux_running() && !qol_run_held ? apply_speed_modifier(speed, SKIP_SANDWICH_SPEED) : speed;
+         * option below has its own speed and uses no stamina. So does the run
+         * speed option while walking normally: it adds steps. */
+        const bool own_speed = qol_run_speed && ws == WALKING_STYLE_NORMAL;
+        delta = redux_running() && !qol_run_held && !own_speed ? apply_speed_modifier(speed, SKIP_SANDWICH_SPEED) : speed;
     } else if ((game_state.party_status & 0xFF) == 3 && ws == 0) {
         /* Skip sandwich active + NORMAL walking style: speed * 1.5
          * (assembly @UNKNOWN8, lines 113-153) */
@@ -1163,6 +1169,9 @@ static int32_t adjust_position(int16_t direction, uint16_t surface_flags,
         /* Normal case: raw speed (assembly @UNKNOWN13, lines 154-173) */
         delta = speed;
     }
+
+    if (step_part != WHOLE_STEP)
+        delta = apply_speed_modifier(delta, step_part);
 
     /* ADD_INT_ASSIGN wraps the fixed-point position modulo 32 bits. */
     uint32_t result_bits = (uint32_t)pos + (uint32_t)delta;
@@ -1595,6 +1604,27 @@ static bool step_leader(int16_t direction) {
     return can_move != 0;
 }
 
+/* QOL run: more steps while walking normally (not in demos, on stairs, ladders,
+ * the bicycle or while locked by a scene). Several checked steps, not one long
+ * one, which can jump past the edge of a wall or slide into it. */
+static void run_on(int16_t direction) {
+    if (game_state.walking_style != WALKING_STYLE_NORMAL || ow.demo_frames_left)
+        return;
+    int percent = 100;
+    if (qol_run_held)
+        percent = qol_run_speed ? qol_run_speed : 200;
+    else if (qol_run_speed && redux_running() && !(game_state.trodden_tile_type & 0x0C))
+        percent = qol_run_speed; /* Redux only walks in water */
+    for (int more = percent - 100; more > 0; more -= 100) {
+        step_part = more >= 100 ? WHOLE_STEP : (uint32_t)more * WHOLE_STEP / 100;
+        const bool moved = step_leader(direction);
+        step_part = WHOLE_STEP;
+        /* A door, a ladder or a battle can begin on the way */
+        if (!moved || game_state.walking_style != WALKING_STYLE_NORMAL)
+            return;
+    }
+}
+
 /*
  * update_overworld_player_input — handle d-pad movement for normal walking.
  *
@@ -1673,12 +1703,8 @@ static void update_overworld_player_input(void) {
     /* Lines 105-225: Take the step. */
     if (!step_leader(direction)) {
         game_state.leader_moved = 0;
-    } else if (qol_run_held && game_state.walking_style == WALKING_STYLE_NORMAL && !ow.demo_frames_left) {
-        /* QOL run button: a second step while walking normally (not in demos,
-         * on stairs, ladders, the bicycle or while locked by a scene). Two
-         * checked steps, not one long one, which can jump past the edge of a
-         * wall or slide into it. */
-        step_leader(direction);
+    } else {
+        run_on(direction);
     }
 
     /* Some Redux scenes end without closing their cutscene bars, such as
