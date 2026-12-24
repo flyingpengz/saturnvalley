@@ -3,7 +3,7 @@ namespace {
 /* PAGE_RANDOM: New adventure, Enter a code, the adventures so far, Back */
 enum { RANDOM_NEW, RANDOM_ENTER, RANDOM_SAVED, RANDOM_VIEW = 4 };
 /* PAGE_RANDOM_NEW: two columns with every kind and All of them, then one row with the rest */
-enum { NEW_ALL = RANDOM_KINDS, NEW_GAME, NEW_START, NEW_BACK, NEW_ROWS, NEW_LINES = (NEW_ALL + 1) / 2 };
+enum { NEW_ALL = RANDOM_KINDS, NEW_GAME, NEW_CAVE, NEW_START, NEW_BACK, NEW_ROWS, NEW_LINES = (NEW_ALL + 1) / 2 };
 static_assert(NEW_LINES * 2 == NEW_ALL + 1, "both columns are full");
 /* PAGE_RANDOM_CODE: one row for each letter, then these */
 enum { CODE_LETTERS = RANDOMIZER_LETTERS, CODE_START = CODE_LETTERS, CODE_BACK, CODE_ROWS };
@@ -37,7 +37,7 @@ SDL_Rect random_item(int page, int row) {
     }
     if (page == PAGE_RANDOM_NEW) {
         if (row < NEW_GAME) return {10 + 119*(row / NEW_LINES), 41 + 15*(row % NEW_LINES), 117, 15};
-        const int x[] = {10, 129, 188, 246};
+        const int x[] = {10, 76, 149, 198, 246};
         return {x[row - NEW_GAME], 164, x[row - NEW_GAME + 1] - x[row - NEW_GAME] - 1, 16};
     }
     if (row < CODE_LETTERS) return {24 + 16*row + 8*(row/4), 78, 16, 48};
@@ -47,15 +47,20 @@ SDL_Rect random_item(int page, int row) {
 /* Where the arrows go on the page with two columns */
 int random_step(int row, int move, int slide) {
     if (row >= NEW_GAME) {
-        if (slide) return NEW_GAME + (row - NEW_GAME + slide + 3) % 3;
+        if (slide) return NEW_GAME + (row - NEW_GAME + slide + 4) % 4;
         if (!move) return row;
-        const int column = row > NEW_GAME ? NEW_LINES : 0;
+        const int column = row >= NEW_START ? NEW_LINES : 0;
         return column + (move < 0 ? NEW_LINES - 1 : 0);
     }
     if (slide) return (row + NEW_LINES) % (NEW_LINES * 2);
     const int line = row % NEW_LINES + move;
     if (line < 0 || line >= NEW_LINES) return row < NEW_LINES ? NEW_GAME : NEW_START;
     return row + move;
+}
+
+const char *random_way_name(int cave) {
+    static const char *const names[CAVE_LENGTHS] = {"Story", "Short cave", "Medium cave", "Long cave"};
+    return names[cave];
 }
 
 /* How many kinds have each style */
@@ -87,11 +92,18 @@ void random_cycle(RandomizerOptions *o, int row) {
     else SDL_memset(o->style, next, sizeof(o->style));
 }
 
-/* "4 fair, 2 chaos, 9 off" */
+/* "Long cave, 4 fair, 2 chaos, 9 off" */
 void random_describe(const RandomizerOptions &o, char *out, size_t size) {
     const int all = random_all(o);
+    if (o.cave) {
+        SDL_snprintf(out, size, "%s%s", random_way_name(o.cave), all == RANDOM_OFF ? "" : ", ");
+        if (all == RANDOM_OFF) return;
+        const size_t used = SDL_strlen(out);
+        out += used;
+        size -= used;
+    }
     if (all >= 0) {
-        SDL_snprintf(out, size, "Everything: %s", all == RANDOM_CHAOS ? "chaos" : all ? "fair" : "off");
+        SDL_snprintf(out, size, o.cave ? "everything: %s" : "Everything: %s", all == RANDOM_CHAOS ? "chaos" : all ? "fair" : "off");
         return;
     }
     int tally[RANDOM_STYLES];
@@ -145,14 +157,20 @@ void random_status(int page, int row, bool redux_ready, char *out, size_t size) 
             if (randomizer_parse(code, &o) && (redux_ready || !o.redux)) return random_describe(o, out, size);
             text = "This one needs MaternalBound Redux";
         } else {
-            text = row == RANDOM_NEW ? "The same story, with things moved around" :
+            text = row == RANDOM_NEW ? "Shuffle the story, or explore the Ancient Cave" :
                    row == RANDOM_ENTER ? "Play the same adventure as a friend" : "";
         }
     } else if (page == PAGE_RANDOM_NEW) {
+        static const char *const caves[CAVE_LENGTHS] = {
+            "The usual story, from the beginning", "No story: 3 floors of shuffled rooms, then Giygas",
+            "No story: 6 floors of shuffled rooms, then Giygas", "No story: 9 floors of shuffled rooms, then Giygas"};
         text = row < NEW_ALL ? random_kind_help(row, randoms.next.style[row]) :
                row == NEW_ALL ? "Change every one at once" :
                row == NEW_GAME ? randoms.both ? "Which game to shuffle" : "Redux isn't set up yet" :
-               row == NEW_START ? random_any(randoms.next) ? "The story can always be finished" : "Turn something on first" : "";
+               row == NEW_CAVE ? caves[randoms.next.cave] :
+               row != NEW_START ? "" :
+               randoms.next.cave ? "Every cave can be finished" :
+               random_any(randoms.next) ? "The story can always be finished" : "Turn something on first";
     } else if (row != CODE_BACK) {
         text = random_code_problem(redux_ready, &o);
         if (!text) return random_describe(o, out, size);
@@ -223,7 +241,10 @@ void random_open(bool redux_ready) {
     picked = true;
     RandomizerOptions last;
     const uint8_t usual[] = {RANDOM_PRESENTS, RANDOM_SHOPS, RANDOM_DROPS, RANDOM_ENEMIES};
-    if (randoms.count && randomizer_parse(randoms.saved[0], &last)) SDL_memcpy(randoms.next.style, last.style, sizeof(last.style));
+    if (randoms.count && randomizer_parse(randoms.saved[0], &last)) {
+        SDL_memcpy(randoms.next.style, last.style, sizeof(last.style));
+        randoms.next.cave = last.cave;
+    }
     else for (uint8_t kind : usual) randoms.next.style[kind] = RANDOM_FAIR;
 }
 } // namespace

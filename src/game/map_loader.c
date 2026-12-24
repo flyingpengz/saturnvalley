@@ -17,6 +17,7 @@
  */
 
 #include "game/map_loader.h"
+#include "game/ancient_cave.h"
 #include "game/variant.h"
 #include "core/viewport.h"
 #include "core/memory.h"
@@ -519,6 +520,9 @@ static void replace_block(uint16_t dest_block, uint16_t src_block) {
  *
  * tileset_id: tileset index (0-19). */
 static void load_map_block_event_changes(uint16_t tileset_id) {
+    /* The Ancient Cave is planned on the plain map: with the story switched off, a ladder that
+     * only appears once a boss is beaten would never come. */
+    if (ancient_cave_active) return;
     if (!event_control_ptr_table_data || !tile_event_data) return;
     if (tileset_id >= NUM_TILESETS) return;
     if (event_control_ptr_table_size < NUM_TILESETS * 2) return;

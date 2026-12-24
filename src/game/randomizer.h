@@ -36,10 +36,12 @@ typedef enum {
     RANDOM_KINDS
 } RandomizerKind;
 enum { RANDOM_OFF, RANDOM_FAIR, RANDOM_CHAOS, RANDOM_STYLES };
+enum { CAVE_NONE, CAVE_SHORT, CAVE_MEDIUM, CAVE_LONG, CAVE_LENGTHS };
 
 typedef struct {
     uint32_t seed;               /* below RANDOMIZER_SEEDS */
     uint8_t style[RANDOM_KINDS]; /* off, fair or chaos */
+    uint8_t cave;                /* the Ancient Cave: none, short, medium or long */
     bool redux;                  /* the game the code is for */
 } RandomizerOptions;
 

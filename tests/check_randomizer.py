@@ -75,12 +75,13 @@ KNOWN = {"earthbound": "df537bf1b3a39622", "redux": "371e51567cf01326"}
 
 
 class Options(ctypes.Structure):
-    _fields_ = [("seed", ctypes.c_uint32), ("style", ctypes.c_uint8 * len(KINDS)), ("redux", ctypes.c_bool)]
+    _fields_ = [("seed", ctypes.c_uint32), ("style", ctypes.c_uint8 * len(KINDS))]
+    _fields_ += [("cave", ctypes.c_uint8), ("redux", ctypes.c_bool)]
 
 
 def options(seed, redux, style=OFF, **styles):
     """Every kind in one style, except the ones named."""
-    return Options(seed, (ctypes.c_uint8 * len(KINDS))(*(styles.get(k, style) for k in KINDS)), redux)
+    return Options(seed, (ctypes.c_uint8 * len(KINDS))(*(styles.get(k, style) for k in KINDS)), 0, redux)
 
 
 class Table(ctypes.Structure):
@@ -412,6 +413,7 @@ def check_codes(library):
     slips = 0
     for _ in range(20000):
         a = options(rng.randrange(SEEDS), rng.random() < 0.5, **{k: rng.randrange(3) for k in KINDS})
+        a.cave = rng.randrange(4)
         lib.randomizer_code(ctypes.byref(a), out)
         code = out.value.decode()
         assert re.fullmatch(f"{letter}{{4}}-{letter}{{4}}-{letter}{{4}}", code), code
@@ -428,9 +430,9 @@ def check_codes(library):
 
 def build():
     library = str(Path(tempfile.mkdtemp(prefix="randomizer-")) / "randomizer.so")
-    source = ROOT / "src/game/randomizer.c"
+    sources = [ROOT / "src/game/randomizer.c", ROOT / "src/game/ancient_cave.c"]
     command = [os.environ.get("CC", "cc"), "-O2", "-Wall", "-Wextra", "-Werror", "-std=gnu11", "-shared", "-fPIC"]
-    subprocess.run([*command, f"-I{ROOT}/src", source, "-o", library], check=True)  # noqa: S603
+    subprocess.run([*command, f"-I{ROOT}/src", *sources, "-o", library], check=True)  # noqa: S603
     return library
 
 

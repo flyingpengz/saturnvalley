@@ -4,6 +4,7 @@
 #include "sdl2_profile.h"
 #include "data/asset_pack.h"
 #include "data/assets.h"
+#include "game/ancient_cave.h"
 #include "platform/platform.h"
 #include <SDL.h>
 #include <dirent.h>
@@ -42,6 +43,59 @@ bool randomizer_begin(const char *code) {
     snprintf(spoilers, sizeof(spoilers), "%.900s/spoilers.txt", folder);
     return true;
 }
+
+#ifdef EB_RUNTIME_ASSETS
+/* Swaps the map's doors and enemies for those of the Ancient Cave */
+static bool dig_cave(RandomizerTables *t, CavePlan *plan) {
+    enum { TABLES = sizeof(CaveTables) / sizeof(RandomizerTable) };
+    /* In the order of CaveTables, with the room each one needs to grow */
+    static const struct { int id; bool changes; size_t room; } sources[] = {
+        {ASSET_MAPS_TILES_CHUNK_01_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_02_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_03_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_04_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_05_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_06_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_07_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_08_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_09_BIN, false, 0},
+        {ASSET_MAPS_TILES_CHUNK_10_BIN, false, 0},
+        {ASSET_DATA_GLOBAL_MAP_TILESETPALETTE_DATA_BIN, false, 0},
+        {ASSET_DATA_TILESET_TABLE_BIN, false, 0},
+        {ASSET_DATA_MAP_COLLISION_POINTERS_BLOB_BIN, false, 0},
+        {ASSET_DATA_MAP_COLLISION_ARRANGEMENT_TABLE_BIN, false, 0},
+        {ASSET_DATA_SPRITE_PLACEMENT_PTR_TABLE_BIN, false, 0},
+        {ASSET_DATA_SPRITE_PLACEMENT_TABLE_BIN, false, 0},
+        {ASSET_MAPS_DOOR_POINTER_TABLE_BIN, false, 0},
+        {ASSET_MAPS_DOOR_CONFIG_TABLE_BIN, true, 0},
+        {ASSET_MAPS_DOOR_DATA_BIN, true, CAVE_DOOR_ROOM},
+        {ASSET_DATA_MAP_ENEMY_PLACEMENT_BIN, true, 0},
+    };
+    _Static_assert(SDL_arraysize(sources) == TABLES, "one source for each table");
+    union {
+        CaveTables named;
+        RandomizerTable all[TABLES];
+    } map;
+    bool ok = true;
+    for (int i = 0; i < TABLES; i++) {
+        const size_t size = ASSET_SIZE(sources[i].id);
+        map.all[i] = (RandomizerTable){(uint8_t *)ASSET_DATA(sources[i].id), size};
+        if (!sources[i].changes)
+            continue;
+        map.all[i].data = malloc(size + sources[i].room);
+        if (map.all[i].data)
+            memcpy(map.all[i].data, ASSET_DATA(sources[i].id), size);
+        else
+            ok = false;
+    }
+    ok = ok && ancient_cave_build(&active, t, &map.named, plan);
+    for (int i = 0; i < TABLES; i++)
+        if (sources[i].changes && (!ok || !asset_pack_override(sources[i].id, map.all[i].data, map.all[i].size)))
+            free(map.all[i].data);
+    ancient_cave_active = ok;
+    return ok;
+}
+#endif
 
 bool randomizer_apply(void) {
 #ifdef EB_RUNTIME_ASSETS
@@ -83,11 +137,15 @@ bool randomizer_apply(void) {
             ok = false;
     }
     ok = ok && randomizer_shuffle(&active, &t.named);
+    CavePlan plan = {0};
+    if (ok && active.cave)
+        ok = dig_cave(&t.named, &plan);
     FILE *f = ok ? fopen(spoilers, "w") : NULL;
     if (f) {
-        randomizer_spoilers(f, &active, &before.named, &t.named);
+        randomizer_spoilers(f, &active, &before.named, &t.named, &plan);
         fclose(f);
     }
+    free(plan.doors);
     for (int i = 0; i < TABLES; i++)
         if (sources[i].changes && (!ok || !asset_pack_override(sources[i].id, t.all[i].data, t.all[i].size)))
             free(t.all[i].data);

@@ -2664,6 +2664,8 @@ typedef enum {
                              * root's initial phase + the game-over "Continue" reboot target. */
     OWP_BOOT_AWAIT,         /* boot stage 3: after INIT_INTRO pops back, overworld_boot() then
                              * -> OWP_RENDER in the same step (no yield = no Ness-flash). */
+    OWP_CAVE_CREDITS,       /* Ancient Cave: after the cast scene -> credits */
+    OWP_CAVE_OVER,          /* Ancient Cave: after the credits -> reboot to the title */
     OWP_RENDER_FLUSH,       /* resume after a parked actionscript frame's child popped:
                              * update_screen + update_swirl_effect -> OWP_POST_TOP. */
     OWP_BOOT_FLUSH,         /* resume after the boot actionscript frame parked (rare —

@@ -38,7 +38,7 @@ first time you start. No ROM is included.
 - **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
 - **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
   in either game, each as much as you like, and share a code so a friend can play
-  the same adventure.
+  the same adventure. The **Ancient Cave** turns the whole map into one maze.
 - **Museum.** Browse the characters, objects and battle art of both games, and
   play their music.
 - **Optional extras.** A run button, faster text, fast-forward, one-button talk

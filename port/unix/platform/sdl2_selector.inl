@@ -436,14 +436,15 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             const bool on = row == i;
             const int style = i < NEW_ALL ? next.style[i] : random_all(next);
             if (on) highlight(r, 0, fill);
-            if (i >= NEW_START) {
-                label(i == NEW_START ? "Start" : "Back", r.x + r.w/2.f, r.y, 16, on ? picked : ink);
+            if (i >= NEW_GAME) {
+                label(i == NEW_GAME ? next.redux ? "Redux" : "EarthBound" : i == NEW_CAVE ? random_way_name(next.cave) :
+                      i == NEW_START ? "Start" : "Back", r.x + r.w/2.f, r.y, 16, on ? picked : ink);
                 continue;
             }
-            label(i == NEW_GAME ? "Game" : i == NEW_ALL ? "All of them" : randomizer_kind_name((RandomizerKind)i),
-                  r.x+4, r.y - (i < NEW_GAME ? .5f : 0), 16, on ? picked : ink, 0);
-            label(i == NEW_GAME ? next.redux ? "Redux" : "EarthBound" : random_style_name(style), r.x+r.w-4, r.y - (i < NEW_GAME ? .5f : 0), 16,
-                  on ? picked : i == NEW_GAME ? ink : style == RANDOM_CHAOS && !contrast ? gold : style ? ink : quiet, 1);
+            label(i == NEW_ALL ? "All of them" : randomizer_kind_name((RandomizerKind)i),
+                  r.x+4, r.y - .5f, 16, on ? picked : ink, 0);
+            label(random_style_name(style), r.x+r.w-4, r.y - .5f, 16,
+                  on ? picked : style == RANDOM_CHAOS && !contrast ? gold : style ? ink : quiet, 1);
         }
         dl->AddRectFilled(l.at(12,162), l.at(244,163), quiet);
         random_status(page, row, native, random_line, sizeof(random_line));
@@ -1051,10 +1052,13 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 } else if (confirm && row == NEW_GAME) {
                     randoms.next.redux = randoms.both && !randoms.next.redux;
                     cue = randoms.both ? 122 : 125;
+                } else if (confirm && row == NEW_CAVE) {
+                    randoms.next.cave = (uint8_t)((randoms.next.cave + 1) % CAVE_LENGTHS);
+                    cue = 122;
                 } else if (confirm && row < NEW_GAME) {
                     random_cycle(&randoms.next, row);
                     cue = 122;
-                } else if (confirm && !random_any(randoms.next)) {
+                } else if (confirm && !randoms.next.cave && !random_any(randoms.next)) {
                     cue = 125;
                 } else if (confirm) {
                     char code[RANDOMIZER_CODE_SIZE];

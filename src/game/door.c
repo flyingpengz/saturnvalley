@@ -17,6 +17,7 @@
  */
 
 #include "game/door.h"
+#include "game/ancient_cave.h"
 
 #include "core/math.h"
 #include "include/binary.h"
@@ -1362,6 +1363,10 @@ StepResult mode_step_teleport_to(ModeState *ms) {
             uint16_t x_pixels = dest->x_coord * 8;
             uint16_t y_pixels = dest->y_coord * 8;
             uint8_t  raw_direction = dest->direction;
+            if (ancient_cave_teleport(st->dest_id) == CAVE_STAY) {
+                x_pixels = game_state.leader_x_coord;
+                y_pixels = game_state.leader_y_coord;
+            }
             /* Direction: AND #$007F, DEC (lines 80-82). */
             uint16_t direction_param = (uint16_t)((raw_direction & 0x7F) - 1);
 

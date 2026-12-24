@@ -2,7 +2,10 @@
  * text. Names of items, enemies and sprites come from the player's own game. */
 #include "sdl2_randomizer.h"
 #include "sdl2_museum.h"
+#include "data/asset_pack.h"
+#include "data/assets.h"
 #include <SDL.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum {
@@ -266,8 +269,98 @@ static void songs(FILE *f, const RandomizerTables *before, const RandomizerTable
     }
 }
 
+enum { MUSIC_LISTS = 0x5A39 }; /* where overworld_event_music starts in its bank */
+
+/* What a part of the map sounds like tells best where it is */
+static void sounds_like(const RandomizerTables *before, bool redux, unsigned x, unsigned y, char out[NAME]) {
+    const uint8_t *zones = ASSET_DATA(ASSET_DATA_PER_SECTOR_MUSIC_BIN);
+    const uint8_t *lists = ASSET_DATA(ASSET_DATA_OVERWORLD_EVENT_MUSIC_PTR_TABLE_BIN);
+    const size_t sector = y / 16 * 32 + x / 32;
+    SDL_strlcpy(out, "Somewhere", NAME);
+    if (sector >= ASSET_SIZE(ASSET_DATA_PER_SECTOR_MUSIC_BIN))
+        return;
+    const size_t zone = zones[sector];
+    if (zone * 2 + 2 > ASSET_SIZE(ASSET_DATA_OVERWORLD_EVENT_MUSIC_PTR_TABLE_BIN))
+        return;
+    size_t at = (get16(lists + zone * 2) & 0x7FFF) - MUSIC_LISTS;
+    while (at + 4 <= before->music.size && get16(before->music.data + at))
+        at += 4; /* songs for later in the story */
+    if (at + 4 <= before->music.size && before->music.data[at + 2])
+        museum_song_name(before->music.data[at + 2], redux, out);
+}
+
+/* The way through the Ancient Cave: which door to take in every room */
+static void cave(FILE *f, const RandomizerTables *before, const RandomizerTables *after, bool redux,
+                 const CavePlan *plan) {
+    const int count = plan->door_count;
+    int *from = malloc((size_t)count * sizeof(int)), *queue = malloc((size_t)count * sizeof(int));
+    int *way = malloc((size_t)count * sizeof(int));
+    title(f, "The way through the Ancient Cave");
+    fprintf(f, "Rooms go by the music they have in the normal game. Up, down, left and right\n"
+               "are from where you come in.\n");
+    int here = -1; /* the door the party came in by */
+    unsigned room = plan->start_room;
+    unsigned x = get16(before->start.data), y = get16(before->start.data + 2);
+    for (int floor = 0; floor < plan->floors && from && queue && way; floor++) {
+        const bool last = floor + 1 == plan->floors;
+        char boss[NAMES_LINE] = "Giygas";
+        if (!last)
+            group_name(after, plan->bosses[floor], boss);
+        fprintf(f, "\nFloor %d, %s at the end\n", floor + 1, boss);
+        /* Breadth first over the doors, up to the one that waits for the boss */
+        int head = 0, tail = 0, goal = -1;
+        for (int i = 0; i < count; i++)
+            from[i] = -2;
+        for (int i = 0; i < count; i++) {
+            if (plan->doors[i].room == room && plan->doors[i].leads >= 0 && plan->doors[i].floor == floor) {
+                from[i] = -1;
+                queue[tail++] = i;
+            }
+        }
+        while (head < tail && goal < 0) {
+            const int door = queue[head++];
+            const CaveDoor *out = &plan->doors[plan->doors[door].leads];
+            if (last ? out->room == plan->last_room : plan->doors[door].boss == floor + 1) {
+                goal = door;
+                break;
+            }
+            if (plan->doors[door].boss)
+                continue;
+            for (int i = 0; i < count; i++) {
+                if (from[i] == -2 && plan->doors[i].room == out->room && plan->doors[i].leads >= 0) {
+                    from[i] = door;
+                    queue[tail++] = i;
+                }
+            }
+        }
+        int steps = 0;
+        for (int i = goal; i >= 0; i = from[i])
+            way[steps++] = i;
+        while (steps--) {
+            const CaveDoor *door = &plan->doors[way[steps]];
+            char place[NAME];
+            if (here >= 0) {
+                x = plan->doors[here].x;
+                y = plan->doors[here].y;
+            }
+            const int right = door->x - (int)x, down = door->y - (int)y;
+            const int far = SDL_max(SDL_abs(right), SDL_abs(down));
+            const char *const up_down = SDL_abs(down) * 3 < far ? "" : down < 0 ? "up" : "down";
+            const char *const side = SDL_abs(right) * 3 < far ? "" : right < 0 ? "left" : "right";
+            sounds_like(before, redux, door->x, door->y, place);
+            fprintf(f, "  %s: %s%s%s%s\n", place, far < 3 ? "back" : up_down, *up_down && *side ? " and " : "",
+                    far < 3 ? "" : side, far > 48 ? ", far" : "");
+            here = door->leads;
+            room = plan->doors[here].room;
+        }
+    }
+    free(from);
+    free(queue);
+    free(way);
+}
+
 void randomizer_spoilers(FILE *f, const RandomizerOptions *o, const RandomizerTables *before,
-                         const RandomizerTables *after) {
+                         const RandomizerTables *after, const CavePlan *plan) {
     static const char *const styles[] = {"off", "fair", "chaos"};
     char code[RANDOMIZER_CODE_SIZE];
     const uint8_t *on = o->style;
@@ -275,9 +368,13 @@ void randomizer_spoilers(FILE *f, const RandomizerOptions *o, const RandomizerTa
     fprintf(f, "SaturnValley randomizer %s\n%s\n\nEverything below is a spoiler.\n", code,
             o->redux ? "MaternalBound Redux" : "EarthBound");
     title(f, "Choices");
+    static const char *const caves[] = {"off", "short", "medium", "long"};
+    fprintf(f, "Ancient Cave: %s\n", caves[o->cave]);
     for (int i = 0; i < RANDOM_KINDS; i++)
         fprintf(f, "%s: %s\n", randomizer_kind_name((RandomizerKind)i), styles[on[i]]);
-    if (on[RANDOM_START]) {
+    if (o->cave)
+        cave(f, before, after, o->redux, plan);
+    if (on[RANDOM_START] || o->cave) {
         title(f, "Ness starts with");
         fprintf(f, "$%u\n", get16(after->start.data + 4));
         for (int i = 10; i < 20; i++)
@@ -290,7 +387,7 @@ void randomizer_spoilers(FILE *f, const RandomizerOptions *o, const RandomizerTa
         growth(f, before, after);
     if (on[RANDOM_PSI])
         abilities(f, after);
-    if (on[RANDOM_PRESENTS])
+    if (on[RANDOM_PRESENTS] || o->cave)
         presents(f, after);
     if (on[RANDOM_SHOPS] || on[RANDOM_PRICES])
         stock(f, after);

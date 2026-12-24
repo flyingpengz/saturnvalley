@@ -139,6 +139,19 @@ things moved around. Each kind of thing can be **Off**, **Fair** or **Chaos**, a
 The items the story asks for never move, bosses stay in their places, and the last battle
 is not touched, so the story can always be finished.
 
+#### Ancient Cave
+
+**Randomizer > New adventure** has a second way to play, instead of the story. **Short cave**,
+**Medium cave** and **Long cave** turn the whole map into one maze of 3, 6 or 9 floors. Every door
+leads somewhere else. All four friends are together from the start, enemies get stronger
+on each floor, and a sanctuary boss guards the way to the next one. Giygas waits at the end.
+
+- Going back through a door takes you back to where you came from.
+- Shops, hotels, doctors, cash machines and phones work. Call Dad to save.
+- Hotels put you back in the lobby. PSI Teleport is off.
+- Everything in the table above can be shuffled as well.
+- Stuck? The file under **F1 > More > Spoilers** lists the way through, room by room.
+
 Every adventure has a code such as `0000-1000-490F`. A friend can type or paste it in
 **Randomizer > Enter a code** to play the same one. The code holds the choices too.
 F1 > More shows the code of the adventure you are playing. Mods load before

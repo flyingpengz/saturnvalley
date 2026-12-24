@@ -1,34 +1,16 @@
-#include "game/randomizer.h"
+#include "game/randomizer_internal.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 enum {
-    ITEM_SIZE = 39, ITEM_TYPE = 25, ITEM_COST = 26,
-    NPC_SIZE = 17, NPC_GIFT = 13, NPC_IS_PRESENT = 2,
-    ENEMY_SIZE = 94, ENEMY_NAME = 1, ENEMY_ART = 28, ENEMY_SPRITE = 30, ENEMY_RUN = 32, ENEMY_HP = 33,
-    ENEMY_EXP = 37, ENEMY_MONEY = 41, ENEMY_PALETTE = 53, ENEMY_LEVEL = 54, ENEMY_MUSIC = 55,
-    ENEMY_OFFENSE = 56, ENEMY_DEFENSE = 58, ENEMY_SPEED = 60, ENEMY_BOSS = 86, ENEMY_DROP = 88,
-    STORE_SIZE = 7, GROUP_SIZE = 8, GROUP_FLEE = 4,
-    START_SIZE = 20, START_MONEY = 4, START_ITEMS = 10,
+    STORE_SIZE = 7, GROUP_FLEE = 4,
     GROWTH_CHARS = 4, GROWTH_STATS = 7,
     PSI_SIZE = 15, PSI_LEVELS = 6, PSI_CHARS = 3, PSI_TELEPORT = 17,
     BACKGROUND_SIZE = 4, SONG_SIZE = 4, SONG_TRACK = 2,
     SPRITE_HEADER = 9, WALKER_SIZE = SPRITE_HEADER + 16, HERO_SIZE = SPRITE_HEADER + 32,
-    MONEY = 256, /* a present holding this or more has that many dollars in it */
-    FIRST_STORY_GROUP = 431, /* from here on battles are started by the story */
 };
-#define GROUPS_ROM_BASE 0xD0D52Du
-#define PLACEMENTS_ROM_BASE 0xD0BBACu
 #define SPRITES_ROM_LOWORD 0x1A7Fu
-
-static unsigned get16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
-static void put16(uint8_t *p, unsigned v) {
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-}
-static uint32_t get32(const uint8_t *p) { return get16(p) | (uint32_t)get16(p + 2) << 16; }
-static uint32_t get24(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16; }
 
 const char *randomizer_kind_name(RandomizerKind kind) {
     static const char *const names[RANDOM_KINDS] = {
@@ -48,14 +30,12 @@ static uint64_t mix(uint64_t z) {
     return z ^ (z >> 31);
 }
 
-typedef struct { uint64_t state; } Random;
-
 /* A stream for each kind of shuffle, so turning one off leaves the others alone */
-static Random random_stream(uint32_t seed, unsigned kind) {
+Random random_stream(uint32_t seed, unsigned kind) {
     return (Random){mix((uint64_t)seed << 8 | kind)};
 }
 
-static size_t random_below(Random *r, size_t count) {
+size_t random_below(Random *r, size_t count) {
     r->state += 0x9E3779B97F4A7C15u;
     return (size_t)(((mix(r->state) >> 32) * (uint64_t)count) >> 32);
 }
@@ -70,14 +50,14 @@ static const char digits[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 static unsigned check_bits(uint64_t payload) { return (unsigned)(mix(payload + 1) >> 60); }
 
-/* 25 bits of seed, 26 for 16 styles, 2 kept at 0 for other ways to play, 2 of
- * version, 1 for the game, and 4 to catch typing mistakes */
+/* 25 bits of seed, 26 for 16 styles, 2 for the Ancient Cave, 2 of version, 1
+ * for the game, and 4 to catch typing mistakes */
 void randomizer_code(const RandomizerOptions *o, char out[RANDOMIZER_CODE_SIZE]) {
     uint32_t styles = 0;
     for (int i = RANDOM_KINDS; i--;)
         styles = styles * RANDOM_STYLES + o->style[i] % RANDOM_STYLES;
     const uint64_t payload = (uint64_t)(o->seed % RANDOMIZER_SEEDS) << 31 | (uint64_t)styles << 5 |
-                             RANDOMIZER_VERSION << 1 | (unsigned)o->redux;
+                             (unsigned)(o->cave & 3) << 3 | RANDOMIZER_VERSION << 1 | (unsigned)o->redux;
     const uint64_t bits = payload << 4 | check_bits(payload);
     char *to = out;
     for (int i = 0; i < RANDOMIZER_LETTERS; i++) {
@@ -104,9 +84,9 @@ bool randomizer_parse(const char *code, RandomizerOptions *o) {
         bits = bits << 5 | (uint64_t)(digit - digits);
     }
     const uint64_t payload = bits >> 4;
-    if (count != RANDOMIZER_LETTERS || check_bits(payload) != (bits & 15) || (payload >> 1 & 15) != RANDOMIZER_VERSION)
+    if (count != RANDOMIZER_LETTERS || check_bits(payload) != (bits & 15) || (payload >> 1 & 3) != RANDOMIZER_VERSION)
         return false;
-    RandomizerOptions read = {.seed = (uint32_t)(payload >> 31), .redux = payload & 1};
+    RandomizerOptions read = {.seed = (uint32_t)(payload >> 31), .cave = payload >> 3 & 3, .redux = payload & 1};
     uint32_t styles = payload >> 5 & ((1u << 26) - 1);
     for (int i = 0; i < RANDOM_KINDS; i++, styles /= RANDOM_STYLES)
         read.style[i] = (uint8_t)(styles % RANDOM_STYLES);
@@ -130,7 +110,7 @@ static const uint8_t story_items[] = {
     197, 202,      /* Exit mouse, Town map */
 };
 
-static bool story_item(const RandomizerTables *t, unsigned item) {
+bool story_item(const RandomizerTables *t, unsigned item) {
     if (!item || (item + 1) * ITEM_SIZE > t->items.size)
         return true;
     const unsigned type = t->items.data[item * ITEM_SIZE + ITEM_TYPE];
@@ -139,7 +119,7 @@ static bool story_item(const RandomizerTables *t, unsigned item) {
 
 /* What a thing is worth, for trading like for like. Things no shop has a price
  * for are the best gear in the game, broken things for Jeff, or odds and ends. */
-static unsigned worth(const RandomizerTables *t, unsigned thing) {
+unsigned worth(const RandomizerTables *t, unsigned thing) {
     if (thing >= MONEY)
         return thing - MONEY;
     const uint8_t *item = t->items.data + thing * ITEM_SIZE;
@@ -254,17 +234,9 @@ static void shuffle_drops(Shuffle *s, Random random) {
 
 /* ---- Wild enemies ---- */
 
-/* What a group of enemies is like to meet */
-typedef struct {
-    unsigned hp;      /* of all of them */
-    unsigned offense; /* of the strongest */
-    unsigned tiles;   /* sprite memory they take on the map */
-    unsigned run;     /* the ground they keep to, the same for all of them */
-} GroupTraits;
-
 /* False for a group that stays put: one with a boss in it, one whose enemies
  * keep to different ground, or one that isn't there. */
-static bool group_traits(const RandomizerTables *t, unsigned group, GroupTraits *out) {
+bool group_traits(const RandomizerTables *t, unsigned group, GroupTraits *out) {
     *out = (GroupTraits){0};
     /* Redux scripts start groups 0 and 422 */
     if (!group || group == 422 || group >= FIRST_STORY_GROUP || (group + 1) * GROUP_SIZE > t->group_ptrs.size)

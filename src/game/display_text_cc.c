@@ -6,6 +6,7 @@
  */
 #include "game/qol.h"
 #include "game/display_text.h"
+#include "game/ancient_cave.h"
 #include "game/redux_battle_party.h"
 #include "game/variant.h"
 #include "game/display_text_internal.h"
@@ -92,7 +93,7 @@ static void cc_1f_add_party_member(ScriptReader *r) {
     uint8_t char_arg = script_read_byte(r);
     uint16_t char_id = char_arg ? (uint16_t)char_arg
                                 : (uint16_t)(get_argument_memory() & 0xFFFF);
-    if (char_id != 0) {
+    if (char_id != 0 && !ancient_cave_active) { /* the cave keeps the four together */
         add_char_to_party(char_id);
     }
 }
@@ -857,7 +858,7 @@ bool cc_1f_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
          * compacts, and calls INIT_ALL_ITEM_TRANSFORMATIONS. */
         uint8_t char_arg = script_read_byte(r);
         uint16_t char_id = char_arg ? (uint16_t)char_arg : (uint16_t)(get_argument_memory() & 0xFFFF);
-        if (char_id != 0) {
+        if (char_id != 0 && !ancient_cave_active) {
             remove_char_from_party(char_id);
         }
         break;
@@ -1016,7 +1017,8 @@ bool cc_1f_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
         uint8_t style_arg = script_read_byte(r);
         uint16_t dest = dest_arg ? (uint16_t)dest_arg : (uint16_t)(get_working_memory() & 0xFFFF);
         uint16_t style = style_arg ? (uint16_t)style_arg : (uint16_t)(get_argument_memory() & 0xFFFF);
-        set_teleport_state(redux_script_destination((uint8_t)dest), (uint8_t)style);
+        if (!ancient_cave_active)
+            set_teleport_state(redux_script_destination((uint8_t)dest), (uint8_t)style);
         break;
     }
     case 0x21: {                                          /* TELEPORT_TO: 1 arg */
@@ -1029,6 +1031,11 @@ bool cc_1f_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
         if (dest_id > 0xFF || !get_teleport_dest(dest_id)) {
             LOG_WARN("display_text: bad teleport dest %d\n", dest_id);
             break;
+        }
+        if (ancient_cave_teleport(dest_id) == CAVE_THE_END) {
+            ancient_cave_won = true;
+            r->ptr_off = r->end_off; /* the story's own ending needs the towns as they were */
+            return false;
         }
         out_init->teleport_to.phase   = TT_BEGIN;
         out_init->teleport_to.dest_id = (uint8_t)dest_id;

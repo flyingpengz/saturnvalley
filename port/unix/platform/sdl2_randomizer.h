@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include "game/ancient_cave.h"
 #include "game/randomizer.h"
 
 #ifdef __cplusplus
@@ -23,7 +24,7 @@ bool randomizer_begin(const char *code);
 bool randomizer_apply(void);
 /* randomizer_apply() writes what it changed to spoilers.txt, beside the save */
 void randomizer_spoilers(FILE *f, const RandomizerOptions *options, const RandomizerTables *before,
-                         const RandomizerTables *after);
+                         const RandomizerTables *after, const CavePlan *plan);
 void randomizer_open_spoilers(void);
 /* The adventure being played, or NULL. Its code too. */
 const RandomizerOptions *randomizer_active(void);

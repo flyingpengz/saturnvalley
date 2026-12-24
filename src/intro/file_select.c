@@ -1,4 +1,5 @@
 #include "intro/file_select.h"
+#include "game/ancient_cave.h"
 #include "game/window.h"
 #include "game/text.h"
 #include "game/game_state.h"
@@ -2192,18 +2193,22 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
     /* Assembly line 651: clear any pending NPC/door interactions */
     reset_queued_interactions();
 
-    /* Assembly lines 652-654: Move leader to prologue/meteorite scene location */
-    place_leader_at_position(2112, 1768);
+    if (ancient_cave_active) {
+        ancient_cave_begin();
+    } else {
+        /* Assembly lines 652-654: Move leader to prologue/meteorite scene location */
+        place_leader_at_position(2112, 1768);
 
-    /* Assembly lines 655-656: Freeze entities and queue prologue text.
-     * MSG_EVT0_PROLOGUE_METEORITE_FALL = $C5E70B */
-    freeze_and_queue_text_interaction(MSG_EVT0_PROLOGUE_METEORITE_FALL);
+        /* Assembly lines 655-656: Freeze entities and queue prologue text.
+         * MSG_EVT0_PROLOGUE_METEORITE_FALL = $C5E70B */
+        freeze_and_queue_text_interaction(MSG_EVT0_PROLOGUE_METEORITE_FALL);
 
-    /* Assembly lines 657-659: Disable monster spawns for prologue */
-    event_flag_set(EVENT_FLAG_MONSTER_OFF);
+        /* Assembly lines 657-659: Disable monster spawns for prologue */
+        event_flag_set(EVENT_FLAG_MONSTER_OFF);
 
-    /* Assembly lines 660-661: Enable NPC display */
-    ow.show_npc_flag = 1;
+        /* Assembly lines 660-661: only objects appear until the prologue is over */
+        ow.show_npc_flag = 1;
+    }
 
     /* NOTE: No save here. The assembly does NOT call SAVE_GAME_SLOT after
      * naming/initialization. The first real save happens later when the

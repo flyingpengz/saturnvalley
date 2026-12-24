@@ -25,6 +25,11 @@
 #define EVENT_FLAG_MONSTER_OFF    11  /* FLG_SYS_MONSTER_OFF */
 #define EVENT_FLAG_DIS_2H_PAPA  775  /* FLG_SYS_DIS_2H_PAPA — disables dad phone */
 #define EVENT_FLAG_WIN_GIEGU     73  /* FLG_WIN_GIEGU — defeated Giygas */
+#define EVENT_FLAG_JEFF          14   /* FLG_JEFF — Jeff has joined; before that, phones in Winters are dead */
+#define EVENT_FLAG_PHONE_DAD      199  /* FLG_SYS_PHONE_PAPA — Dad's number is known */
+#define EVENT_FLAG_PHONE_MOM      200  /* FLG_SYS_PHONE_MYHOME — so is Mom's */
+#define EVENT_FLAG_DAYBREAK      422  /* FLG_ONET_DAYBREAK — the first night is over */
+#define EVENT_FLAG_HOME_LIGHT   517  /* FLG_MYHOME_LIGHT_ON — the lights at Ness's house */
 #define EVENT_FLAG_TLPT_DSRT 596 /* FLG_TLPT_DSRT - Dusty Dunes */
 #define EVENT_FLAG_DISABLE_TELEPORT 754 /* FLG_SYS_DISTLPT — disable PSI Teleport */
 #define EVENT_FLAG_WINTERS_ROPE_DOWN 311 /* FLG_WINS_ROPE_SWITCH — Bubble Monkey let the cave rope down */

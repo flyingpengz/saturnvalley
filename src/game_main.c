@@ -15,6 +15,7 @@
 #include "platform/platform.h"
 #include "snes/ppu.h"
 #include "snes/dma.h"
+#include "game/ancient_cave.h"
 #include "game/cheats.h"
 #include "game/game_state.h"
 #include "game/fade.h"
@@ -1426,6 +1427,13 @@ StepResult mode_step_overworld(ModeState *mst) {
             return STEP_RESULT_CONTINUE();
 
         case OWP_POST_TOP:
+            if (ancient_cave_won) {
+                ancient_cave_won = false;
+                memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
+                g_mode_push_init.ending.phase = EN_CAST_SETUP;
+                st->phase = OWP_CAVE_CREDITS;
+                return STEP_RESULT_PUSH_INIT(GAME_MODE_ENDING, &g_mode_push_init);
+            }
             redux_stamina_update();
             /* Assembly lines 30-42: process queued interactions (read != write
              * index) when no battle/swirl is in progress -> loop_end. */
@@ -1607,6 +1615,16 @@ StepResult mode_step_overworld(ModeState *mst) {
             }
             st->phase = OWP_RENDER;
             continue;
+
+        case OWP_CAVE_CREDITS:
+            memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
+            g_mode_push_init.ending.phase = EN_CR_SETUP;
+            st->phase = OWP_CAVE_OVER;
+            return STEP_RESULT_PUSH_INIT(GAME_MODE_ENDING, &g_mode_push_init);
+
+        case OWP_CAVE_OVER:
+            *st = (OverworldModeState){ .phase = OWP_BOOT_SETUP };
+            return STEP_RESULT_CONTINUE();
 
         case OWP_GAMEOVER_RESULT:
         default:
