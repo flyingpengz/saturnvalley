@@ -373,10 +373,20 @@ if sys.platform != "linux":
 
 
 def forget_setup():
-    """Away with the setup that the last run saved in the QA build's own data folder."""
+    """Away with the setup and characters that the last run saved in the QA build's own data folder."""
     info = subprocess.check_output([EXE, "--profile-info"], text=True)  # noqa: S603
     pack = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"])
-    (pack.parents[1] / "Launcher/randomizer-setup.txt").unlink(missing_ok=True)
+    for name in ("randomizer-setup.txt", "characters.txt"):
+        (pack.parents[1] / "Launcher" / name).unlink(missing_ok=True)
+
+
+def stop_started_game(menu):
+    """On Windows a game that the menu starts is a process of its own, and outlives it."""
+    if sys.platform != "win32":
+        return
+    find = f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={menu}'"
+    stop = f"{find} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}"
+    subprocess.run(["powershell", "-NoProfile", "-Command", stop], check=False, capture_output=True)  # noqa: S603, S607
 
 
 def data_folder(home, adventures):
@@ -425,7 +435,9 @@ def run(name, lines, folder):
             code = proc.wait(45)
         except subprocess.TimeoutExpired:  # a wrong press can start a game: show where it went wrong
             proc.kill()
+            proc.wait()
             code = 0
+        stop_started_game(proc.pid)
     text = out.read_text(errors="replace")
     assert code == 0, f"{name}: exit {code}\n{text[-1000:]}"
     return [line for line in text.splitlines() if line.startswith("SELECTOR")]
@@ -448,7 +460,7 @@ def check(name, folder):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="selector-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="selector-", ignore_cleanup_errors=True) as scratch:
         folder = Path(scratch)
         if sys.platform != "linux":
             forget_setup()
