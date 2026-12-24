@@ -6,6 +6,7 @@
 #include <string.h>
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
+#include "sdl2_portrait.h"
 #include "core/decomp.h"
 #include "core/mode_stack.h"
 #include "data/assets.h"
@@ -20,7 +21,7 @@
 #include "platform/platform.h"
 #include "include/binary.h"
 
-enum { WIDTH = 256, HEIGHT = 224, PARTY_STRIDE = 9 };
+enum { WIDTH = 256, HEIGHT = 224, PARTY_START = 7, PARTY_STRIDE = 11 };
 static uint16_t pending_aux;
 
 bool android_call(const char *method, bool flag, const char *text) {
@@ -166,20 +167,97 @@ static jintArray map_pixels(JNIEnv *env, int id) {
     return array;
 }
 
-/* First five words: map ID (-1 before obtaining it), marker x/y, run mode,
- * flags. Each party row contains five letters, HP, max HP, PP and max PP. */
+/* What the second screen is drawn with, all of it from the player's ROM: the
+ * letters, the frame of a window in its flavor, the party and Mr. Saturn.
+ * Companion.java has the same places. */
+enum {
+    ART_WIDTH = 256, ART_HEIGHT = 176, ART_LETTERS = 95, ART_FRAME_Y = 96, ART_FRAME = 17,
+    ART_PEOPLE_Y = 120, ART_PEOPLE_STEP = 40, ART_PEOPLE = 5, ART_SIZES = ART_LETTERS + 2 * ART_PEOPLE,
+    SPRITE_NESS = 1, SPRITE_MR_SATURN = 171
+};
+
+static void art_person(jint *pixels, jint *sizes, int place, int sprite) {
+    OverworldPortrait picture;
+    if (!read_overworld_frame((uint16_t)sprite, 2, 0, &picture) ||
+        picture.width > ART_PEOPLE_STEP || picture.height > ART_HEIGHT - ART_PEOPLE_Y) return;
+    sizes[ART_LETTERS + 2 * place] = picture.width;
+    sizes[ART_LETTERS + 2 * place + 1] = picture.height;
+    for (int y = 0; y < picture.height; y++)
+        for (int x = 0; x < picture.width; x++)
+            if (picture.indices[y][x]) {
+                unsigned color = picture.palette[picture.indices[y][x]], green = (color >> 5) & 31;
+                /* without the green shadow he stands on, as in the main menu */
+                if (sprite == SPRITE_MR_SATURN && green > (color & 31) && green > (color >> 10 & 31)) continue;
+                pixels[(ART_PEOPLE_Y + y) * ART_WIDTH + place * ART_PEOPLE_STEP + x] = rgb(color);
+            }
+}
+
+static void send_art(JNIEnv *env, jobject game, jclass cls, const jint *values, int count) {
+    static struct { uint16_t colors[3]; int people[4]; bool sent; } last;
+    uint16_t colors[3] = {0x7BDE, 0x4A51, 0x0842}; /* as menu_theme() */
+    text_window_colours(colors);
+    int people[4] = {0};
+    for (int i = 0; PARTY_START + (i + 1) * PARTY_STRIDE <= count; i++)
+        people[i] = values[PARTY_START + i * PARTY_STRIDE + PARTY_STRIDE - 1];
+    const uint8_t *frame = text_window_border_tiles();
+    if (!frame || !font_get_glyph(FONT_ID_NORMAL, 0)) return;
+    if (last.sent && !memcmp(last.colors, colors, sizeof(colors)) && !memcmp(last.people, people, sizeof(people)))
+        return;
+    jint *pixels = SDL_calloc(ART_WIDTH * ART_HEIGHT, sizeof(jint));
+    if (!pixels) return;
+    jint sizes[ART_SIZES] = {0};
+    for (int i = 0; i < ART_LETTERS; i++) {
+        const uint8_t *bits = font_get_glyph(FONT_ID_NORMAL, i);
+        if (!bits) continue;
+        sizes[i] = SDL_min(16, font_get_width(FONT_ID_NORMAL, i));
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < sizes[i]; x++)
+                if (!(bits[(x / 8) * 16 + y] & (0x80 >> (x % 8)))) /* inverted, in columns of 8x16 */
+                    pixels[(i / 16 * 16 + y) * ART_WIDTH + i % 16 * 16 + x] = -1;
+    }
+    /* A corner of 8 pixels, one to stretch and the corner again, as draw_window_frame() */
+    for (int y = 0; y < ART_FRAME; y++)
+        for (int x = 0; x < ART_FRAME; x++) {
+            int tile = x == 8 ? 1 : y == 8 ? 2 : 0;
+            int row = y > 8 ? 16 - y : y % 8, bit = x > 8 ? x - 9 : 7 - x % 8;
+            const uint8_t *planes = frame + tile * 16 + row * 2;
+            int ink = x == 8 && y == 8 ? 3 : ((planes[0] >> bit) & 1) | (((planes[1] >> bit) & 1) << 1);
+            if (ink) pixels[(ART_FRAME_Y + y) * ART_WIDTH + x] = rgb(colors[ink - 1]);
+        }
+    for (int i = 0; i < 4; i++)
+        if (people[i] >= 1 && people[i] <= 4) art_person(pixels, sizes, i, SPRITE_NESS + people[i] - 1);
+    art_person(pixels, sizes, 4, SPRITE_MR_SATURN);
+    jintArray size_array = (*env)->NewIntArray(env, ART_SIZES);
+    jintArray pixel_array = (*env)->NewIntArray(env, ART_WIDTH * ART_HEIGHT);
+    jmethodID method = (*env)->GetMethodID(env, cls, "companionArt", "([I[I)V");
+    if (size_array && pixel_array && method) {
+        (*env)->SetIntArrayRegion(env, size_array, 0, ART_SIZES, sizes);
+        (*env)->SetIntArrayRegion(env, pixel_array, 0, ART_WIDTH * ART_HEIGHT, pixels);
+        (*env)->CallVoidMethod(env, game, method, size_array, pixel_array);
+        memcpy(last.colors, colors, sizeof(colors));
+        memcpy(last.people, people, sizeof(people));
+        last.sent = true;
+    }
+    SDL_free(pixels);
+}
+
+/* First words: map ID (-1 before obtaining it), marker x/y, run mode, flags,
+ * money carried and in the bank. Each party row contains five letters, HP, max
+ * HP, PP, max PP, the level and which of the four it is. */
 static int snapshot(jint *out, bool playing) {
     /* Redux's own run is held, like the Hold option */
     out[3] = settings_used(SETTING_RUN_BUTTON) ? settings_get(SETTING_RUN_BUTTON) : 1;
     out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held || redux_running() ? 2 : 0) |
              (menu_is_open() ? 4 : 0);
-    int count = 5;
+    int count = PARTY_START;
     if (!playing) {
         out[4] = 16;
         return count;
     }
     if (!g_mode_stack.depth || g_mode_stack.mode[0] != GAME_MODE_OVERWORLD ||
         g_mode_stack.state[0].overworld.phase >= OWP_BOOT_SETUP) return count;
+    out[5] = (jint)game_state.money_carried;
+    out[6] = (jint)game_state.bank_balance;
     int members = SDL_min(4, game_state.player_controlled_party_count);
     bool has_map = town_map_in_key_items();
     for (int i = 0; i < members; i++) {
@@ -191,6 +269,8 @@ static int snapshot(jint *out, bool playing) {
         out[count++] = c->max_hp;
         out[count++] = c->current_pp;
         out[count++] = c->max_pp;
+        out[count++] = c->level;
+        out[count++] = id;
         if (memchr(c->items, 0xca, sizeof(c->items))) has_map = true;
     }
     if (g_mode_stack.depth == 1) out[4] |= 8;
@@ -220,7 +300,7 @@ void companion_tick(bool playing) {
     if (want == enabled && now - last < 125) return;
     last = now;
     JNIEnv *env = SDL_AndroidGetJNIEnv();
-    if (!env || (*env)->PushLocalFrame(env, 8) < 0) return;
+    if (!env || (*env)->PushLocalFrame(env, 16) < 0) return;
     jobject game = SDL_AndroidGetActivity();
     if (!game) goto done;
     jclass cls = (*env)->GetObjectClass(env, game);
@@ -230,8 +310,10 @@ void companion_tick(bool playing) {
     if ((*env)->ExceptionCheck(env)) goto done;
     enabled = want;
     if (!want || status < 0) goto done;
-    jint values[5 + 4 * PARTY_STRIDE] = {0};
+    jint values[PARTY_START + 4 * PARTY_STRIDE] = {0};
     int count = snapshot(values, playing);
+    send_art(env, game, cls, values, count);
+    if ((*env)->ExceptionCheck(env)) goto done;
     if (!playing) {
         /* The shortcuts belong to the game */
     } else if (status & 256) menu_companion_states();

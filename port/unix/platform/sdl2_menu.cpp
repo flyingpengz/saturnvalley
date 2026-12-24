@@ -547,6 +547,9 @@ static void binding_cell(int action, int slot, float width) {
     ImGui::PopID();
 }
 
+/* The settings menu in letter heights, with its two lines of help */
+enum { MENU_WIDTH = 29, MENU_HEIGHT = 16 };
+
 /* Text and widgets scale with the window height (1.0 at 720 lines), so the
  * menu is the same size on screen in a window and in fullscreen. */
 static void update_scale(void) {
@@ -558,6 +561,10 @@ static void update_scale(void) {
     if (scale < 0.5f) scale = 0.5f;
     if (scale > 4.0f) scale = 4.0f;
     scale = (float)(int)(scale * 4.0f + 0.5f) / 4.0f; /* steps of 0.25: crisp text */
+#ifdef SV_ANDROID_MENU
+    /* A small screen: as big as the whole menu fits, in whole pixels */
+    scale = (float)SDL_clamp(SDL_min(w / (16 * MENU_WIDTH), h / (16 * MENU_HEIGHT)), 1, 8) / 2;
+#endif
     if (scale == applied_scale)
         return;
     ImGuiStyle &style = ImGui::GetStyle();
@@ -1927,10 +1934,15 @@ static const char *tab_help(const char *tab) {
 
 static void draw_menu(void) {
     ImGuiViewport *vp = ImGui::GetMainViewport();
+#ifdef SV_ANDROID_MENU
+    static float menu_height;
+    float top = SDL_max(0.0f, SDL_floorf((vp->Size.y - menu_height) * 0.5f));
+#else
     float top = SDL_max(0.0f, (vp->Size.y - 610 * applied_scale) * 0.5f);
+#endif
     ImGui::SetNextWindowPos(ImVec2(vp->GetCenter().x, vp->Pos.y + top),
                             ImGuiCond_Always, ImVec2(0.5f, 0));
-    ImGui::SetNextWindowSize(ImVec2(SDL_min(vp->Size.x, ImGui::GetFontSize() * 29), 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(SDL_min(vp->Size.x, ImGui::GetFontSize() * MENU_WIDTH), 0), ImGuiCond_Always);
     if (focus_on_open) {
         ImGui::SetNextWindowFocus();
         focus_on_open = false;
@@ -1943,6 +1955,9 @@ static void draw_menu(void) {
         ImVec2 wp = ImGui::GetWindowPos();
         ImVec2 ws = ImGui::GetWindowSize();
         draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+#ifdef SV_ANDROID_MENU
+        menu_height = ws.y;
+#endif
         cursor_drawn = false;
         /* Pad: L/R switch tabs from anywhere, and Back closes the menu as Esc
          * does (a dropdown open or a button being bound takes Back first). */
@@ -2004,7 +2019,11 @@ static void draw_menu(void) {
 
         /* The smallest window has no room for the help: there it pops up beside the row */
         const float row = ImGui::GetFrameHeightWithSpacing(), line = ImGui::GetTextLineHeightWithSpacing();
+#ifdef SV_ANDROID_MENU
+        const bool compact = vp->Size.y < ImGui::GetFontSize() * MENU_HEIGHT;
+#else
         const bool compact = vp->Size.y < ImGui::GetFontSize() * 19;
+#endif
         const char *help = tab_help(tab);
         page_help = compact ? nullptr : &help;
         float height = PAGE_ROWS * row;
