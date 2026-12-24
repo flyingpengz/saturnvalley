@@ -22,6 +22,7 @@ static const ActionInfo actions[ACT_COUNT] = {
     [ACT_QUICK_SAVE] = {"quick_save", "Quick save", 0},
     [ACT_QUICK_LOAD] = {"quick_load", "Quick load", 0},
     [ACT_SCREENSHOT] = {"screenshot", "Screenshot", 0},
+    [ACT_REWIND] = {"rewind", "Rewind (hold)", 0},
 };
 
 /* The keys the port has always used, and an SNES-like pad layout by label */
@@ -46,6 +47,7 @@ static const SDL_Scancode default_keys[ACT_COUNT][BIND_KEYS] = {
     [ACT_QUICK_SAVE] = {SDL_SCANCODE_F6},
     [ACT_QUICK_LOAD] = {SDL_SCANCODE_F7},
     [ACT_SCREENSHOT] = {SDL_SCANCODE_F12},
+    [ACT_REWIND] = {SDL_SCANCODE_R},
 };
 
 static const int default_pad[ACT_COUNT] = {
@@ -72,6 +74,11 @@ static const int default_pad[ACT_COUNT] = {
     [ACT_QUICK_SAVE] = PADIN_NONE,
     [ACT_QUICK_LOAD] = PADIN_NONE,
     [ACT_SCREENSHOT] = PADIN_NONE,
+#ifdef __ANDROID__
+    [ACT_REWIND] = PADIN_NONE, /* the right stick opens the menu there */
+#else
+    [ACT_REWIND] = SDL_CONTROLLER_BUTTON_RIGHTSTICK,
+#endif
 };
 
 static SDL_Scancode keys[ACT_COUNT][BIND_KEYS];
@@ -317,8 +324,12 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
         if (slot < 0)
             continue;
         if (is_pad) {
-            if (slot == 0)
+            if (slot == 0) {
                 pads[a] = pad_from_ini(value);
+                for (int b = a + 1; pads[a] != PADIN_NONE && b < ACT_COUNT; b++)
+                    if (pads[b] == pads[a])
+                        pads[b] = PADIN_NONE; /* as for keys, below */
+            }
         } else {
             SDL_Scancode sc = *value ? SDL_GetScancodeFromName(value) : SDL_SCANCODE_UNKNOWN;
             keys[a][slot] = sc;

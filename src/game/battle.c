@@ -839,6 +839,12 @@ int32_t get_effective_hppp_meter_speed(void) {
  */
 static uint8_t redux_roller_active[256];
 
+#ifdef EB_REWIND
+StateBlock redux_roller_block(void) {
+    return (StateBlock){redux_roller_active, sizeof(redux_roller_active)};
+}
+#endif
+
 /* Battle start ($C24A45) and each round's end ($C26088): clear ids 0-5. */
 void redux_clear_roller_flags(void) {
     memset(redux_roller_active, 0, 6);

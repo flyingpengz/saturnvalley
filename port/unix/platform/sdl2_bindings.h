@@ -30,6 +30,7 @@ typedef enum {
     ACT_QUICK_SAVE,
     ACT_QUICK_LOAD,
     ACT_SCREENSHOT,
+    ACT_REWIND,       /* held: run the game backward */
     ACT_COUNT
 } InputAction;
 

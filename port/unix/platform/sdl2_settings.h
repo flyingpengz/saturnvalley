@@ -48,6 +48,7 @@ typedef enum {
     SETTING_FASTER_DOORS,    /* bool QOL: shorter fades between rooms */
     SETTING_HIDE_BARS,       /* bool QOL, Redux only: cutscenes without black bars */
     SETTING_ORIGINAL_TITLE,  /* bool QOL, Redux only: EarthBound's title screen */
+    SETTING_REWIND,          /* bool: keep recent play in memory for the Rewind button */
     SETTING_CHEAT_HP,        /* cheats (game/cheats.h), all off by default */
     SETTING_CHEAT_PP,
     SETTING_CHEAT_WALLS,

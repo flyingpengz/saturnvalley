@@ -25,6 +25,9 @@ option(EB_WERROR "Treat compiler warnings as errors" ON)
 # Smooth camera hooks (runtime option --smooth-camera / EB_SMOOTH_CAMERA=1)
 set(EB_SMOOTH_CAMERA ON CACHE BOOL "Build the smooth-camera presentation hooks")
 
+# Hold a button to go back (src/core/rewind.h; F1 > Saves > Rewind)
+set(EB_REWIND ON CACHE BOOL "Keep recent play in memory so it can be rewound")
+
 # 8-bit-per-channel output: full green is 255 (core/types.h PIXEL_GREEN_LSB)
 set(EB_PIXEL_GREEN_LSB ON CACHE BOOL "Replicate green's top bit into its 6th bit")
 

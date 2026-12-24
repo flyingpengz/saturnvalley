@@ -25,18 +25,18 @@ from check_redux_dialogue import EXE, LOAD, PACK, playtest_saves
 SAVES_TAB = 6
 OLD = "earthbsave11-Winters"
 OPEN = {
-    "keyboard": [*key("F1"), "wait 10", *tab(SAVES_TAB), *key("Down", 4), *shot("states"), *key("Return")],
+    "keyboard": [*key("F1"), "wait 10", *tab(SAVES_TAB), *key("Down", 5), *shot("states"), *key("Return")],
     "pad": [
         "vpad add xbox",
         "wait 5",
         *tap("guide"),
         "wait 10",
         *pad_tab(SAVES_TAB),
-        *tap("dpdown", 4),
+        *tap("dpdown", 5),
         *shot("states"),
         *tap("a"),
     ],
-    "mouse": [*key("F1"), "wait 10", *click(220, 320), *click(500, 236)],
+    "mouse": [*key("F1"), "wait 10", *click(220, 320), *click(500, 278)],
 }
 # Out of the list and in again, then the second backup. The pop-up starts on Cancel.
 PICK = {

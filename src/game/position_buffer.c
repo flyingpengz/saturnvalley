@@ -78,6 +78,12 @@ uint16_t lookup_playable_char_sprite(uint16_t char_id, uint16_t mode) {
 #define STAMINA_COOLDOWN 8
 static struct { uint8_t frames, seconds; } redux_stamina = {0xBF, 0x80 | STAMINA_MAX};
 
+#ifdef EB_REWIND
+StateBlock redux_stamina_block(void) {
+    return (StateBlock){&redux_stamina, sizeof(redux_stamina)};
+}
+#endif
+
 void redux_stamina_reset(void) {
     redux_stamina.frames = 0xBF;
     redux_stamina.seconds = 0x80 | STAMINA_MAX;

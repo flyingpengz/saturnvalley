@@ -79,6 +79,7 @@ static bool mouse_injected; /* scripted playtest pointer (headless) */
 
 /* Scripted playtest Run action ('run on|off' in an input script) */
 static bool run_injected, run_injected_held;
+static bool rewind_injected; /* 'rewind on|off' */
 static int mouse_x, mouse_y;
 static bool mouse_moved, mouse_clicked;
 /* Right button held over the game picture: works as B (back out of menus) */
@@ -543,6 +544,8 @@ void platform_input_poll(void) {
     if (action_held(ACT_FAST_FORWARD, kb, alt, &held)) aux |= AUX_FAST_FORWARD;
     if (action_held(ACT_QUICK_SAVE, kb, alt, &held)) aux |= AUX_SAVESTATE;
     if (action_held(ACT_QUICK_LOAD, kb, alt, &held)) aux |= AUX_LOAD_STATE;
+    /* The naming keyboard types R */
+    if (!text_mode && action_held(ACT_REWIND, kb, alt, &held)) aux |= AUX_REWIND;
     /* Debug keys (fixed): F3 FPS, F5 debug mode, F8/F9 PPU/VRAM dumps */
     if (kb[SDL_SCANCODE_F3]) aux |= AUX_FPS_TOGGLE;
     if (kb[SDL_SCANCODE_F5]) aux |= AUX_DEBUG_TOGGLE;
@@ -582,7 +585,7 @@ void platform_input_poll(void) {
     if (input_script_active()) {
         uint16_t script_aux = 0;
         pad_state = input_script_next(&script_aux);
-        aux_state = script_aux;
+        aux_state = script_aux | (aux & AUX_REWIND) | (rewind_injected ? AUX_REWIND : 0);
     }
 
     /* QOL run button: the bound Run action, only when the option is on. An
@@ -671,6 +674,10 @@ uint16_t input_live_pad(void) {
 void platform_input_run_inject(bool held) {
     run_injected = true;
     run_injected_held = held;
+}
+
+void platform_input_rewind_inject(bool held) {
+    rewind_injected = held;
 }
 
 uint16_t platform_input_get_pad(void) {

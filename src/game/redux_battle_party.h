@@ -13,4 +13,9 @@ void redux_battle_party_restore(void);            /* a quick state was loaded */
 void redux_battle_party_won(void);                /* "YOU WON": all living members */
 void redux_battle_party_render(void);             /* once a frame, before the enemies */
 
+#ifdef EB_REWIND
+#include "core/state_dump.h"
+StateBlock redux_battle_party_block(void);
+#endif
+
 #endif
