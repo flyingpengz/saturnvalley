@@ -362,9 +362,9 @@ off by default.
 - **Give item** lists every item in groups such as Weapons, Food and Key items.
   Left and Right change the group, and typing a name searches them all.
 
-The aspect ratio sets how
+The aspect ratio (Auto by default) sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),
-16:10 (384x240), 16:9 (400x224, the default) Ultrawide (496x224) or Wide (432x240). A new
+16:10 (384x240), 16:9 (400x224), Ultrawide (496x224) or Wide (432x240). A new
 aspect ratio takes effect at the next door or map change. Changes apply at once and are saved to
 `settings.ini` in the same folder as the asset pack
 (`%APPDATA%\SaturnValley\SaturnValley` on Windows). Delete that file to go back
