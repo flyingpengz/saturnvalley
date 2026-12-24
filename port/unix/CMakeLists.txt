@@ -137,6 +137,9 @@ file(GLOB_RECURSE RCHEEVOS_SOURCES CONFIGURE_DEPENDS "${RCHEEVOS_DIR}/src/*.c")
 add_library(rcheevos STATIC ${RCHEEVOS_SOURCES})
 target_include_directories(rcheevos PUBLIC ${RCHEEVOS_DIR}/include PRIVATE ${RCHEEVOS_DIR}/src)
 target_compile_definitions(rcheevos PUBLIC RC_DISABLE_LUA)
+if(MINGW)
+    target_link_libraries(rcheevos PUBLIC winpthread) # clock_gettime
+endif()
 target_link_libraries(earthbound rcheevos)
 
 if(TARGET SDL2::SDL2)
