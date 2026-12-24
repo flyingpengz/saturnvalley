@@ -15,6 +15,7 @@ bool cheat_infinite_pp;
 bool cheat_walk_walls;
 bool cheat_no_enemies;
 int cheat_exp_multiplier = 1;
+bool cheat_used;
 
 bool game_in_play(void) {
     return g_mode_stack.depth >= 1 && g_mode_stack.mode[0] == GAME_MODE_OVERWORLD &&
@@ -62,8 +63,10 @@ void cheats_frame(void) {
 }
 
 void cheats_add_money(uint32_t amount) {
-    if (game_in_play())
-        increase_wallet_balance(amount);
+    if (!game_in_play())
+        return;
+    cheat_used = true;
+    increase_wallet_balance(amount);
 }
 
 uint32_t cheats_money(void) {
@@ -132,7 +135,10 @@ bool cheats_can_give(void) {
 bool cheats_give_item(int member, int id) {
     if (!cheats_can_give() || member < 1 || member > 4 || id < 1 || id > 253)
         return false;
-    return give_item_to_specific_character((uint16_t)member, (uint16_t)id) != 0;
+    if (!give_item_to_specific_character((uint16_t)member, (uint16_t)id))
+        return false;
+    cheat_used = true;
+    return true;
 }
 
 uint16_t cheats_surface(uint16_t flags) {

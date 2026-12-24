@@ -143,6 +143,7 @@ copy_licenses() { # DIR
     cp "$root/third_party/eb-randomizer/README.md" "$1/eb-randomizer-credits.md"
     cp "$root/src/vendor/tamp/LICENSE" "$1/tamp.txt"
     cp "$root/port/unix/vendor/imgui/LICENSE.txt" "$1/ImGui.txt"
+    cp "$root/port/unix/vendor/rcheevos/LICENSE" "$1/rcheevos.txt"
     cp "$root/src/vendor/lakesnes/LICENSE.txt" "$1/LakeSnes.txt"
     cp "$work/SDL/LICENSE.txt" "$1/SDL3.txt"
     cp "$work/sdl2-compat/LICENSE.txt" "$1/sdl2-compat.txt"

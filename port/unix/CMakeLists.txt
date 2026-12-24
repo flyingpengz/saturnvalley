@@ -104,7 +104,7 @@ if(NOT ANDROID)
     add_dependencies(earthbound characters)
 endif()
 if(WIN32)
-    target_link_libraries(earthbound winhttp) # update checks
+    target_link_libraries(earthbound winhttp) # update checks and achievements
 endif()
 if(WIN32 AND EB_RUNTIME_ASSETS)
     target_link_libraries(earthbound comdlg32 shell32 gdi32)
@@ -129,6 +129,15 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(earthbound imgui)
+
+# rcheevos (vendor/rcheevos, MIT): RetroAchievements (platform/sdl2_achievements.c).
+# Third-party code too. Only what the port uses is here.
+set(RCHEEVOS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/vendor/rcheevos)
+file(GLOB_RECURSE RCHEEVOS_SOURCES CONFIGURE_DEPENDS "${RCHEEVOS_DIR}/src/*.c")
+add_library(rcheevos STATIC ${RCHEEVOS_SOURCES})
+target_include_directories(rcheevos PUBLIC ${RCHEEVOS_DIR}/include PRIVATE ${RCHEEVOS_DIR}/src)
+target_compile_definitions(rcheevos PUBLIC RC_DISABLE_LUA)
+target_link_libraries(earthbound rcheevos)
 
 if(TARGET SDL2::SDL2)
     # On Windows SDL.h renames main() to SDL_main(); SDL2main supplies the

@@ -45,6 +45,7 @@
  *                    menu included, as a BMP. Prints WINSHOT path. Scripts
  *                    keep running while the F1 menu is open.
  *   winsize W H      (windowed runs) resize the game window
+ *   typetext TEXT    type TEXT into the F1 menu's field
  *   shot [--crop W H] [--zoom N] [PATH|LABEL]
  *                    write the current frame as a PNG (PATH if it ends in
  *                    .png, else shots/NNNN[-LABEL].png). Prints SHOT path.
@@ -1547,6 +1548,14 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         SDL_PushEvent(&e);
         e.type = SDL_KEYUP;
         e.key.state = SDL_RELEASED;
+        SDL_PushEvent(&e);
+    } else if (strcmp(cmd, "typetext") == 0) {
+        /* Text typed into a field of the F1 menu */
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = SDL_TEXTINPUT;
+        e.text.windowID = SDL_GetWindowID(script_window());
+        SDL_strlcpy(e.text.text, arg, sizeof(e.text.text));
         SDL_PushEvent(&e);
     } else if (strcmp(cmd, "focus") == 0) {
         SDL_Event e;

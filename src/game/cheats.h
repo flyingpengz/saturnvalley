@@ -15,6 +15,9 @@ extern bool cheat_walk_walls;    /* walls and people don't stop the leader */
 extern bool cheat_no_enemies;    /* no enemies appear, and those on the map do nothing */
 extern int cheat_exp_multiplier; /* EXP from battles: 1, 2, 4 or 8 times */
 
+/* Money or an item was handed out since the program started */
+extern bool cheat_used;
+
 /* A game is loaded and running (not the title, file select or a boot). */
 bool game_in_play(void);
 

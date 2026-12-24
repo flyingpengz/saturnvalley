@@ -10,6 +10,7 @@
 #include "platform/sdl2_profile.h"
 #include "platform/sdl2_backups.h"
 #include "platform/sdl2_update.h"
+#include "platform/sdl2_achievements.h"
 #include "platform/sdl2_randomizer.h"
 #include "platform/sdl2_redux.h"
 #include "platform/sdl2_audio.h"
@@ -52,6 +53,7 @@ static void platform_cleanup(void) {
     if (done)
         return;
     done = true;
+    achievements_shutdown();
     platform_timer_shutdown();
     platform_audio_shutdown();
     platform_input_shutdown();
@@ -549,6 +551,11 @@ int main(int argc, char *argv[]) {
      * per-frame host yield (host_process_frame). Restart-on-game-over is
      * handled inside the step machine, so there is no restart wrapper. */
     platform_timer_frame_start();
+
+#ifdef EB_RUNTIME_ASSETS
+    if (!platform_headless)
+        achievements_init(pack_path ? pack_path : profile.pack, variant == GAME_EARTHBOUND && !random_code);
+#endif
 
     while (!platform_input_quit_requested()) {
         game_loop_step();

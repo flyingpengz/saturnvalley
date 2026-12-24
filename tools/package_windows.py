@@ -60,6 +60,7 @@ def main():
         "licenses/eb-randomizer-credits.md": ROOT / "third_party/eb-randomizer/README.md",
         "licenses/tamp.txt": ROOT / "src/vendor/tamp/LICENSE",
         "licenses/ImGui.txt": ROOT / "port/unix/vendor/imgui/LICENSE.txt",
+        "licenses/rcheevos.txt": ROOT / "port/unix/vendor/rcheevos/LICENSE",
         "licenses/LakeSnes.txt": ROOT / "src/vendor/lakesnes/LICENSE.txt",
     }
     # Use one toolchain for both the DLLs and their notices. A build tree

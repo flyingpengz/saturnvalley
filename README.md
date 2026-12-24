@@ -35,6 +35,7 @@ first time you start. No ROM is included.
   for Xbox, PlayStation, Switch or keyboard.
 - **Save states.** Four slots and a quick save, alongside the game's own saves.
 - **Rewind.** Hold a button to go back through up to about 18 minutes of play.
+- **Achievements.** Earn them in original EarthBound with a free RetroAchievements account.
 - **Save backups.** Dated copies of your in-game saves, and a menu to go back to one.
 - **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
 - **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
@@ -184,6 +185,7 @@ for sharing their work.
 - [LakeSnes](https://github.com/angelo-wf/LakeSnes) by angelo_wf: SNES sound
 - [SDL](https://github.com/libsdl-org/SDL): video, audio and controllers
 - [Dear ImGui](https://github.com/ocornut/imgui) by Omar Cornut: menus
+- [rcheevos](https://github.com/RetroAchievements/rcheevos) by RetroAchievements: achievements
 - [tamp](https://github.com/BrianPugh/tamp) by Brian Pugh: save state compression
 - [incbin](https://github.com/graphitemaster/incbin) by Dale Weiler: embedding data
 - [libusb](https://github.com/libusb/libusb): Switch 2 controller support

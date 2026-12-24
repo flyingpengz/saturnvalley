@@ -30,6 +30,7 @@ extern "C" {
 #include "sdl2_museum.h"
 #include "sdl2_backups.h"
 #include "sdl2_update.h"
+#include "sdl2_achievements.h"
 #include "sdl2_version.h"
 #include "core/rewind.h"
 extern "C" {
@@ -79,6 +80,8 @@ static bool picking_backup, focus_backups, focus_backups_row; /* Saves > Save ba
 static void backups_close(void);
 static bool changing_buttons, focus_buttons, focus_buttons_row; /* Controls > Change buttons */
 static void buttons_close(void);
+static bool seeing_achievements, focus_achievements, focus_achievements_row, focus_sign_out; /* More > Achievements */
+static void achievements_close(void);
 static bool enter_page;   /* put the cursor on the page's first row */
 static bool focus_tabs;   /* put it back on the open tab */
 static bool tabs_focused; /* it is in the list of tabs */
@@ -704,6 +707,9 @@ void menu_set_open(bool want) {
     picking_item = focus_give_row = false;
     picking_backup = focus_backups_row = false;
     changing_buttons = focus_buttons_row = false;
+    if (seeing_achievements)
+        achievements_close();
+    focus_achievements_row = false;
     choosing_effects = focus_effects_row = false;
     /* The pad press that opened the menu (Home, or a held trigger such as
      * fast-forward) must not also move it: no pad navigation until every
@@ -793,6 +799,12 @@ bool menu_handle_event(const SDL_Event *event) {
     int trigger = event->type == SDL_CONTROLLERAXISMOTION ? input_trigger_press(&event->caxis) : PADIN_NONE;
     if (menu_open && capture_event(event))
         return true;
+    /* A letter typed into a field is not a shortcut */
+    if (menu_open && event->type == SDL_KEYDOWN && ImGui::GetIO().WantTextInput &&
+        event->key.keysym.sym >= ' ' && event->key.keysym.sym <= '~') {
+        ImGui_ImplSDL2_ProcessEvent(event);
+        return true;
+    }
     const bool toggle = is_toggle(event) || (trigger != PADIN_NONE && bindings_pad(ACT_MENU) == trigger);
     if (!toggle && input_port_pad(trigger))
         return true;
@@ -820,6 +832,12 @@ bool menu_handle_event(const SDL_Event *event) {
         event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         if (!event->key.repeat)
             buttons_close();
+        return true;
+    }
+    if (menu_open && seeing_achievements && event->type == SDL_KEYDOWN &&
+        event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            achievements_close();
         return true;
     }
     if (menu_open && !choosing_effects && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
@@ -1813,6 +1831,177 @@ static void draw_buttons_page(void) {
     }
 }
 
+/* ---- More > Achievements ----
+ * RetroAchievements in original EarthBound (sdl2_achievements.h). */
+static char sign_in_name[64], sign_in_password[128];
+
+static void forget_password(void) {
+    volatile char *p = sign_in_password;
+    for (size_t i = 0; i < sizeof(sign_in_password); ++i)
+        p[i] = 0;
+}
+
+static void achievements_close(void) {
+    seeing_achievements = false;
+    focus_achievements_row = true;
+    if (sign_in_password[0] && ImGui::IsAnyItemActive())
+        ImGui::ClearActiveID(); /* ImGui keeps its own copy of the field being typed in */
+    forget_password();
+}
+
+static void achievements_row(void) {
+    if (!achievements_supported())
+        return;
+    char text[32] = "Sign in...";
+    switch (achievements_state()) {
+    case ACHIEVEMENTS_SIGNED_OUT: break;
+    case ACHIEVEMENTS_OFFLINE: SDL_strlcpy(text, "No connection", sizeof(text)); break;
+    case ACHIEVEMENTS_READY: {
+        int unlocked, total, unsupported;
+        achievements_count(&unlocked, &total, &unsupported);
+        SDL_snprintf(text, sizeof(text), "%d of %d", unlocked, total);
+        break;
+    }
+    default: SDL_strlcpy(text, "Signing in...", sizeof(text)); break;
+    }
+    if (link_row("Achievements", text))
+        seeing_achievements = focus_achievements = true;
+    if (focus_achievements_row) {
+        focus_row();
+        focus_achievements_row = false;
+    }
+    item_cursor();
+    row_help("Earn achievements with a free RetroAchievements account.");
+}
+
+/* A label and a field to type in. True on Enter. */
+static bool text_row(const char *label, char *text, size_t size, ImGuiInputTextFlags flags) {
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const float left = ImGui::GetCursorPosX(), width = ImGui::GetContentRegionAvail().x;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(left + SDL_floorf(width * 0.32f));
+    ImGui::SetNextItemWidth(-1);
+    ImGui::PushID(label);
+    const bool done = ImGui::InputText("##field", text, size, flags | ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::PopID();
+    /* The arrow goes beside the label, not over the text */
+    if (!cursor_drawn && (ImGui::IsItemHovered() || ImGui::IsItemActive())) {
+        cursor_drawn = true;
+        draw_cursor(ImVec2(start.x - 0.6f * ImGui::GetFontSize(), start.y + ImGui::GetStyle().FramePadding.y));
+    }
+    return done;
+}
+
+static void draw_sign_in(void) {
+    static bool to_password;
+    if (page_help)
+        *page_help = achievements_error()[0]
+                         ? achievements_error()
+                         : "Your password goes to RetroAchievements once and is not kept on this computer.";
+    if (text_row("Name", sign_in_name, sizeof(sign_in_name), ImGuiInputTextFlags_CharsNoBlank))
+        to_password = true;
+    if (focus_achievements) {
+        focus_row();
+        focus_achievements = false;
+    }
+    if (to_password)
+        ImGui::SetKeyboardFocusHere();
+    to_password = false;
+    bool go = text_row("Password", sign_in_password, sizeof(sign_in_password), ImGuiInputTextFlags_Password);
+    ImGui::BeginDisabled(!sign_in_name[0] || !sign_in_password[0]);
+    go |= link_row("Sign in", "");
+    item_cursor();
+    ImGui::EndDisabled();
+    if (link_row("Make a free account", "Open website..."))
+        achievements_open_sign_up();
+    item_cursor();
+    row_help("Opens retroachievements.org in your browser.");
+    if (!page_help && achievements_error()[0])
+        ImGui::TextWrapped("%s", achievements_error());
+    if (go && sign_in_name[0] && sign_in_password[0]) {
+        achievements_sign_in(sign_in_name, sign_in_password);
+        forget_password();
+        focus_achievements = true;
+    }
+}
+
+static void draw_achievements(void) {
+    static AchievementsState shown = ACHIEVEMENTS_SIGNED_OUT;
+    static const Achievement *list;
+    static int count;
+    const AchievementsState now = achievements_state();
+    if (now != shown)
+        focus_achievements = true;
+    if (now != ACHIEVEMENTS_READY) {
+        shown = now;
+        if (now == ACHIEVEMENTS_SIGNED_OUT) {
+            draw_sign_in();
+        } else {
+            ImGui::TextWrapped("%s", now == ACHIEVEMENTS_OFFLINE
+                                         ? "Could not reach RetroAchievements. It will try again in a minute."
+                                         : "Signing in...");
+        }
+        return;
+    }
+    if (focus_achievements) /* the page just opened */
+        count = achievements_refresh(&list);
+    shown = now;
+    int unlocked, total, unsupported;
+    achievements_count(&unlocked, &total, &unsupported);
+    static char help[352];
+    if (const char *paused = achievements_paused())
+        SDL_strlcpy(help, paused, sizeof(help));
+    else if (unsupported)
+        SDL_snprintf(help, sizeof(help), "%s: %d of %d unlocked. %d can't be earned in SaturnValley yet.",
+                     achievements_user(), unlocked, total, unsupported);
+    else
+        SDL_snprintf(help, sizeof(help), "%s: %d of %d unlocked.", achievements_user(), unlocked, total);
+    if (page_help)
+        *page_help = help;
+    if (!count)
+        ImGui::TextWrapped("There are no achievements for this game.");
+    const float fs = ImGui::GetFontSize();
+    for (int i = 0; i < count; ++i) {
+        const Achievement &a = list[i];
+        ImGui::PushID(i);
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("achievement", ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
+        if (focus_achievements) {
+            focus_row();
+            focus_achievements = false;
+        }
+        /* The list is long: up from its first row goes to the buttons below */
+        if (!i && ImGui::IsItemFocused() && (ImGui::IsKeyPressed(ImGuiKey_UpArrow, false) ||
+                                             ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false))) {
+            ImGui::NavMoveRequestCancel();
+            focus_sign_out = true;
+        }
+        p = ImVec2(p.x + 0.6f * fs, p.y + ImGui::GetStyle().FramePadding.y);
+        char side[32];
+        if (a.unlocked)
+            SDL_strlcpy(side, "Done", sizeof(side));
+        else if (!a.supported)
+            SDL_strlcpy(side, "Not yet", sizeof(side));
+        else
+            SDL_snprintf(side, sizeof(side), "%s", a.progress);
+        const float right = p.x + width - 0.8f * fs - ImGui::CalcTextSize(side).x;
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImU32 ink = ImGui::GetColorU32(a.supported && !a.unlocked ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+        dl->PushClipRect(p, ImVec2(right - 0.3f * fs, p.y + 1.2f * fs), true);
+        dl->AddText(p, ink, a.title);
+        dl->PopClipRect();
+        dl->AddText(ImVec2(right, p.y), ink, side);
+        item_cursor(true);
+        if (page_help && ImGui::IsItemHovered() && !achievements_paused()) {
+            SDL_snprintf(help, sizeof(help), "%s (%d)%s", a.about, a.points,
+                         a.supported ? "" : " Can't be earned in SaturnValley yet.");
+        }
+        ImGui::PopID();
+    }
+}
+
 /* ---- Video > Screen effects ----
  * A narrow page at the left edge, so the game shows each change. */
 
@@ -1984,6 +2173,8 @@ static void draw_menu(void) {
                     backups_close();
                 else if (changing_buttons)
                     buttons_close();
+                else if (seeing_achievements)
+                    achievements_close();
                 else
                     menu_back();
             }
@@ -2018,7 +2209,12 @@ static void draw_menu(void) {
         }
         if (!on("Controls"))
             changing_buttons = focus_buttons_row = false;
-        const bool list = picking_item || picking_backup || changing_buttons; /* a page inside the tab */
+        if (!on("More")) {
+            if (seeing_achievements)
+                achievements_close();
+            focus_achievements_row = false;
+        }
+        const bool list = picking_item || picking_backup || changing_buttons || seeing_achievements; /* a page inside the tab */
 
         /* The smallest window has no room for the help: there it pops up beside the row */
         const float row = ImGui::GetFrameHeightWithSpacing(), line = ImGui::GetTextLineHeightWithSpacing();
@@ -2032,7 +2228,8 @@ static void draw_menu(void) {
         float height = PAGE_ROWS * row;
         if (compact)
             height = SDL_min(height, vp->Size.y - ImGui::GetCursorPosY() - row - 1.3f * ImGui::GetFontSize());
-        ImGui::PushID(picking_item ? "items" : picking_backup ? "backups" : changing_buttons ? "buttons" : tab);
+        ImGui::PushID(picking_item ? "items" : picking_backup ? "backups" : changing_buttons ? "buttons"
+                      : seeing_achievements ? "achievements" : tab);
         ImGui::BeginChild("page", ImVec2(0, height), ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
         if (!show_page) {
             /* only the tabs */
@@ -2042,6 +2239,8 @@ static void draw_menu(void) {
             draw_backups();
         } else if (changing_buttons) {
             draw_buttons_page();
+        } else if (seeing_achievements) {
+            draw_achievements();
         } else {
             if (on("Saves"))
                 draw_states();
@@ -2071,6 +2270,7 @@ static void draw_menu(void) {
             if (on("Saves") && backups_enabled())
                 backups_row();
             if (on("More")) {
+                achievements_row();
                 update_rows();
                 if (randomizer_active()) {
                     if (link_row("Spoilers", "Open..."))
@@ -2131,6 +2331,8 @@ static void draw_menu(void) {
                     backups_close();
                 else if (changing_buttons)
                     buttons_close();
+                else if (seeing_achievements)
+                    achievements_close();
                 else
                     menu_back();
             }
@@ -2145,6 +2347,18 @@ static void draw_menu(void) {
             ImGui::SameLine(0, ImGui::GetFontSize());
         }
 #endif
+        if (seeing_achievements && achievements_state() != ACHIEVEMENTS_SIGNED_OUT &&
+            achievements_state() != ACHIEVEMENTS_SIGNING_IN) {
+            if (ImGui::Button("Sign out")) {
+                achievements_sign_out();
+                focus_achievements = true;
+            }
+            if (focus_sign_out)
+                focus_row();
+            focus_sign_out = false;
+            item_cursor();
+            ImGui::SameLine(0, ImGui::GetFontSize());
+        }
         if (changing_buttons) {
             if (ImGui::Button("Reset buttons")) {
                 bindings_reset();
@@ -2261,6 +2475,56 @@ static void draw_notice(void) {
     ImGui::End();
 }
 
+/* An unlocked achievement, with its picture */
+static AchievementPopup popup;
+static SDL_Texture *popup_badge;
+static Uint32 popup_until;
+
+static bool poll_popup(void) {
+    if (popup_until && SDL_TICKS_PASSED(SDL_GetTicks(), popup_until)) {
+        popup_until = 0;
+        if (popup_badge)
+            SDL_DestroyTexture(popup_badge);
+        popup_badge = nullptr;
+    }
+    if (popup_until || menu_open || !achievements_popup(&popup))
+        return popup_until != 0;
+    popup_until = SDL_GetTicks() + 5000;
+    if (popup.badge) {
+        popup_badge = SDL_CreateTexture(menu_renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC,
+                                        popup.badge_w, popup.badge_h);
+        if (popup_badge)
+            SDL_UpdateTexture(popup_badge, nullptr, popup.badge, popup.badge_w * 4);
+        SDL_free(popup.badge);
+        popup.badge = nullptr;
+    }
+    return true;
+}
+
+static void draw_popup(void) {
+    ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float fs = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + fs, vp->Pos.y + fs), ImGuiCond_Always);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
+    if (ImGui::Begin("achievement", nullptr, flags)) {
+        ImVec2 wp = ImGui::GetWindowPos();
+        ImVec2 ws = ImGui::GetWindowSize();
+        draw_window_frame(ImGui::GetWindowDrawList(), wp, ImVec2(wp.x + ws.x, wp.y + ws.y), applied_scale);
+        if (popup_badge) {
+            const float side = SDL_floorf(2 * ImGui::GetTextLineHeightWithSpacing());
+            ImGui::Image((ImTextureID)(intptr_t)popup_badge, ImVec2(side, side));
+            ImGui::SameLine();
+        }
+        ImGui::BeginGroup();
+        ImGui::TextDisabled("%s", popup.heading);
+        ImGui::TextUnformatted(popup.title);
+        ImGui::EndGroup();
+    }
+    ImGui::End();
+}
+
 static bool paused_banner;
 
 void menu_set_paused(bool paused) {
@@ -2341,9 +2605,10 @@ void menu_render(void) {
         notice_until = 0;
         notice = false;
     }
+    const bool unlocked = poll_popup();
     const bool fast = game_is_fast_forward() && !menu_open && !paused_banner;
     const bool back = host_rewinding() && !menu_open && !paused_banner;
-    if (!menu_open && !hint && !notice && !paused_banner && !fast && !back)
+    if (!menu_open && !hint && !notice && !unlocked && !paused_banner && !fast && !back)
         return;
     if (!ImGui::GetIO().FontDefault && font_get_glyph(FONT_ID_NORMAL, 0))
         install_menu_font();
@@ -2401,6 +2666,8 @@ void menu_render(void) {
         draw_hint();
     if (notice && !menu_open)
         draw_notice();
+    if (unlocked && !menu_open)
+        draw_popup();
     if (paused_banner && !menu_open)
         draw_paused();
     ImGui::Render();

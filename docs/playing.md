@@ -362,6 +362,30 @@ off by default.
 - **Give item** lists every item in groups such as Weapons, Food and Key items.
   Left and Right change the group, and typing a name searches them all.
 
+### Achievements
+
+**F1 > More > Achievements** connects original EarthBound to
+[RetroAchievements](https://retroachievements.org), a free website that keeps the
+achievements you earn. Pick **Make a free account** if you don't have one, then type
+your name and password. A message in the corner tells you when you unlock something.
+Open the page again to see the whole list.
+
+- They count in RetroAchievements' Casual mode, so quick saves, rewind and
+  fast-forward are fine. Loading a quick save or rewinding never unlocks anything itself.
+- Using a cheat pauses them until you turn cheats off and start the game again.
+  They are also paused while mods are on.
+- They don't work in MaternalBound Redux or with the randomizer.
+- **Not yet** marks an achievement that SaturnValley can't check.
+- Your password is sent to RetroAchievements once and is not kept. A sign-in key is
+  kept in `achievements.ini` in the SaturnValley folder, and **Sign out** deletes it.
+- If the connection drops, keep the game open. It keeps trying to send what you earned.
+- Mac and Linux need `curl`, which nearly all of them already have.
+
+If an achievement doesn't unlock when it should, report it to SaturnValley and not to
+RetroAchievements.
+
+### Picture shape and menu keys
+
 The aspect ratio (Auto by default) sets how
 much of the world you see: Original (256x224, the SNES picture), 4:3 (320x240),
 16:10 (384x240), 16:9 (400x224), Ultrawide (496x224) or Wide (432x240). A new

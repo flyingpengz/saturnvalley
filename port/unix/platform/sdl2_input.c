@@ -4,6 +4,7 @@
 #include "sdl2_menu.h"
 #include "sdl2_settings.h"
 #include "sdl2_audio.h"
+#include "sdl2_achievements.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
 #include "sdl2_rumble.h"
@@ -388,6 +389,7 @@ static void run_menu(void) {
             (void)input_script_next(&script_aux);
         }
         Uint64 shown_at = SDL_GetPerformanceCounter();
+        achievements_idle();
         platform_video_present_again();
         /* About 60 menu frames a second even when VSync is off or not
          * honoured, so the menu never spins at thousands of frames. */
@@ -446,6 +448,7 @@ static void run_pause(bool away) {
             (void)input_script_next(&script_aux);
         }
         Uint64 shown_at = SDL_GetPerformanceCounter();
+        achievements_idle();
         platform_video_present_again();
         Uint64 spent_ms = (SDL_GetPerformanceCounter() - shown_at) * 1000 / SDL_GetPerformanceFrequency();
         if (spent_ms < 15)
@@ -478,6 +481,7 @@ void platform_input_poll(void) {
     SDL_Event event;
 
     rumble_frame();
+    achievements_frame();
     record_frame(); /* --record-video/--record-audio: this frame is rendered */
 
     pad_prev = pad_state;
