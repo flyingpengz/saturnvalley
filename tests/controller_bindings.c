@@ -4,7 +4,40 @@
 #include <assert.h>
 #include <string.h>
 
+static void load_pads(const char *menu, const char *run, const char *rewind) {
+    bindings_reset();
+    bindings_load_line("pad", "run", run);
+    bindings_load_line("pad", "menu", menu);
+    if (rewind)
+        bindings_load_line("pad", "rewind", rewind);
+    bindings_load_done();
+}
+
 int main(void) {
+    const int ls = SDL_CONTROLLER_BUTTON_LEFTSTICK, rs = SDL_CONTROLLER_BUTTON_RIGHTSTICK;
+
+    /* Left stick opens the menu, right stick rewinds, also in settings from
+     * before rewind (the last case: the "rewind" line is remembered) */
+    bindings_reset();
+    bindings_load_done(); /* no settings yet */
+    assert(bindings_pad(ACT_MENU) == ls && bindings_pad(ACT_REWIND) == rs);
+    load_pads("", "lefttrigger", NULL);
+    assert(bindings_pad(ACT_MENU) == ls && bindings_pad(ACT_REWIND) == rs);
+    load_pads("rightstick", "lefttrigger", NULL);
+    assert(bindings_pad(ACT_MENU) == ls && bindings_pad(ACT_REWIND) == rs);
+    load_pads("", "leftstick", NULL);
+    assert(bindings_pad(ACT_RUN) == ls && bindings_pad(ACT_MENU) == PADIN_NONE);
+    load_pads("", "rightstick", NULL);
+    assert(bindings_pad(ACT_RUN) == rs && bindings_pad(ACT_MENU) == ls && bindings_pad(ACT_REWIND) == PADIN_NONE);
+    load_pads("guide", "lefttrigger", NULL);
+    assert(bindings_pad(ACT_MENU) == SDL_CONTROLLER_BUTTON_GUIDE && bindings_pad(ACT_REWIND) == rs);
+    load_pads("", "lefttrigger", "");
+    assert(bindings_pad(ACT_MENU) == PADIN_NONE && bindings_pad(ACT_REWIND) == PADIN_NONE);
+
+    bindings_reset();
+    bindings_set_pad(ACT_RUN, ls);
+    assert(bindings_pad(ACT_RUN) == ls && bindings_pad(ACT_MENU) == PADIN_NONE);
+
     bindings_reset();
     bindings_set_key(ACT_MENU, 0, SDL_SCANCODE_UNKNOWN);
     assert(bindings_key_is(ACT_MENU, SDL_SCANCODE_F1));

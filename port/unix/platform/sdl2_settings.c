@@ -276,6 +276,7 @@ static void load(void) {
         }
     }
     fclose(f);
+    bindings_load_done();
 }
 
 void settings_save(void) {
