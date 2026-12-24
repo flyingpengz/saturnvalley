@@ -60,12 +60,9 @@ struct RandomGuide {
 int guide_tab() {
     return guide.topic >= GUIDE_ITEMS && guide.topic <= GUIDE_WORLD ? guide.topic - GUIDE_ITEMS + TAB_ITEMS : -1;
 }
+/* A tab's rows are All of these, its kinds and, for the party, Characters */
 int guide_kinds() {
-    int count = 0;
-    if (guide_tab() >= 0)
-        for (int setting : random_tabs[guide_tab()].rows) count += setting > 0 && setting < NEW_ALL;
-    /* Presents are kind 0, like the empty rows */
-    return count + (guide.topic == GUIDE_ITEMS);
+    return guide_tab() < 0 ? 0 : random_tabs[guide_tab()].count - 1 - (guide.topic == GUIDE_PARTY);
 }
 int guide_pages() {
     switch (guide.topic) {
@@ -78,8 +75,8 @@ int guide_pages() {
 }
 /* The open page. A kind's is made of what PAGE_RANDOM_NEW says about it. */
 GuidePage guide_page() {
-    static char text[400];
-    if (guide_tab() >= 0 && guide.page < guide_kinds()) {
+    if (guide.page < guide_kinds()) {
+        static char text[400];
         const int kind = random_tabs[guide_tab()].rows[1 + guide.page];
         SDL_snprintf(text, sizeof(text), "%s.\n*Light: %s.\n*Fair: %s.\n*Chaos: %s.", random_kind_help(kind, RANDOM_OFF),
                      random_kind_help(kind, RANDOM_LIGHT), random_kind_help(kind, RANDOM_FAIR), random_kind_help(kind, RANDOM_CHAOS));
