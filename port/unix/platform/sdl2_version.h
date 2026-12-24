@@ -6,7 +6,7 @@
 #define SV_VERSION "0.8.0"
 #ifdef __ANDROID__ /* released on its own, from the saturnvalley-android repo */
 #undef SV_VERSION
-#define SV_VERSION "0.9.0"
+#define SV_VERSION "0.9.1"
 #endif
 
 #endif
