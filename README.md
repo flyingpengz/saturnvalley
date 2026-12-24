@@ -34,6 +34,7 @@ first time you start. No ROM is included.
 - **Keyboard, mouse and controller.** Rebind everything, and see button prompts
   for Xbox, PlayStation, Switch or keyboard.
 - **Save states.** Four slots and a quick save, alongside the game's own saves.
+- **Rewind.** Hold a button to go back through up to about 18 minutes of play.
 - **Save backups.** Dated copies of your in-game saves, and a menu to go back to one.
 - **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
 - **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
@@ -103,7 +104,8 @@ The Android version has its own page:
 | Quick check or talk | Q | L |
 | Pause | Enter | Start |
 | Fast-forward | Tab | Right trigger |
-| Settings | F1 | Guide, or Back + Start |
+| Rewind | Hold R | Hold right stick (press) |
+| Settings | F1 | Left stick (press), Guide, or Back + Start |
 | Screenshot | F12 | Choose in **F1 > Controls > Change buttons** |
 
 These are EarthBound's defaults. The Switch 2 Pro Controller has been tested over

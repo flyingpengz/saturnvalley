@@ -26,7 +26,7 @@ Setup prepares both games. Existing players can reselect their original
 ROM to repair missing Redux data or cancel to continue with EarthBound.
 Under %APPDATA%\SaturnValley, EarthBound uses SaturnValley and Redux uses
 MaternalBoundRedux. Each has its own save, settings, assets and mods.
-F1, States, Save backups goes back to an earlier save. No ROM or save is
+F1, Saves, Save backups goes back to an earlier save. No ROM or save is
 included.
 """
 
