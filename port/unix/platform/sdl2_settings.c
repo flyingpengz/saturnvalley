@@ -18,6 +18,7 @@ static const char *const touch_size_choices[] = {"Small", "Normal", "Large"};
 static const char *const touch_opacity_choices[] = {"Faint", "Normal", "Solid"};
 #endif
 static const char *const exp_choices[] = {"Normal", "2x", "4x", "8x"};
+static const char *const rumble_choices[] = {"Off", "Light", "Medium", "Strong"};
 static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
 static const char *const run_speed_choices[] = {"Normal", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x"};
 /* Auto is -1, before the choices older settings files number from 0 */
@@ -104,7 +105,7 @@ static const SettingInfo infos[SETTING_COUNT] = {
     [SETTING_GLYPHS] = {"controls.glyphs", "Button prompts", "Controls", SETTING_ENUM, GLYPHS_AUTO, 0,
                         GLYPHS_COUNT - 1, glyph_choices,
                         "Which buttons prompts show. Auto follows the keyboard or controller you used last"},
-    [SETTING_RUMBLE] = {"controls.rumble", "Rumble", "Controls", SETTING_BOOL, 1, 0, 1, NULL,
+    [SETTING_RUMBLE] = {"controls.rumble_strength", "Rumble", "Controls", SETTING_ENUM, 3, 0, 3, rumble_choices,
                         "Feel big hits and earthquakes, on devices and controllers that can rumble."},
     [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Controls", SETTING_ENUM, 0, 0, 2, run_choices,
                             "Hold Run to move faster, or toggle running with each press."},
@@ -271,6 +272,9 @@ static void load(void) {
             continue;
         char key[128];
         snprintf(key, sizeof(key), "%.63s.%.63s", section, s);
+        /* On or Off, before it had a strength */
+        if (strcmp(key, "controls.rumble") == 0 && !atoi(eq + 1))
+            values[SETTING_RUMBLE] = 0;
         for (int i = 0; i < SETTING_COUNT; i++) {
             if (strcmp(key, infos[i].key) == 0) {
                 values[i] = clamp((SettingId)i, atoi(eq + 1));

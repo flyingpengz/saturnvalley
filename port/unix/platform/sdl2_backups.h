@@ -28,6 +28,22 @@ int backups_list(SaveBackup *out, int max);
 /* Keep the current save, then put this one in its place. Nothing can save
  * after that, so the game has to restart. */
 bool backups_restore(const char *file);
+/* Moving a save to another device: the save file as it is, with all three files
+ * in it. The name says the game and the day. */
+void save_export_name(char *out, size_t size);
+bool save_export(const char *path);
+/* Whether a file is a save the game will load, the files in it, and whether
+ * Redux saved it */
+bool save_import_check(const char *path, char *label, size_t size, bool *redux);
+/* Like backups_restore */
+bool save_import(const char *path);
+
+/* The platform's own window to pick a file with (UTF-8 paths). It answers, now
+ * or later but on the game's thread, with menu_save_exported() or
+ * menu_save_picked() in sdl2_menu.h, or not at all if the player closed it. */
+void save_pick_export(const char *suggested_name);
+void save_pick_import(void);
+
 /* The folder with the save and its backups */
 void backups_open_folder(void);
 /* Show a folder in the desktop's file manager, or a file in its own program.

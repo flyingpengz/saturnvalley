@@ -514,6 +514,22 @@ static bool block_signature_valid(const SaveBlock *block) {
     return memcmp(block->header.signature, SRAM_BLOCK_SIGNATURE, SRAM_BLOCK_SIGNATURE_SIZE) == 0;
 }
 
+bool save_image_loads(const uint8_t *data, size_t size) {
+    if (size != 0x2000 ||
+        (data[SRAM_VERSION_WORD_OFFSET] | data[SRAM_VERSION_WORD_OFFSET + 1] << 8) != SRAM_VERSION)
+        return false;
+    for (int slot = 0; slot < SAVE_COUNT; slot++) {
+        bool good = false;
+        for (int copy = 0; copy < SAVE_COPY_COUNT; copy++) {
+            const SaveBlock *block = (const SaveBlock *)(data + sram_block_offset(slot * SAVE_COPY_COUNT + copy));
+            good = good || (block_signature_valid(block) && block_checksums_valid(block));
+        }
+        if (!good)
+            return false;
+    }
+    return true;
+}
+
 /* CHECK_SAVE_CORRUPTION (asm/system/saves/check_save_corruption.asm) for one
  * 0-based slot: a bad primary is erased and refilled from the backup (COPY_SAVE_
  * BLOCK); a bad backup is erased and refilled from the primary; when both are

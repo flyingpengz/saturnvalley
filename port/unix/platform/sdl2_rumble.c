@@ -16,10 +16,12 @@ enum { FRAME_MS = 1000 / 60, QUAKE_MS = 200, QUAKE_TURNS = 4, QUAKE_FRAMES = 5 }
 static int count, last_strength, last_ms;
 
 static void rumble(int strength, int ms) {
+    static const int percent[] = {0, 40, 70, 100};
+    strength = strength * percent[settings_get(SETTING_RUMBLE)] / 100;
     count++;
     last_strength = strength;
     last_ms = ms;
-    if (platform_headless || !settings_get(SETTING_RUMBLE))
+    if (platform_headless || !strength)
         return;
     if (input_rumble(strength, ms))
         return;

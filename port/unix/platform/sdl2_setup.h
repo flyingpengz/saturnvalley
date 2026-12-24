@@ -32,6 +32,9 @@ SetupResult setup_screen(const SetupRequest *request);
 #ifdef __APPLE__
 /* The system's file dialog (sdl2_setup_mac.m). False if cancelled. */
 bool setup_choose_rom(char *path, size_t capacity);
+/* The same for a save. For an export, path starts as the suggested name. */
+bool setup_choose_import(char *path, size_t capacity);
+bool setup_choose_export(char *path, size_t capacity);
 #endif
 
 #ifdef __cplusplus

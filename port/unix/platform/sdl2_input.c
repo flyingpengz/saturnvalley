@@ -643,6 +643,12 @@ void platform_input_poll(void) {
 static SDL_JoystickID vpad_id = -1;
 static SDL_Joystick *vpad_joy;
 
+static int SDLCALL vpad_rumble(void *unused, Uint16 low, Uint16 high) {
+    (void)unused;
+    printf("VPAD rumble %d%% %d%%\n", (low * 100 + 0x7FFF) / 0xFFFF, (high * 100 + 0x7FFF) / 0xFFFF);
+    return 0;
+}
+
 bool input_vpad_add(const char *kind) {
     static const struct { const char *kind, *name; Uint16 vid, pid; } kinds[] = {
         {"xbox", "Xbox One Controller", 0x045e, 0x02ea},
@@ -665,6 +671,7 @@ bool input_vpad_add(const char *kind) {
         d.vendor_id = kinds[i].vid;
         d.product_id = kinds[i].pid;
         d.name = kinds[i].name;
+        d.Rumble = vpad_rumble;
         d.button_mask = (1u << SDL_CONTROLLER_BUTTON_MAX) - 1;
         d.axis_mask = (1u << SDL_CONTROLLER_AXIS_MAX) - 1;
         int index = SDL_JoystickAttachVirtualEx(&d);
