@@ -67,7 +67,7 @@ You need your own **EarthBound (USA)** ROM, unmodified, as a `.sfc` or `.smc` fi
 
 ### Windows
 
-1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.7.0/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
+1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.8.0/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
 2. Open `SaturnValley.exe` and select your ROM. Setup takes a few minutes, once.
 3. Pick a game and play. Press **F1** at any time for settings.
 
@@ -82,7 +82,7 @@ Upgrading from an older version? Read [how to keep your saves](docs/playing.md#u
 
 ### Linux
 
-1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/download/v0.7.0/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
+1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/download/v0.8.0/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
 2. Allow it to run: right-click it, then **Properties > Permissions**, or use `chmod +x`.
 3. Open it, select your ROM, pick a game and play.
 
