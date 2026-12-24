@@ -32,10 +32,13 @@ first time you start. No ROM is included.
 - **Screen effects.** An old TV, arcade or handheld look, curved glass, color
   looks and a miniature look. All are off by default.
 - **Keyboard, mouse and controller.** Rebind everything, and see button prompts
-  for Xbox, PlayStation, Switch or keyboard.
+  for Xbox, PlayStation, Switch or keyboard. Controllers rumble for big hits and
+  earthquakes.
 - **Save states.** Four slots and a quick save, alongside the game's own saves.
 - **Rewind.** Hold a button to go back through up to about 18 minutes of play.
 - **Save backups.** Dated copies of your in-game saves, and a menu to go back to one.
+- **Moving saves.** Export your save and go on playing on another computer or on
+  [Android](https://github.com/flyingpengz/saturnvalley-android).
 - **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
 - **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
   in either game, each as much as you like, and share a code so a friend can play

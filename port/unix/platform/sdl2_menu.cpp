@@ -1680,16 +1680,16 @@ static void backups_row(void) {
 }
 
 /* ---- Saves > Export save, Import save ---- */
-#ifdef __ANDROID__
-#define SAVE_TRANSFER 1 /* the desktop has no file window yet */
-#endif
-#ifdef SAVE_TRANSFER
 static char import_path[1200], import_label[48];
 static bool import_redux, import_ask;
 static const char *transfer_note; /* what happened, in place of the help */
 
 void menu_save_exported(bool ok) {
     transfer_note = ok ? "Your save was exported." : "Could not export the save. Nothing was changed.";
+}
+
+void menu_save_note(const char *text) {
+    transfer_note = text;
 }
 
 void menu_save_picked(const char *path) {
@@ -1759,7 +1759,6 @@ static void transfer_rows(void) {
     row_help(transfer_note ? transfer_note : "Use a save from another device. You see what is in it first.");
     import_popup();
 }
-#endif
 
 static void restore_popup(void) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -2152,11 +2151,9 @@ static void draw_menu(void) {
             }
             if (on("Saves") && backups_enabled())
                 backups_row();
-#ifdef SAVE_TRANSFER
             /* An adventure's save belongs to its code */
             if (on("Saves") && backups_enabled() && !randomizer_active())
                 transfer_rows();
-#endif
             if (on("More")) {
                 update_rows();
                 if (randomizer_active()) {

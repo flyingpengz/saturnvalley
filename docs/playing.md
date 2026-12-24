@@ -48,6 +48,19 @@ them somewhere safe.
 With `--save FILE` there is one copy instead, `FILE.bak`, from before the first save
 of each session.
 
+## Move a save to another device
+
+**F1 > Saves > Export save** copies your last in-game save, with all three files, to a
+place you choose. Its name says the game and the day. Take that file to your other
+computer or Android device, open the same game there and choose **Import save**. It
+shows what is in the file and asks before it replaces anything. Your current save goes
+to **Save backups** first, and the game restarts.
+
+Save in the game before you export. Save states and quick saves are not in the file.
+A randomizer adventure's save belongs to its code, so these two are hidden there. On
+Linux without a file window, such as a Steam Deck in Game Mode, both use your Downloads
+folder.
+
 ## Setup and repair
 
 Choose **Select EarthBound ROM** to browse for your unmodified US .sfc or
@@ -293,7 +306,7 @@ Every page has a line at the bottom that explains the option you are on. **F1 > 
 Reset all settings** puts every tab back to how it started, and asks first. Your saves
 and buttons are kept.
 
-The Video tab has the picture options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Auto**, the default for scaling and aspect ratio, picks what suits your screen. **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons (**Change buttons**), and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto).
+The Video tab has the picture options (fullscreen, window size, scaling, aspect ratio, VSync, smooth camera, reduce flashing). **Auto**, the default for scaling and aspect ratio, picks what suits your screen. **Reduce flashing** (off by default) softens sudden full-screen flashes, such as the title screen, battles and PSI, by limiting how fast the overall brightness can change. It only changes what is drawn, not the game. The Audio tab has the master volume and **Mute in background** (off by default), which silences the game while another window has focus. The Controls tab rebinds keys and controller buttons (**Change buttons**), and sets the button prompt style (keyboard, Xbox, PlayStation, Switch, or auto). **Rumble** there makes a controller shake for big hits and earthquakes: Off, Light, Medium or Strong.
 
 **F1 > Controls > Stick sensitivity** sets how far the left stick has to move. Lower
 it if the party walks by itself, and raise it if the stick feels stiff.

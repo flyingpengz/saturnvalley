@@ -37,6 +37,8 @@ bool menu_restart_requested(void);
  * menu shows it, and asks before it uses a picked save. */
 void menu_save_exported(bool ok);
 void menu_save_picked(const char *path);
+/* Something else to say there. Keeps the pointer. */
+void menu_save_note(const char *text);
 void menu_set_open(bool open);
 
 /* Draw the menu (or the first-launch hint) on the current render target,
