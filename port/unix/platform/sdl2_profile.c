@@ -127,13 +127,17 @@ bool profile_redux_native(void) {
 }
 
 /* The launch destination and update checks are shared. Never open the other game's INI. */
-SDL_RWops *profile_shared_file(const char *name, const char *mode) {
+bool profile_shared_path(const char *name, char *out, size_t size) {
     char *dir = SDL_GetPrefPath(PROFILE_ORG, "Launcher");
-    if (!dir) return NULL;
-    char path[1024];
-    int n = snprintf(path, sizeof(path), "%s%s", dir, name);
+    if (!dir) return false;
+    int n = snprintf(out, size, "%s%s", dir, name);
     SDL_free(dir);
-    return n > 0 && (size_t)n < sizeof(path) ? SDL_RWFromFile(path, mode) : NULL;
+    return n > 0 && (size_t)n < size;
+}
+
+SDL_RWops *profile_shared_file(const char *name, const char *mode) {
+    char path[1024];
+    return profile_shared_path(name, path, sizeof(path)) ? SDL_RWFromFile(path, mode) : NULL;
 }
 
 static SDL_RWops *choice_file(const char *mode) {

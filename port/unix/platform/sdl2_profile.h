@@ -17,7 +17,8 @@ bool profile_locate(GameProfile *result, GameVariant variant);
 bool profile_init(GameVariant variant);
 /* A release, not a build from the source */
 bool profile_packaged(void);
-/* A file in the folder both games share */
+/* A file in the folder both games share, and where it is */
+bool profile_shared_path(const char *name, char *out, size_t size);
 SDL_RWops *profile_shared_file(const char *name, const char *mode);
 bool profile_redux_ready(void);
 /* The installed Redux pack is the native port, not the preview. */

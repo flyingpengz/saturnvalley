@@ -13,7 +13,8 @@ extern "C" {
 typedef enum {
     /* map sprites, sorted by the lists in sdl2_museum.c */
     MUSEUM_PARTY, MUSEUM_PEOPLE, MUSEUM_CREATURES, MUSEUM_OBJECTS,
-    MUSEUM_ENEMIES, MUSEUM_MUSIC, MUSEUM_KINDS
+    MUSEUM_ENEMIES, MUSEUM_MUSIC, MUSEUM_KINDS,
+    MUSEUM_CHARACTERS = MUSEUM_KINDS /* the selector shows those of sdl2_characters.h the same way */
 } MuseumKind;
 #define MUSEUM_SONG_GROUPS 5
 

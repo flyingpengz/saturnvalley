@@ -272,6 +272,29 @@ CASES = {
         ([*key("Down"), *key("Return"), "copy 0000-g000-001y", *key("Ctrl+V")], "random-code", 12),
         (["random"], "random", "0000G000001Y,none"),
     ],
+    # Thirty characters in the folder: C00 to C29, and one of the four can look like any of them
+    "characters": [
+        ([*key("Down"), *key("Right"), *key("Return"), *key("Return"), *key("Up") * 4], "random-new", 3),
+        ([*key("Return"), *key("Up"), *key("Right")], "random-new", 11),  # opens with Enter only
+        (key("Return"), "random-party", 0),
+        (key("Up"), "random-party", 4),
+        ([*key("Left"), *key("Left")], "random-party", 5),
+        (key("Up"), "random-party", 3),
+        (key("Up"), "random-party", 2),
+        (key("Return"), "sprites", 0),  # no change
+        ([*key("Right"), *key("Down")], "sprites", 7),
+        (key("PageDown"), "sprites", 31),
+        (key("PageUp"), "sprites", 7),
+        (key("c"), "sprites", 2),
+        (key("Escape"), "random-party", 2),
+        ([*key("Return"), *key("c"), *key("Return")], "random-party", 2),
+        (key("Return"), "sprites", 2),  # picked before
+        ([*key("Left"), *key("Return")], "random-party", 2),
+        (key("Return"), "sprites", 1),  # random
+        (key("Escape"), "random-party", 2),
+        (key("Escape"), "random-new", 11),
+        ([*key("Escape"), *key("Escape")], "random", 0),
+    ],
     # Six adventures: four in view, the last one played on top
     "random-saved": [
         ([*key("Down"), *key("Right"), *key("Return")], "random", 2),
@@ -313,7 +336,7 @@ CASES = {
 
 
 if sys.platform != "linux":
-    del CASES["random-saved"]  # needs a data folder of its own
+    del CASES["random-saved"], CASES["characters"]  # these need a data folder of their own
 
 
 def data_folder(home, adventures):
@@ -335,6 +358,17 @@ def data_folder(home, adventures):
                 os.utime(save, (1_800_000_000 - age * 100,) * 2)
 
 
+def characters_folder(home):
+    """Empty pictures: only walking about needs more than a name."""
+    env = {**os.environ, "XDG_DATA_HOME": str(home)}
+    info = subprocess.check_output([EXE, "--profile-info"], env=env, text=True)  # noqa: S603
+    pack = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"])
+    for i in range(30):
+        sheet = pack.parents[1] / f"Launcher/characters/C{i:02}/001.png"
+        sheet.parent.mkdir(parents=True)
+        sheet.write_bytes(b"")
+
+
 def run(name, lines, folder):
     script = folder / f"{name}.txt"
     script.write_text("\n".join(["wait 3", *lines, "quit"]) + "\n")
@@ -351,6 +385,8 @@ def run(name, lines, folder):
     if sys.platform == "linux":
         env["XDG_DATA_HOME"] = str(folder / f"{name}-data")
         data_folder(folder / f"{name}-data", ADVENTURES if name == "random-saved" else [])
+        if name == "characters":
+            characters_folder(folder / f"{name}-data")
     if name.startswith("update"):
         reply = folder / "reply.json"
         reply.write_text('{"tag_name": "v99.0.0"}')

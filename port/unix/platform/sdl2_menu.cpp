@@ -26,6 +26,7 @@ extern "C" {
 #include "music_generated.h"
 #include "sdl2_audio.h"
 #include "sdl2_portrait.h"
+#include "sdl2_characters.h"
 #include "sdl2_museum.h"
 #include "sdl2_backups.h"
 #include "sdl2_update.h"

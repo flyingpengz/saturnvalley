@@ -5,7 +5,7 @@ enum { RANDOM_NEW, RANDOM_ENTER, RANDOM_SAVED, RANDOM_VIEW = 4 };
 /* PAGE_RANDOM_NEW: tabs on the left, then the rows of the open one beside them */
 enum { TAB_ADVENTURE, TAB_ITEMS, TAB_ENEMIES, TAB_PARTY, TAB_WORLD, TAB_START, TAB_BACK, TAB_ROWS };
 /* What a row changes: a RandomizerKind or one of these */
-enum { NEW_ALL = RANDOM_KINDS, NEW_GAME, NEW_MODE, NEW_SETUP, NEW_SAVE };
+enum { NEW_ALL = RANDOM_KINDS, NEW_GAME, NEW_MODE, NEW_SETUP, NEW_SAVE, NEW_CHARACTERS };
 constexpr struct {
     const char *name;
     int count;
@@ -14,11 +14,13 @@ constexpr struct {
     {"Adventure", 4, {NEW_GAME, NEW_MODE, NEW_SETUP, NEW_SAVE}},
     {"Items", 6, {NEW_ALL, RANDOM_PRESENTS, RANDOM_SHOPS, RANDOM_PRICES, RANDOM_DROPS, RANDOM_START}},
     {"Enemies", 4, {NEW_ALL, RANDOM_ENEMIES, RANDOM_STRENGTH, RANDOM_REWARDS}},
-    {"Party", 4, {NEW_ALL, RANDOM_GROWTH, RANDOM_PSI, RANDOM_PARTY}},
+    {"Party", 5, {NEW_ALL, RANDOM_GROWTH, RANDOM_PSI, RANDOM_PARTY, NEW_CHARACTERS}},
     {"World", 5, {NEW_ALL, RANDOM_PEOPLE, RANDOM_COLORS, RANDOM_BACKGROUNDS, RANDOM_MUSIC}},
 };
 enum { VALUE_WIDTH = 84 }; /* the value of a row, with an arrow at each end */
 /* PAGE_RANDOM_CODE: one row for each letter, then these */
+/* PAGE_RANDOM_PARTY: Ness, Paula, Jeff and Poo, then these */
+enum { PARTY_GET = CHARACTER_HEROES, PARTY_FOLDER, PARTY_BACK, PARTY_ROWS };
 enum { CODE_LETTERS = RANDOMIZER_LETTERS, CODE_START = CODE_LETTERS, CODE_BACK, CODE_ROWS };
 
 struct RandomPages {
@@ -30,6 +32,8 @@ struct RandomPages {
     int tab = TAB_ADVENTURE; /* the open one on PAGE_RANDOM_NEW */
     uint8_t mine[RANDOM_KINDS] = {}, custom[RANDOM_KINDS] = {}; /* the saved setup, and one that has no name */
     bool has_mine = false, has_custom = false;
+    CharacterPicks picks = {}; /* who the four look like */
+    int hero = 0;              /* the one to pick somebody for */
     char typed[CODE_LETTERS + 1] = "            ";
     char start[RANDOMIZER_CODE_SIZE] = ""; /* the adventure to play */
 } randoms;
@@ -43,7 +47,8 @@ const char *random_saved(int row) {
 
 int random_rows(int page) {
     return page == PAGE_RANDOM ? RANDOM_SAVED + random_view() + 1 : 
-           page == PAGE_RANDOM_NEW ? TAB_ROWS + random_tabs[randoms.tab].count : (int)CODE_ROWS;
+           page == PAGE_RANDOM_NEW ? TAB_ROWS + random_tabs[randoms.tab].count :
+           page == PAGE_RANDOM_PARTY ? (int)PARTY_ROWS : (int)CODE_ROWS;
 }
 
 SDL_Rect random_item(int page, int row) {
@@ -56,6 +61,11 @@ SDL_Rect random_item(int page, int row) {
         /* A gap sets Start and Back apart */
         if (row < TAB_ROWS) return {10, 41 + 17*row + 7*(row >= TAB_START), 66, 17};
         return {84, 42 + 19*(row - TAB_ROWS), 162, 18};
+    }
+    if (page == PAGE_RANDOM_PARTY) {
+        if (row < PARTY_GET) return {38, 41 + 26*row, 180, 26};
+        const int x[] = {38, 122, 182, 219};
+        return {x[row - PARTY_GET], 152, x[row - PARTY_GET + 1] - x[row - PARTY_GET] - 1, 16};
     }
     if (row < CODE_LETTERS) return {24 + 16*row + 8*(row/4), 78, 16, 48};
     return {row == CODE_START ? 66 : 142, 144, 48, 20};
@@ -96,7 +106,7 @@ const char *random_style_name(int style) {
 int random_tab_style() {
     const auto &tab = random_tabs[randoms.tab];
     const int style = randoms.next.style[tab.rows[1]];
-    for (int i = 2; i < tab.count; ++i)
+    for (int i = 2; i < tab.count && tab.rows[i] < NEW_ALL; ++i)
         if (randoms.next.style[tab.rows[i]] != style) return -1;
     return style;
 }
@@ -168,6 +178,29 @@ bool random_save_mine() {
     return randoms.has_mine = true;
 }
 
+/* How many of the four look like somebody from the characters folder */
+int random_picked() {
+    int count = 0;
+    for (int i = 0; i < CHARACTER_HEROES; ++i) count += randoms.picks.name[i][0] != 0;
+    return count;
+}
+/* What PAGE_SPRITES shows for them: the hero, somebody random, then all there are */
+enum { PICK_OWN, PICK_RANDOM, PICK_FIRST };
+int random_pick(int hero) {
+    const char *name = randoms.picks.name[hero];
+    const int found = characters_find(name);
+    return !SDL_strcmp(name, CHARACTER_RANDOM) ? (int)PICK_RANDOM : found < 0 ? (int)PICK_OWN : PICK_FIRST + found;
+}
+const char *random_pick_name(int pick) {
+    static char caption[CHARACTER_NAME * 2];
+    if (pick < PICK_FIRST) return pick == PICK_OWN ? "No change" : "Random";
+    characters_caption(characters_name(pick - PICK_FIRST), caption, sizeof(caption));
+    return caption;
+}
+
+/* Whether there is anything to start: the usual story with nothing changed is no adventure */
+bool random_ready() { return randoms.next.cave || random_any(randoms.next) || random_picked(); }
+
 /* The next or previous value of a row. False if it has no other. */
 bool random_change(int setting, int by) {
     RandomizerOptions &o = randoms.next;
@@ -190,7 +223,8 @@ bool random_change(int setting, int by) {
     } else if (setting == NEW_ALL) {
         const int now = random_tab_style();
         const uint8_t style = now < 0 ? (uint8_t)RANDOM_FAIR : turn(now, RANDOM_STYLES);
-        for (int i = 1; i < random_tabs[randoms.tab].count; ++i) o.style[random_tabs[randoms.tab].rows[i]] = style;
+        const auto &tab = random_tabs[randoms.tab];
+        for (int i = 1; i < tab.count && tab.rows[i] < NEW_ALL; ++i) o.style[tab.rows[i]] = style;
     } else {
         o.style[setting] = turn(o.style[setting], RANDOM_STYLES);
     }
@@ -198,7 +232,7 @@ bool random_change(int setting, int by) {
 }
 
 const char *random_setting_name(int setting) {
-    static const char *const names[] = {"All of these", "Game", "Mode", "Setup", "Save as my setup"};
+    static const char *const names[] = {"All of these", "Game", "Mode", "Setup", "Save as my setup", "Characters"};
     return setting < NEW_ALL ? randomizer_kind_name((RandomizerKind)setting) : names[setting - NEW_ALL];
 }
 const char *random_setting_value(int setting) {
@@ -208,6 +242,12 @@ const char *random_setting_value(int setting) {
     case NEW_GAME: return randoms.next.redux ? "Redux" : "EarthBound";
     case NEW_MODE: return random_way_name(randoms.next.cave);
     case NEW_SETUP: return setup == SETUP_CUSTOM ? "Custom" : setup == SETUP_MINE ? "My setup" : random_setups[setup].name;
+    case NEW_CHARACTERS: {
+        static char value[16];
+        if (!random_picked()) return "Pick";
+        SDL_snprintf(value, sizeof(value), "%d of 4", random_picked());
+        return value;
+    }
     case NEW_SAVE: return random_is_mine() ? "Saved" : "";
     default: return random_style_name(randoms.next.style[setting]);
     }
@@ -276,7 +316,7 @@ void random_new_help(int row, char out[2][64]) {
     if (row == TAB_START) {
         random_describe(o, out[1], sizeof(out[1]));
         SDL_strlcpy(out[0], o.cave ? "Every cave can be finished" :
-                    random_any(o) ? "The story can always be finished" : "Turn something on first", sizeof(out[0]));
+                    random_ready() ? "The story can always be finished" : "Turn something on first", sizeof(out[0]));
         return;
     }
     if (setting < 0) {
@@ -296,9 +336,35 @@ void random_new_help(int row, char out[2][64]) {
     } else if (setting == NEW_SETUP) {
         what = "Changes all the other tabs at once";
         how = setup == SETUP_CUSTOM ? "Your own mix" : setup == SETUP_MINE ? "The one you saved" : random_setups[setup].help;
+    } else if (setting == NEW_CHARACTERS) {
+        what = "Make the four look like anybody you add";
+        how = "Works with the sprites of eb-randomizer";
     } else {
         what = "Keeps what the other tabs say for next time";
         how = randoms.has_mine && !random_is_mine() ? "Replaces the one you saved before" : "Find it under Setup";
+    }
+    SDL_strlcpy(out[0], what, sizeof(out[0]));
+    SDL_strlcpy(out[1], how, sizeof(out[1]));
+}
+
+/* The two lines under PAGE_RANDOM_PARTY */
+void random_party_help(int row, char out[2][64]) {
+    const char *what = "", *how = "";
+    if (row == PARTY_BACK) {
+    } else if (row == PARTY_GET) {
+        what = "Opens eb-randomizer's page. Download it,";
+        how = "unpack it and put it in the characters folder";
+    } else if (row == PARTY_FOLDER) {
+        what = "Opens the folder for characters";
+        how = "A folder of pictures for each one, or many";
+    } else if (!characters_count()) {
+        what = "There are no characters here yet";
+        how = "Get characters shows where to find some";
+    } else {
+        SDL_snprintf(out[0], sizeof(out[0]), "%d characters to pick from", characters_count());
+        SDL_strlcpy(out[1], random_pick(row) == PICK_OWN && randoms.next.style[RANDOM_PARTY] ?
+                    "No change: Party looks decides" : "For new adventures, saved ones keep theirs", sizeof(out[1]));
+        return;
     }
     SDL_strlcpy(out[0], what, sizeof(out[0]));
     SDL_strlcpy(out[1], how, sizeof(out[1]));
@@ -394,6 +460,7 @@ void random_open(bool redux_ready) {
     picked = true;
     RandomizerOptions last;
     random_load_mine();
+    characters_load(&randoms.picks);
     if (randoms.count && randomizer_parse(randoms.saved[0], &last)) {
         SDL_memcpy(randoms.next.style, last.style, sizeof(last.style));
         randoms.next.cave = last.cave;

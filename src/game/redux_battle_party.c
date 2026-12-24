@@ -1,6 +1,7 @@
 /* Redux's party sprites in battle. See redux_battle_party.h. */
 #include "game/redux_battle_party.h"
 
+#include <limits.h>
 #include <string.h>
 
 #include "core/viewport.h"
@@ -66,6 +67,44 @@ static uint16_t member_group(uint16_t id) {
     return normal[id - 1];
 }
 
+/* The one of 15 colors that is nearest to another */
+static uint8_t nearest_color(const uint16_t *colors, unsigned wanted) {
+    uint8_t best = 1;
+    int least = INT_MAX;
+    for (uint8_t i = 1; i < 16; i++) {
+        int sum = 0;
+        for (int shift = 0; shift < 15; shift += 5) {
+            int difference = (colors[i] >> shift & 31) - (int)(wanted >> shift & 31);
+            sum += difference * difference;
+        }
+        if (sum < least) {
+            least = sum;
+            best = i;
+        }
+    }
+    return best;
+}
+
+/* Show a 4bpp tile's colors with those of the palette that is loaded */
+static void recolor_tile(uint8_t *tile, const uint8_t *colors) {
+    uint8_t becomes[16] = {0};
+    for (int i = 1; i < 16; i++)
+        becomes[i] = nearest_color(&ert.palettes[128 + PALETTE * 16], read_u16_le(colors + i * 2));
+    for (int y = 0; y < 8; y++) {
+        uint8_t *planes[] = {tile + y * 2, tile + y * 2 + 1, tile + 16 + y * 2, tile + 17 + y * 2};
+        uint8_t now[4] = {0};
+        for (int bit = 0; bit < 8; bit++) {
+            int color = 0;
+            for (int p = 0; p < 4; p++)
+                color |= (*planes[p] >> bit & 1) << p;
+            for (int p = 0; p < 4; p++)
+                now[p] |= (uint8_t)((becomes[color] >> p & 1) << bit);
+        }
+        for (int p = 0; p < 4; p++)
+            *planes[p] = now[p];
+    }
+}
+
 /* Upload one 16x24 standing sprite into two 16x16 blocks whose top row is
  * blank. `block` counts 16x16 blocks, eight to a row. */
 static bool load_member(ReduxPartySprite *s, unsigned block, int *palette_used) {
@@ -85,6 +124,17 @@ static bool load_member(ReduxPartySprite *s, unsigned block, int *palette_used) 
     if (!bank || source + 3 * row_bytes > size)
         return false;
 
+    /* One palette is free, so a member with another one gets the nearest colors in it */
+    int palette = (header[3] >> 1) & 7;
+    const uint8_t *colors = ASSET_DATA(ASSET_SPRITE_GROUP_PALETTES_PAL);
+    if (!colors || ASSET_SIZE(ASSET_SPRITE_GROUP_PALETTES_PAL) < (size_t)(palette + 1) * 32)
+        return false;
+    colors += palette * 32;
+    if (*palette_used < 0) {
+        memcpy(&ert.palettes[128 + PALETTE * 16], colors, 32);
+        *palette_used = palette;
+    }
+
     for (unsigned row = 0; row < 4; row++) {
         unsigned at = block + row / 2;
         unsigned tile = (at / 8) * 0x20 + (at % 8) * 2 + (row & 1) * 0x10;
@@ -93,18 +143,13 @@ static bool load_member(ReduxPartySprite *s, unsigned block, int *palette_used) 
             memset(dest, 0, row_bytes);
         else
             memcpy(dest, bank + source + (row - 1) * row_bytes, row_bytes);
+        if (row && palette != *palette_used) {
+            recolor_tile(dest, colors);
+            recolor_tile(dest + 32, colors);
+        }
     }
     s->flip = pointer & 1;
-
-    /* One palette is free, so a member with another one falls back to 0. */
-    int palette = (header[3] >> 1) & 7;
-    if (*palette_used < 0) {
-        const uint8_t *colors = ASSET_DATA(ASSET_SPRITE_GROUP_PALETTES_PAL);
-        if (colors && ASSET_SIZE(ASSET_SPRITE_GROUP_PALETTES_PAL) >= (size_t)(palette + 1) * 32)
-            memcpy(&ert.palettes[128 + PALETTE * 16], colors + palette * 32, 32);
-        *palette_used = palette;
-    }
-    s->palette = palette == *palette_used ? PALETTE : 0;
+    s->palette = PALETTE;
     return true;
 }
 

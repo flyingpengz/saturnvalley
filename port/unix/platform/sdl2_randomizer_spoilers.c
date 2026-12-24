@@ -1,6 +1,7 @@
 /* The spoiler file of a randomizer adventure: what the shuffle changed, in plain
  * text. Names of items, enemies and sprites come from the player's own game. */
 #include "sdl2_randomizer.h"
+#include "sdl2_characters.h"
 #include "sdl2_museum.h"
 #include "data/asset_pack.h"
 #include "data/assets.h"
@@ -244,7 +245,7 @@ static void looks(FILE *f, const RandomizerTables *before, const RandomizerTable
     for (unsigned i = 1; (i + 1) * 4 <= before->sprite_ptrs.size; i++) {
         char name[NAME], other[NAME];
         const unsigned was = get16(before->sprite_ptrs.data + i * 4), now = get16(after->sprite_ptrs.data + i * 4);
-        if (was == now || (now >= heroes) != party || (party && i > SDL_arraysize(people)))
+        if (was == now || (now >= heroes) != party || (party && (i > SDL_arraysize(people) || characters_picked((int)i - 1)[0])))
             continue;
         const int like = looks_like(before, after, i);
         if (museum_sprite_name((int)i, redux, name) && museum_sprite_name(like, redux, other))
@@ -381,6 +382,14 @@ void randomizer_spoilers(FILE *f, const RandomizerOptions *o, const RandomizerTa
             if (after->start.data[i])
                 fprintf(f, "%s\n", item_name(after, after->start.data[i]));
     }
+    bool own = false;
+    for (int i = 0; i < CHARACTER_HEROES; i++)
+        own = own || characters_picked(i)[0];
+    if (own)
+        title(f, "From your characters folder");
+    for (int i = 0; i < CHARACTER_HEROES; i++)
+        if (characters_picked(i)[0])
+            fprintf(f, "%s -> %s\n", people[i], characters_picked(i));
     if (on[RANDOM_PARTY])
         looks(f, before, after, o->redux, true);
     if (on[RANDOM_GROWTH])

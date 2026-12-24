@@ -145,6 +145,8 @@ Left and right change a setting, and the lines at the bottom say what it does. E
 | **Enemy colors**, **Backgrounds** | Like Fair, for one in three | Trade places in battles without a boss | Boss battles join in |
 | **Music** | Like Fair, for one song in three | Places trade songs, and so do battles | Battle songs in towns too |
 
+**Party > Characters** makes the four look like people you add, see [below](#characters).
+
 The items the story asks for never move, bosses stay in their places, and the last battle
 is not touched, so the story can always be finished.
 
@@ -160,6 +162,30 @@ on each floor, and a sanctuary boss guards the way to the next one. Giygas waits
 - Hotels put you back in the lobby. PSI Teleport is off.
 - Everything in the table above can be shuffled as well.
 - Stuck? The file under **F1 > More > Spoilers** lists the way through, room by room.
+
+#### Characters
+
+Ness, Paula, Jeff and Poo can look like anybody whose pictures you have. SaturnValley comes
+with none, but it reads those of [eb-randomizer](https://github.com/stochaztic/eb-randomizer),
+which has hundreds, drawn by its community:
+
+1. Open **Randomizer > New adventure > Party > Characters** and pick **Get characters**. On the
+   page that opens, download the source as a ZIP (**Code > Download ZIP**).
+2. Unpack it, pick **Open folder** and put the unpacked folder in there. Its `sprites` folder
+   on its own is enough.
+3. Pick Ness, Paula, Jeff or Poo, and then who they look like. **Random** picks somebody for you,
+   and **No change** leaves them alone. A letter key jumps to that part of the list, and Page Up
+   and Page Down or the shoulder buttons turn a page.
+
+The picks are for new adventures. One you have saved in keeps its own, in `characters.txt` in its
+folder. They are not part of the code, so a friend with the same code sees their own picks.
+
+To add your own, make a folder with a name and a `001.png` in it, 64 by 96 pixels: four rows of four
+16 by 24 frames, two each for walking up, right, down, left, up right, down right, down left and
+up left. The first color of its palette is clear, and all others become the nearest ones of one of
+the game's sprite palettes. Other sheets, such as `017.png` for climbing, are optional.
+
+#### Codes, saves and spoilers
 
 Every adventure has a code such as `0000-G000-0017`. A friend can type or paste it in
 **Randomizer > Enter a code** to play the same one. The code holds the choices too.

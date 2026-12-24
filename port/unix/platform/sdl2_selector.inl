@@ -14,7 +14,7 @@ enum { ROW_EARTHBOUND, ROW_REDUX, ROW_COMPARE, ROW_RANDOM, ROW_MUSEUM, ROW_OPTIO
        ROW_UPDATE, /* only when there is a new version */ };
 /* Options opens with Remember my choice, then selector_options and Back */
 enum { OPTION_REMEMBER, OPTION_FIRST };
-enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_RANDOM, PAGE_RANDOM_NEW, PAGE_RANDOM_CODE,
+enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_RANDOM, PAGE_RANDOM_NEW, PAGE_RANDOM_CODE, PAGE_RANDOM_PARTY,
                     PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC };
 /* The Museum's list has a row for each MuseumKind, then the game shown (only
  * with both games installed) and Back. */
@@ -24,7 +24,7 @@ enum { SONG_ROWS = 8, MAX_CELLS = 24, WALK_STEPS = 6 /* a second */ };
 struct Museum {
     bool both, redux;       /* both games can be shown; showing Redux */
     MuseumKind kind;        /* what PAGE_SPRITES shows */
-    int pick[MUSEUM_KINDS]; /* the marked sprite or song */
+    int pick[MUSEUM_KINDS + 1]; /* the marked sprite or song */
     int top;                /* first row of sprites or songs in view */
     int playing;            /* song number, 0 for none */
     bool touched;           /* the selector's own music has to come back */
@@ -42,9 +42,11 @@ int song_at(int row) { /* -1 for a heading or past the end */
         if (song_row(i) == row) return i;
     return -1;
 }
+/* Everything PAGE_SPRITES or PAGE_MUSIC can show */
+int viewer_count();
 /* Rows in the whole list, and in view */
 int museum_rows() {
-    const int count = museum_count(museum.kind);
+    const int count = viewer_count();
     return museum.kind == MUSEUM_MUSIC ? count + MUSEUM_SONG_GROUPS : (count + museum_columns() - 1) / museum_columns();
 }
 int museum_view() { return museum.kind == MUSEUM_MUSIC ? (int)SONG_ROWS : museum_lines(); }
@@ -52,13 +54,17 @@ int museum_view() { return museum.kind == MUSEUM_MUSIC ? (int)SONG_ROWS : museum
 /* Overworld sprite groups, read from the player's pack */
 enum { SPRITE_NESS = 1, SPRITE_PAULA = 2, SPRITE_MR_SATURN = 171 };
 
-bool random_page(SelectorPage page) { return page >= PAGE_RANDOM && page <= PAGE_RANDOM_CODE; }
+bool random_page(SelectorPage page) { return page >= PAGE_RANDOM && page <= PAGE_RANDOM_PARTY; }
 } // namespace
 #include "sdl2_selector_random.inl"
 #ifdef SV_ISOLATED_TEST
 #include "sdl2_selector_script.inl"
 #endif
 namespace {
+
+int viewer_count() {
+    return museum.kind == MUSEUM_CHARACTERS ? PICK_FIRST + characters_count() : museum_count(museum.kind);
+}
 
 struct SelectorLayout {
     int rows;
@@ -270,6 +276,8 @@ enum SelectorPrompt { PROMPT_KEYS, PROMPT_PAD, PROMPT_CLICK, PROMPT_TAP };
 /* By MuseumKind */
 constexpr const char *museum_labels[] = {"Party", "People", "Creatures", "Objects", "Battle art", "Music"};
 
+constexpr const char *hero_names[] = {"Ness", "Paula", "Jeff", "Poo"};
+
 /* What Redux changes, from its README */
 constexpr const char *selector_compare[][3] = {
     {"Story", "Original text", "New script"},
@@ -291,6 +299,18 @@ void museum_forget_pictures() {
     }
 }
 
+/* What PAGE_SPRITES shows for index, when it is there to pick somebody for randoms.hero */
+bool random_picture(int index, int facing, int step, MuseumPicture *out) {
+    if (index >= PICK_FIRST) return characters_picture(index - PICK_FIRST, facing, step, out);
+    static OverworldPortrait own;
+    if (index != PICK_OWN || !read_overworld_frame((uint16_t)(SPRITE_NESS + randoms.hero), facing, step, &own)) return false;
+    out->width = own.width;
+    out->height = own.height;
+    for (int y = 0; y < own.height; ++y) SDL_memcpy(out->pixels + y*own.width, own.indices[y], own.width);
+    SDL_memcpy(out->palette, own.palette, sizeof(out->palette));
+    return true;
+}
+
 /* One picture in the middle of a box. Small art keeps its size, or grows up to
  * zoom times; big art shrinks to fit. */
 void museum_draw_picture(ImDrawList *dl, const SelectorLayout &l, int slot, int index, int facing, int step,
@@ -298,12 +318,13 @@ void museum_draw_picture(ImDrawList *dl, const SelectorLayout &l, int slot, int 
     static MuseumPicture picture;
     static Uint32 pixels[128 * 128];
     MuseumTexture &t = museum_textures[slot];
-    const int key = 1 + step + 2 * (facing + 4 * (museum.kind + MUSEUM_KINDS * index));
+    const int key = 1 + step + 2 * (facing + 4 * (museum.kind + (MUSEUM_KINDS + 1) * index));
     if (t.key != key) {
         if (t.texture) SDL_DestroyTexture(t.texture);
         t = {};
         t.key = key;
-        if (!museum_picture(museum.kind, index, facing, step, &picture)) return;
+        if (!(museum.kind == MUSEUM_CHARACTERS ? random_picture(index, facing, step, &picture)
+                                               : museum_picture(museum.kind, index, facing, step, &picture))) return;
         for (int i = 0; i < picture.width * picture.height; ++i) {
             const int color = picture.pixels[i];
             const ImVec4 c = bgr555_to_float(picture.palette[color]);
@@ -376,8 +397,9 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     const bool plain = page >= PAGE_COMPARE; /* no Mr. Saturn beside the title */
     const bool random = random_page(page);
     const char *title = compare ? "What's the difference?" : random ? page == PAGE_RANDOM_NEW ? "New adventure" :
-                        page == PAGE_RANDOM_CODE ? "Enter a code" : "Randomizer" : page == PAGE_MUSEUM ? "Museum" :
-                        viewer ? museum_labels[museum.kind] : "SaturnValley";
+                        page == PAGE_RANDOM_CODE ? "Enter a code" :
+                        page == PAGE_RANDOM_PARTY ? "Characters" : "Randomizer" : page == PAGE_MUSEUM ? "Museum" :
+                        viewer ? museum.kind == MUSEUM_CHARACTERS ? hero_names[randoms.hero] : museum_labels[museum.kind] : "SaturnValley";
     const float title_w = text_width(title, 32);
     const float title_x = contrast || plain ? 128 - title_w/2 : 128 - title_w/2 + 18;
     const int title_y = page >= PAGE_RANDOM ? 5 : plain ? 8 : 13;
@@ -450,7 +472,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             label(random_setting_name(setting), r.x+6, r.y+1, 16, color, 0);
             label(value, middle, r.y+1, 16, on ? picked : !SDL_strcmp(value, "Off") ? quiet :
                   !SDL_strcmp(value, "Chaos") && !contrast ? gold : ink);
-            if (!on || setting == NEW_SAVE) continue;
+            if (!on || setting == NEW_SAVE || setting == NEW_CHARACTERS) continue;
             /* Left and right change it */
             const float left = r.x + r.w - VALUE_WIDTH + 4, right = r.x + r.w - 4;
             dl->AddTriangleFilled(l.at(left,y), l.at(left+4,y+4), l.at(left+4,y-4), picked);
@@ -479,6 +501,31 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         }
         random_status(page, row, native, random_line, sizeof(random_line));
         status = random_line;
+    } else if (page == PAGE_RANDOM_PARTY) {
+        window(34, 35, 188, 137, 1);
+        for (int i = 0; i < l.rows; ++i) {
+            const SDL_Rect r = l.item(i);
+            const bool on = row == i;
+            if (on) highlight(r, 0, fill);
+            if (i >= PARTY_GET) {
+                label(i == PARTY_GET ? "Get characters" : i == PARTY_FOLDER ? "Open folder" : "Back",
+                      r.x + r.w/2.f, r.y, 16, on ? picked : ink);
+                continue;
+            }
+            const int pick = random_pick(i);
+            const bool known = pick != PICK_OWN || !randoms.picks.name[i][0];
+            randoms.hero = i; /* whose own look random_picture() reads */
+            if (pick == PICK_RANDOM) label("?", r.x+16, r.y+5, 16, on ? picked : ink);
+            else museum_draw_picture(dl, l, i, pick, 2, on ? (int)(t * WALK_STEPS) & 1 : 0, r.x+6, r.y+1, 20, 24, 1);
+            label(hero_names[i], r.x+34, r.y+5, 16, on ? picked : ink, 0);
+            label(known ? random_pick_name(pick) : "Not there any more", r.x+r.w-8, r.y+5, 16,
+                  on ? picked : randoms.picks.name[i][0] ? ink : quiet, 1);
+        }
+        dl->AddRectFilled(l.at(40,149), l.at(216,150), quiet);
+        char help[2][64];
+        random_party_help(row, help);
+        label(help[0], 128, 174, 16, ink);
+        label(help[1], 128, 187, 16, contrast ? IM_COL32_WHITE : gold);
     } else if (random) {
         window(16, 64, 224, 108, 1);
         RandomizerOptions o;
@@ -528,7 +575,8 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             dl->AddRectFilled(l.at(r.x+4,r.y-3), l.at(r.x+r.w-4,r.y-2), quiet);
         }
     } else if (viewer) {
-        const int count = museum_count(museum.kind), pick = museum.pick[museum.kind];
+        const int count = viewer_count(), pick = museum.pick[museum.kind];
+        const bool characters = museum.kind == MUSEUM_CHARACTERS;
         const int lines = museum_rows(), view = museum_view();
         SDL_Rect bar;
         if (page == PAGE_SPRITES) {
@@ -544,15 +592,17 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
                     if (contrast) dl->AddRect(l.at(r.x,r.y), l.at(r.x+r.w,r.y+r.h), IM_COL32_WHITE, 0.f, u);
                     else highlight(r, 0, fill);
                 }
-                museum_draw_picture(dl, l, i, index, 2, 0, r.x+1, r.y+1, r.w-2, r.h-2, 1);
+                if (characters && index == PICK_RANDOM) label("?", r.x + r.w/2.f, r.y+7, 16, IM_COL32_WHITE);
+                else museum_draw_picture(dl, l, i, index, 2, 0, r.x+1, r.y+1, r.w-2, r.h-2, 1);
             }
             /* The marked one beside them. Map sprites walk in place and turn:
              * down, left, up, right. */
             const float age = still ? 0 : t - museum.since;
             const bool moves = museum.kind != MUSEUM_ENEMIES;
-            museum_draw_picture(dl, l, MAX_CELLS, pick, moves ? (2 + (int)(age / 1.6f)) & 3 : 2,
+            if (characters && pick == PICK_RANDOM) label("?", 208, 90, 32, IM_COL32_WHITE);
+            else museum_draw_picture(dl, l, MAX_CELLS, pick, moves ? (2 + (int)(age / 1.6f)) & 3 : 2,
                                 moves ? (int)(age * WALK_STEPS) & 1 : 0, 176, 44, 64, 124, 2);
-            label(museum_name(museum.kind, pick), 128, 175, 16, contrast ? ink : gold);
+            label(characters ? random_pick_name(pick) : museum_name(museum.kind, pick), 128, 175, 16, contrast ? ink : gold);
             bar = {174, 46, 2, 120};
         } else {
             window(30, 38, 196, SONG_ROWS*16+16, 1);
@@ -657,8 +707,9 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     }
     label(status, 128, page == PAGE_OPTIONS ? 182 : page == PAGE_RANDOM ? 185 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 171 : 175, 16, contrast ? IM_COL32_WHITE : gold);
 
-    const bool settings = page == PAGE_RANDOM_NEW && row >= TAB_ROWS;
-    const int foot = page == PAGE_RANDOM_NEW ? 205 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
+    const bool settings = page == PAGE_RANDOM_NEW && row >= TAB_ROWS && random_setting(row) != NEW_CHARACTERS;
+    const bool choosing = page == PAGE_SPRITES && museum.kind == MUSEUM_CHARACTERS;
+    const int foot = page == PAGE_RANDOM_NEW || page == PAGE_RANDOM_PARTY ? 205 : l.rows > ROW_UPDATE && page == PAGE_MAIN ? 206 : 203;
     /* Prompts use the same key caps and buttons as F1 */
     if (compare) {
         /* Back is the only item, so it needs no prompt */
@@ -690,13 +741,13 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
                 word(viewer ? "D-pad: Browse" : page == PAGE_RANDOM_CODE || settings ? "D-pad: Change" : "D-pad: Move", pass);
             }
             pen.x += 14*u;
-            if (page != PAGE_SPRITES && !settings) {
+            if ((page != PAGE_SPRITES || choosing) && !settings) {
                 const int song = museum_id(MUSEUM_MUSIC, museum.pick[MUSEUM_MUSIC]);
                 button("Enter", SDL_CONTROLLER_BUTTON_A, pass);
-                word(page != PAGE_MUSIC ? "Select" : museum.playing && museum.playing == song ? "Stop" : "Play", pass);
+                word(choosing ? "Pick" : page != PAGE_MUSIC ? "Select" : museum.playing && museum.playing == song ? "Stop" : "Play", pass);
             }
             if (viewer || settings) {
-                if (page == PAGE_MUSIC) pen.x += 14*u;
+                if (page == PAGE_MUSIC || choosing) pen.x += 14*u;
                 button("Esc", SDL_CONTROLLER_BUTTON_B, pass);
                 word("Back", pass);
             }
@@ -775,7 +826,7 @@ void museum_follow() {
 /* Walk through the sprites, or the songs: there left and right go to the
  * next group. */
 bool museum_browse(int move, int slide, float t) {
-    const int count = museum_count(museum.kind);
+    const int count = viewer_count();
     if ((!move && !slide) || !count) return false;
     int &pick = museum.pick[museum.kind];
     const int before = pick;
@@ -801,6 +852,51 @@ bool museum_browse(int move, int slide, float t) {
     museum_follow();
     if (pick == before) return false;
     museum.since = t;
+    return true;
+}
+
+/* Show who there is for one of the four */
+void random_browse(int hero, float t) {
+    randoms.hero = hero;
+    museum_forget_pictures();
+    museum.kind = MUSEUM_CHARACTERS;
+    museum.pick[MUSEUM_CHARACTERS] = random_pick(hero);
+    museum.top = 0;
+    museum_follow();
+    museum.since = t;
+}
+
+/* Back from there, with or without a new pick */
+void random_picked_one(bool keep) {
+    if (keep) {
+        const int pick = museum.pick[MUSEUM_CHARACTERS];
+        SDL_strlcpy(randoms.picks.name[randoms.hero], pick == PICK_OWN ? "" : pick == PICK_RANDOM ? CHARACTER_RANDOM :
+                    characters_name(pick - PICK_FIRST), CHARACTER_NAME);
+        characters_save(&randoms.picks);
+    }
+    museum_forget_pictures();
+}
+
+/* A page up or down, for long lists */
+bool museum_page(int pages, float t) {
+    int &pick = museum.pick[museum.kind];
+    const int before = pick, step = museum_view() * (museum.kind == MUSEUM_MUSIC ? 1 : museum_columns());
+    pick = SDL_clamp(pick + pages*step, 0, SDL_max(0, viewer_count() - 1));
+    museum_follow();
+    museum.since = pick == before ? museum.since : t;
+    return pick != before;
+}
+
+/* The first character that starts with a letter somebody typed. False for any other key. */
+bool random_letter(SDL_Keycode key, float t) {
+    if (!((key >= 'a' && key <= 'z') || (key >= '0' && key <= '9'))) return false;
+    for (int i = 0; i < characters_count(); ++i)
+        if (SDL_tolower(characters_name(i)[0]) == key) {
+            museum.pick[MUSEUM_CHARACTERS] = PICK_FIRST + i;
+            museum_follow();
+            museum.since = t;
+            break;
+        }
     return true;
 }
 
@@ -878,6 +974,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             bool confirm = false, back = false, click = false, pointed = false;
             int move = 0, slide = 0;
             int turn_letter = 0; /* a click on the arrow above or below a letter */
+            int turn_page = 0;
             bool turn_back = false; /* a click on the arrow left of a value */
             const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC;
             if (e.type == SDL_CONTROLLERBUTTONUP || e.type == SDL_CONTROLLERDEVICEREMOVED ||
@@ -906,9 +1003,16 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 prompt = PROMPT_KEYS;
                 cue = 3;
                 continue;
+            } else if (e.type == SDL_KEYDOWN && page == PAGE_SPRITES && museum.kind == MUSEUM_CHARACTERS &&
+                       random_letter(e.key.keysym.sym, (SDL_GetTicks()-start)*.001f)) {
+                prompt = PROMPT_KEYS;
+                cue = 3;
+                continue;
             } else if (e.type == SDL_KEYDOWN) {
                 prompt = PROMPT_KEYS;
                 switch (e.key.keysym.sym) {
+                case SDLK_PAGEUP: turn_page = -1; break;
+                case SDLK_PAGEDOWN: turn_page = 1; break;
                 case SDLK_ESCAPE: back = true; break;
                 case SDLK_UP: move = -1; break;
                 case SDLK_DOWN: move = 1; break;
@@ -925,6 +1029,8 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     stick[axis] = true;
                     (axis == SDL_CONTROLLER_AXIS_LEFTX ? slide : move) = e.caxis.value < 0 ? -1 : 1;
                 } else {
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) turn_page = -1;
+                    if (e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) turn_page = 1;
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_UP) move = -1;
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) move = 1;
                     if (e.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_LEFT) slide = -1;
@@ -977,18 +1083,28 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 /* What the pointer is on: a sprite, a song, or nothing */
                 const int spot = !pointed || row >= count-1 ? -1 : page == PAGE_MUSIC ? song_at(museum.top + row) :
                                  museum.top * museum_columns() + row;
-                if (spot >= 0 && spot < museum_count(museum.kind) && spot != museum.pick[museum.kind]) {
+                if (spot >= 0 && spot < viewer_count() && spot != museum.pick[museum.kind]) {
                     museum.pick[museum.kind] = spot;
                     museum.since = (SDL_GetTicks()-start)*.001f;
                     cue = 3;
                 }
+                const bool characters = museum.kind == MUSEUM_CHARACTERS;
                 if (back || (click && row == count-1)) {
-                    row = museum.kind;
-                    page = PAGE_MUSEUM;
+                    if (characters) random_picked_one(false);
+                    row = characters ? randoms.hero : (int)museum.kind;
+                    page = characters ? PAGE_RANDOM_PARTY : PAGE_MUSEUM;
                     cue = 2;
                     continue;
                 }
+                if (characters && confirm && (!click || (spot >= 0 && spot < viewer_count()))) {
+                    random_picked_one(true);
+                    row = randoms.hero;
+                    page = PAGE_RANDOM_PARTY;
+                    cue = 1;
+                    continue;
+                }
                 if (page == PAGE_MUSIC && confirm && (!click || spot >= 0)) museum_play(museum.pick[MUSEUM_MUSIC], audible);
+                if (turn_page && museum_page(turn_page, (SDL_GetTicks()-start)*.001f)) cue = 3;
                 if (museum_browse(move, slide, (SDL_GetTicks()-start)*.001f)) cue = 3;
                 continue;
             }
@@ -1016,15 +1132,48 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 }
                 continue;
             }
+            if (page == PAGE_RANDOM_PARTY) {
+                if (back || (confirm && row == PARTY_BACK)) {
+                    museum_forget_pictures();
+                    page = PAGE_RANDOM_NEW;
+                    row = TAB_ROWS + random_tabs[TAB_PARTY].count - 1;
+                    cue = 2;
+                } else if (confirm && row == PARTY_GET) {
+                    cue = SDL_OpenURL("https://github.com/stochaztic/eb-randomizer") ? 125 : 1;
+                } else if (confirm && row == PARTY_FOLDER) {
+                    characters_open_folder();
+                    cue = 1;
+                } else if (confirm) {
+                    /* There may be more since the page opened */
+                    if (characters_scan()) {
+                        random_browse(row, (SDL_GetTicks()-start)*.001f);
+                        page = PAGE_SPRITES;
+                        row = 0;
+                    }
+                    cue = characters_count() ? 1 : 125;
+                } else if (row >= PARTY_GET) {
+                    row = move ? move < 0 ? PARTY_GET - 1 : 0 : PARTY_GET + (row - PARTY_GET + slide + 3) % 3;
+                } else if (move) {
+                    row = row + move < 0 ? (int)PARTY_GET : row + move;
+                }
+                continue;
+            }
             if (page == PAGE_RANDOM_NEW) {
                 const int setting = random_setting(row);
                 if (setting >= 0) {
                     if (back) {
                         row = randoms.tab;
                         cue = 2;
+                    } else if (setting == NEW_CHARACTERS && confirm) {
+                        characters_scan();
+                        museum_forget_pictures();
+                        museum.kind = MUSEUM_CHARACTERS;
+                        page = PAGE_RANDOM_PARTY;
+                        row = 0;
+                        cue = 1;
                     } else if (move) {
                         row = TAB_ROWS + (row - TAB_ROWS + move + count - TAB_ROWS) % (count - TAB_ROWS);
-                    } else if (confirm || (slide && setting != NEW_SAVE)) {
+                    } else if (confirm || (slide && setting != NEW_SAVE && setting != NEW_CHARACTERS)) {
                         cue = random_change(setting, slide ? slide : turn_back ? -1 : 1) ? 122 : 125;
                     }
                 } else if (back || (confirm && row == TAB_BACK)) {
@@ -1032,7 +1181,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     row = RANDOM_NEW;
                     cue = 2;
                 } else if (confirm && row == TAB_START) {
-                    if (randoms.next.cave || random_any(randoms.next)) {
+                    if (random_ready()) {
                         char code[RANDOMIZER_CODE_SIZE];
                         randomizer_new_code(randoms.next, code);
                         play_random(code);

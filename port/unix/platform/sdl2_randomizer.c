@@ -1,5 +1,6 @@
 #include "sdl2_randomizer.h"
 #include "sdl2_backups.h"
+#include "sdl2_characters.h"
 #include "sdl2_fs.h"
 #include "sdl2_profile.h"
 #include "data/asset_pack.h"
@@ -41,6 +42,7 @@ bool randomizer_begin(const char *code) {
     snprintf(profile.states, sizeof(profile.states), "%.900s/savestate.bin", folder);
     snprintf(profile.snapshots, sizeof(profile.snapshots), "%.900s/snaps", folder);
     snprintf(spoilers, sizeof(spoilers), "%.900s/spoilers.txt", folder);
+    characters_begin(folder, stat(profile.save, &info) != 0, active.seed);
     return true;
 }
 
@@ -130,7 +132,7 @@ bool randomizer_apply(void) {
         before.all[i] = t.all[i] = (RandomizerTable){(uint8_t *)ASSET_DATA(sources[i].id), size};
         if (!sources[i].changes)
             continue;
-        t.all[i].data = malloc(size + RANDOMIZER_SPRITE_ROOM);
+        t.all[i].data = malloc(size + RANDOMIZER_SPRITE_ROOM + CHARACTERS_SPRITE_ROOM);
         if (t.all[i].data)
             memcpy(t.all[i].data, before.all[i].data, size);
         else
@@ -146,6 +148,8 @@ bool randomizer_apply(void) {
         fclose(f);
     }
     free(plan.doors);
+    if (ok)
+        characters_apply(&t.named); /* the spoilers name them on their own */
     for (int i = 0; i < TABLES; i++)
         if (sources[i].changes && (!ok || !asset_pack_override(sources[i].id, t.all[i].data, t.all[i].size)))
             free(t.all[i].data);
