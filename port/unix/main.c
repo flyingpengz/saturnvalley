@@ -455,7 +455,7 @@ int main(int argc, char *argv[]) {
         }
     } else if (!platform_headless) {
         int w, h;
-        settings_aspect_size(settings_get(SETTING_ASPECT), &w, &h);
+        platform_video_picture_size(&w, &h);
         viewport_set(w, h);
     }
 

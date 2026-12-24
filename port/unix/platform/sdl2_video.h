@@ -14,6 +14,10 @@ void platform_video_toggle_fullscreen(void);
 /* Apply a changed setting (a SettingId from sdl2_settings.h) to the window,
  * renderer or presentation. */
 void platform_video_apply_setting(int id);
+/* The size of the game picture the Aspect ratio setting asks for */
+void platform_video_picture_size(int *w, int *h);
+/* The window has moved or changed size: Auto follows a new screen shape */
+void platform_video_screen_changed(void);
 
 /* Present the last frame again, with the menu on top (the game is paused). */
 void platform_video_present_again(void);

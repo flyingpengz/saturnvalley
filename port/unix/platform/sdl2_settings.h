@@ -72,6 +72,7 @@ typedef enum {
 } SettingId;
 
 typedef enum {
+    SCALING_AUTO = -1,       /* integer when that nearly fills the screen, else sharp */
     SCALING_SHARP_BILINEAR,  /* whole-number nearest prescale + one linear pass (fills the screen) */
     SCALING_INTEGER,         /* whole-number nearest only (black borders) */
     SCALING_NEAREST,         /* nearest at any factor (uneven pixel sizes) */
@@ -97,6 +98,7 @@ typedef enum {
 } ColourLook;
 
 typedef enum {
+    ASPECT_AUTO = -1,        /* the one below closest to the screen's shape */
     ASPECT_ORIGINAL,         /* 256x224: the SNES picture */
     ASPECT_4_3,              /* 320x240 */
     ASPECT_16_10,            /* 384x240 */
@@ -106,7 +108,7 @@ typedef enum {
     ASPECT_COUNT
 } AspectRatio;
 
-/* The viewport size of an AspectRatio choice */
+/* The viewport size of an AspectRatio choice (Auto: platform_video_picture_size) */
 void settings_aspect_size(int aspect, int *w, int *h);
 
 typedef enum {

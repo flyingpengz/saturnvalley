@@ -25,6 +25,10 @@ SIZES = ((3, 1, "400x224"), (3, 3, "400x224"), (0, 1, "256x224"))
 START = ["setting ui.menu_hint_shown 1", "setting video.aspect {aspect}", "setting video.window_scale {scale}", *LOAD]
 PAD = ["vpad add xbox", "wait 5", *tap("guide"), "wait 10"]
 CASES = {
+    # Scaling goes one step for each push of the stick, however long it is held or shakes
+    "stick": [*PAD, *tap("dpright"), *tap("dpdown", 2), "vpad leftx 30000", "wait 90", "vpad leftx 9000", "wait 5"]
+    + ["vpad leftx 30000", "vpad lefty 32000", "wait 5", "vpad lefty 0", "vpad leftx 0", "wait 5"]
+    + [*shot("stick"), *tap("b", 3)],
     # Turn the second mod off, then move it first
     "mods-keyboard": [*key("F1"), "wait 10", *tab(MODS), *key("Down"), *key("Right"), *shot("mods")]
     + [*key("Down"), *key("Return"), *shot("moved"), *key("Escape", 2)],
@@ -84,6 +88,8 @@ def main():
         if name.startswith("mods"):
             order = files["saturnvalley.order"].split()
             assert order == ["-second", "+first"], order
+        elif name == "stick":
+            assert "scaling=0\n" in ini, ini
         elif name == "buttons":
             assert "a=P" in ini, ini
         else:

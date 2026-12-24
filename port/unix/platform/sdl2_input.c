@@ -341,6 +341,8 @@ static void note_focus(const SDL_Event *e) {
         window_away = true;
     else if (e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
         window_away = false;
+    else if (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)
+        platform_video_screen_changed();
 }
 
 /* The settings menu is open: the game is paused here (no frame advances, audio

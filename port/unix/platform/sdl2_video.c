@@ -593,6 +593,51 @@ void platform_video_shutdown(void) {
     window = NULL;
 }
 
+void platform_video_picture_size(int *w, int *h) {
+    int aspect = settings_get(SETTING_ASPECT);
+    SDL_DisplayMode screen;
+    if (aspect == ASPECT_AUTO &&
+        SDL_GetDesktopDisplayMode(window ? SDL_max(SDL_GetWindowDisplayIndex(window), 0) : 0, &screen) == 0 &&
+        screen.w > 0 && screen.h > 0) {
+        float shape = (float)screen.w / screen.h, closest = 0;
+#ifdef __ANDROID__
+        if (shape < 1) shape = 1 / shape; /* played sideways, whichever way it is held now */
+#endif
+        for (int i = 0; i < ASPECT_COUNT; i++) {
+            settings_aspect_size(i, w, h);
+            float used = (float)*w / *h / shape; /* the part of the screen it fills */
+            if (used > 1) used = 1 / used;
+            if (used > closest) {
+                closest = used;
+                aspect = i;
+            }
+        }
+    }
+    settings_aspect_size(aspect, w, h);
+}
+
+void platform_video_screen_changed(void) {
+    static int last_w, last_h;
+    int w, h;
+    if (platform_headless || settings_get(SETTING_ASPECT) != ASPECT_AUTO)
+        return;
+    platform_video_picture_size(&w, &h);
+    if (last_w && (w != last_w || h != last_h))
+        viewport_request(w, h);
+    last_w = w;
+    last_h = h;
+}
+
+/* The Scaling setting, with Auto settled for an ow x oh window: exact pixels
+ * when the borders would hardly show, else sharp */
+static int scaling_mode(int ow, int oh) {
+    int mode = settings_get(SETTING_SCALING);
+    if (mode != SCALING_AUTO)
+        return mode;
+    float s = fminf((float)ow / EB_VIEWPORT_WIDTH, (float)oh / EB_VIEWPORT_HEIGHT);
+    return s >= 1 && s <= floorf(s) * 1.02f ? SCALING_INTEGER : SCALING_SHARP_BILINEAR;
+}
+
 /* Output rectangle for the frame in an ow x oh window (see the comment at
  * prescale_tex). */
 static SDL_Rect output_rect(int ow, int oh) {
@@ -600,7 +645,7 @@ static SDL_Rect output_rect(int ow, int oh) {
     float sy = (float)oh / EB_VIEWPORT_HEIGHT;
     float s = sx < sy ? sx : sy;
     float smax = sx < sy ? sy : sx;
-    if (settings_get(SETTING_SCALING) == SCALING_INTEGER) {
+    if (scaling_mode(ow, oh) == SCALING_INTEGER) {
         int k = (int)s;
         if (k < 1) k = 1;
         s = (float)k;
@@ -649,7 +694,7 @@ static void draw_game(void) {
      * composite still goes through the prescale target (at the nearest
      * whole-number factor), as it needs a render target to draw into. */
     const bool effects = effects_active() && create_colour_table();
-    bool direct = settings_get(SETTING_SCALING) != SCALING_SHARP_BILINEAR && !effects;
+    bool direct = scaling_mode(ow, oh) != SCALING_SHARP_BILINEAR && !effects;
     picture_colours = effects ? effects_colours(pixel_to_argb) : pixel_to_argb;
 
     float need = fmaxf((float)dst.w / EB_VIEWPORT_WIDTH, (float)dst.h / EB_VIEWPORT_HEIGHT);
@@ -896,7 +941,7 @@ void platform_video_apply_setting(int id) {
         /* Taken up at the next map load (core/viewport.h); the frame
          * textures and the window follow in follow_viewport_size() */
         int w, h;
-        settings_aspect_size(settings_get(SETTING_ASPECT), &w, &h);
+        platform_video_picture_size(&w, &h);
         viewport_request(w, h);
         return;
     }

@@ -20,8 +20,9 @@ static const char *const touch_opacity_choices[] = {"Faint", "Normal", "Solid"};
 static const char *const exp_choices[] = {"Normal", "2x", "4x", "8x"};
 static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
 static const char *const run_speed_choices[] = {"Normal", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x"};
-static const char *const scaling_choices[SCALING_COUNT] = {
-    "Sharp (fill screen)", "Integer only", "Nearest",
+/* Auto is -1, before the choices older settings files number from 0 */
+static const char *const scaling_choices[] = {
+    "Auto", "Sharp (fill screen)", "Integer only", "Nearest",
 };
 
 static const char *const screen_choices[SCREEN_COUNT] = {"Off", "Old TV", "Arcade", "Handheld"};
@@ -30,8 +31,8 @@ static const char *const colour_choices[COLOURS_COUNT] = {
     "Original", "Vivid", "Warm", "Muted", "Black and white", "Green",
 };
 
-static const char *const aspect_choices[ASPECT_COUNT] = {
-    "Original SNES", "Standard (4:3)", "Wide (16:10)", "Widescreen (16:9)",
+static const char *const aspect_choices[] = {
+    "Auto", "Original SNES", "Standard (4:3)", "Wide (16:10)", "Widescreen (16:9)",
     "Ultrawide (496x224)", "Wide (18:10)",
 };
 static const short aspect_sizes[ASPECT_COUNT][2] = {
@@ -45,22 +46,14 @@ void settings_aspect_size(int aspect, int *w, int *h) {
     *h = aspect_sizes[aspect][1];
 }
 
-/* The choice matching the build's starting size (16:9 if none does). Only a
- * runtime-viewport build shows the option. */
+/* Only a runtime-viewport build shows the option */
 #ifdef EB_RUNTIME_VIEWPORT
-#  define VP_W EB_VIEWPORT_DEFAULT_WIDTH
-#  define VP_H EB_VIEWPORT_DEFAULT_HEIGHT
+#  define ASPECT_DEFAULT ASPECT_AUTO
 #  define ASPECT_TAB "Video"
 #else
-#  define VP_W EB_VIEWPORT_WIDTH
-#  define VP_H EB_VIEWPORT_HEIGHT
+#  define ASPECT_DEFAULT ASPECT_16_9
 #  define ASPECT_TAB NULL
 #endif
-#define ASPECT_DEFAULT (VP_W == 256 && VP_H == 224 ? ASPECT_ORIGINAL \
-                      : VP_W == 320 && VP_H == 240 ? ASPECT_4_3      \
-                      : VP_W == 384 && VP_H == 240 ? ASPECT_16_10    \
-                      : VP_W == 432 && VP_H == 240 ? ASPECT_WIDE_240 \
-                      : VP_W == 496 && VP_H == 224 ? ASPECT_ULTRAWIDE : ASPECT_16_9)
 
 static const char *const glyph_choices[GLYPHS_COUNT] = {
     "Auto (last device used)", "Keyboard", "Xbox", "PlayStation", "Nintendo",
@@ -71,13 +64,13 @@ static const SettingInfo infos[SETTING_COUNT] = {
                             "Borderless fullscreen on the current display (F11 or Alt+Enter)"},
     [SETTING_WINDOW_SCALE] = {"video.window_scale", "Window size", "Video", SETTING_INT, 3, 1, 8, NULL,
                               "Changes windowed size only. Fullscreen uses the display size"},
-    [SETTING_SCALING] = {"video.scaling", "Scaling", "Video", SETTING_ENUM, SCALING_SHARP_BILINEAR, 0,
-                         SCALING_COUNT - 1, scaling_choices,
-                         "Sharp: even pixels, fills the screen. Integer: exact pixels, black borders. "
-                         "Nearest: fills, but pixels differ in size"},
-    [SETTING_ASPECT] = {"video.aspect", "Aspect ratio", ASPECT_TAB, SETTING_ENUM, ASPECT_DEFAULT, 0,
-                        ASPECT_COUNT - 1, aspect_choices,
-                        "How much of the world the screen shows. Original is the SNES picture. "
+    [SETTING_SCALING] = {"video.scaling", "Scaling", "Video", SETTING_ENUM, SCALING_AUTO, SCALING_AUTO,
+                         SCALING_COUNT - 1, scaling_choices + 1,
+                         "Auto suits your screen. Sharp: even pixels, fills it. Integer: exact pixels, "
+                         "black borders. Nearest: uneven pixels"},
+    [SETTING_ASPECT] = {"video.aspect", "Aspect ratio", ASPECT_TAB, SETTING_ENUM, ASPECT_DEFAULT, ASPECT_AUTO,
+                        ASPECT_COUNT - 1, aspect_choices + 1,
+                        "How much of the world you see. Auto suits your screen, Original is the SNES. "
                         "Takes effect at the next door or map change"},
     [SETTING_VSYNC] = {"video.vsync", "VSync", "Video", SETTING_BOOL, 1, 0, 1, NULL,
                        "Wait for the display's refresh (prevents tearing)"},
