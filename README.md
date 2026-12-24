@@ -75,7 +75,7 @@ Upgrading from an older version? Read [how to keep your saves](docs/playing.md#u
 
 ### Mac
 
-1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/download/v0.7.0/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/download/v0.7.0/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
+1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/download/v0.8.0/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/download/v0.8.0/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
 2. Drag SaturnValley to Applications and open it. macOS blocks it the first time. Click **Done**.
 3. Open **System Settings > Privacy & Security** and click **Open Anyway** next to SaturnValley. You only do this once.
 4. Select your ROM, pick a game and play. Settings are **Fn+F1** on most Mac keyboards.
