@@ -52,11 +52,11 @@ static int prescale_n = EB_WINDOW_SCALE;
 #define PRESCALE_MAX 8
 #define FILL_ASPECT_TOLERANCE 1.01f
 
-/* Locked texture state (valid between begin_frame and end_frame) */
+/* Set between begin_frame and end_frame when there is a frame to draw into */
 static pixel_t *locked_pixels;
-static int locked_pitch;
 
-/* Headless render target, so debug dumps (scripted playtests) have pixels */
+/* The frame as the game draws it. show_frame() widens it for the window; debug
+ * dumps, screen effects and the party of a smoothed frame read it as it is. */
 static pixel_t headless_fb[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT];
 
 /* Count of frames rendered, so scripted screenshots can tell whether the
@@ -106,7 +106,7 @@ static uint32_t prof_plain_frames;
 static uint32_t prof_frames;
 
 /* pixel_t -> ARGB8888, built once with SDL's own conversion so the colours
- * match the normal BGR565 texture exactly (SDL_ConvertPixels per frame costs
+ * match the normal texture exactly (SDL_ConvertPixels per frame costs
  * ~1 ms per image; the table lookup is a few hundred microseconds). */
 static uint32_t *pixel_to_argb;
 static const uint32_t *picture_colours; /* it, or a screen effect's version of it */
@@ -129,6 +129,36 @@ static bool create_colour_table(void) {
     if (!picture_colours)
         picture_colours = pixel_to_argb;
     return true;
+}
+
+/* The frame's own texture. 32-bit, because SDL's renderers have no BGR565 one:
+ * SDL would convert it pixel by pixel, a third of the game thread's work. */
+static SDL_Texture *create_frame_texture(void) {
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                       EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+    if (t)
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+    return t;
+}
+
+/* One row of pixels to ARGB8888, in SDL's colours: each channel's top bits
+ * repeat below it. Plain shifts, so the compiler does several at a time. */
+static void widen_row(uint32_t *restrict out, const pixel_t *restrict in, int count) {
+    for (int x = 0; x < count; x++) {
+        const uint32_t v = in[x], r = v & 31, g = (v >> 5) & 63, b = v >> 11;
+        out[x] = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+    }
+}
+
+static void show_frame(void) {
+    void *pixels;
+    int pitch;
+    if (SDL_LockTexture(texture, NULL, &pixels, &pitch) != 0)
+        return;
+    for (int y = 0; y < EB_VIEWPORT_HEIGHT; y++)
+        widen_row((uint32_t *)((uint8_t *)pixels + (size_t)y * pitch), &headless_fb[y * EB_VIEWPORT_WIDTH],
+                  EB_VIEWPORT_WIDTH);
+    SDL_UnlockTexture(texture);
 }
 
 static bool create_smooth_textures(SDL_Renderer *r) {
@@ -551,10 +581,7 @@ bool platform_video_init(void) {
     /* Textures default to nearest-neighbour; only prescale_tex is linear */
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
-    texture = SDL_CreateTexture(renderer,
-        SDL_PIXELFORMAT_BGR565,
-        SDL_TEXTUREACCESS_STREAMING,
-        EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+    texture = create_frame_texture();
     if (!texture) return false;
     texture_w = EB_VIEWPORT_WIDTH;
     texture_h = EB_VIEWPORT_HEIGHT;
@@ -838,8 +865,7 @@ void platform_video_present_again(void) {
 static void follow_viewport_size(void) {
     if (texture_w == EB_VIEWPORT_WIDTH && texture_h == EB_VIEWPORT_HEIGHT)
         return;
-    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_BGR565, SDL_TEXTUREACCESS_STREAMING,
-                                       EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT);
+    SDL_Texture *t = create_frame_texture();
     if (!t) {
         fprintf(stderr, "video: cannot resize the frame to %dx%d: %s\n",
                 EB_VIEWPORT_WIDTH, EB_VIEWPORT_HEIGHT, SDL_GetError());
@@ -868,41 +894,17 @@ void platform_video_begin_frame(void) {
     video_frames_rendered++;
     if (!platform_headless && renderer)
         follow_viewport_size();
-    if (platform_headless) {
-        locked_pixels = headless_fb;
-        locked_pitch = EB_VIEWPORT_WIDTH * sizeof(pixel_t);
-        return;
-    }
-    if (texture_w != EB_VIEWPORT_WIDTH || texture_h != EB_VIEWPORT_HEIGHT) {
+    locked_pixels = headless_fb;
+    if (!platform_headless && (texture_w != EB_VIEWPORT_WIDTH || texture_h != EB_VIEWPORT_HEIGHT)) {
         /* Resize failed. Keep the old texture untouched and retry next frame. */
         smooth_pending = false;
-        locked_pixels = NULL;
-        return;
-    }
-    if (smooth_pending) {
-        /* The frame goes to smooth_tex at present time; the normal pass
-         * still lands in headless_fb (debug dumps, party pixels). */
-        locked_pixels = headless_fb;
-        locked_pitch = EB_VIEWPORT_WIDTH * sizeof(pixel_t);
-        return;
-    }
-    void *pixels;
-    int pitch;
-    if (SDL_LockTexture(texture, NULL, &pixels, &pitch) == 0) {
-        locked_pixels = (pixel_t *)pixels;
-        locked_pitch = pitch;
-    } else {
         locked_pixels = NULL;
     }
 }
 
 void platform_video_send_scanline(int y, const pixel_t *pixels) {
-    if (!platform_headless)
-        memcpy(&headless_fb[y * EB_VIEWPORT_WIDTH], pixels, EB_VIEWPORT_WIDTH * sizeof(pixel_t));
-    if (!locked_pixels || (locked_pixels == headless_fb && !platform_headless))
-        return; /* windowed smooth frame: already mirrored above */
-    uint8_t *dst = (uint8_t *)locked_pixels + y * locked_pitch;
-    memcpy(dst, pixels, EB_VIEWPORT_WIDTH * sizeof(pixel_t));
+    if (locked_pixels)
+        memcpy(&locked_pixels[y * EB_VIEWPORT_WIDTH], pixels, EB_VIEWPORT_WIDTH * sizeof(pixel_t));
 }
 
 pixel_t *platform_video_get_framebuffer(void) {
@@ -921,8 +923,8 @@ void platform_video_end_frame(void) {
         smooth_pending = false;
         return; /* headless_fb stays readable for the debug dump */
     }
-    if (locked_pixels && locked_pixels != headless_fb)
-        SDL_UnlockTexture(texture);
+    if (locked_pixels && !smooth_pending)
+        show_frame();
     locked_pixels = NULL;
     uint64_t t0 = SDL_GetPerformanceCounter();
     present_window();
