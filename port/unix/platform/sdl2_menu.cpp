@@ -709,6 +709,9 @@ void menu_set_open(bool want) {
      * fast-forward) must not also move it: no pad navigation until every
      * pad button is let go. */
     if (want) {
+        /* Presses made while playing were queued and never read: drop them */
+        ImGui::GetIO().ClearEventsQueue();
+        ImGui::GetIO().ClearInputKeys();
         pad_nav_suspended = true;
         suspend_pad_nav();
         ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;

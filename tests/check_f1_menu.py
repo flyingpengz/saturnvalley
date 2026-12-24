@@ -29,6 +29,9 @@ CASES = {
     "stick": [*PAD, *tap("dpright"), *tap("dpdown", 2), "vpad leftx 30000", "wait 90", "vpad leftx 9000", "wait 5"]
     + ["vpad leftx 30000", "vpad lefty 32000", "wait 5", "vpad lefty 0", "vpad leftx 0", "wait 5"]
     + [*shot("stick"), *tap("b", 3)],
+    # What was pressed while playing stays out of the menu
+    "played": [*(key("Right") + key("Return") + key("Down") + key("Return")) * 2]
+    + [*key("F1"), "wait 60", *shot("played"), *key("Escape", 3)],
     # Turn the second mod off, then move it first
     "mods-keyboard": [*key("F1"), "wait 10", *tab(MODS), *key("Down"), *key("Right"), *shot("mods")]
     + [*key("Down"), *key("Return"), *shot("moved"), *key("Escape", 2)],
@@ -90,6 +93,8 @@ def main():
             assert order == ["-second", "+first"], order
         elif name == "stick":
             assert "scaling=0\n" in ini, ini
+        elif name == "played":
+            assert "mute_in_background=0\n" in ini, ini
         elif name == "buttons":
             assert "a=P" in ini, ini
         else:
