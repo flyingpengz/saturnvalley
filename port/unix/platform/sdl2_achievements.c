@@ -322,7 +322,7 @@ static bool pack_is_original(const char *pack) {
 }
 
 void achievements_init(const char *pack, bool original) {
-    if (!original || !net_available() || !pack_is_original(pack))
+    if (!original || !pack_is_original(pack))
         return;
 #ifdef SV_ISOLATED_TEST
     const char *host = SDL_getenv("SATURNVALLEY_RA_HOST"); /* tests never use the real one */
@@ -340,6 +340,8 @@ void achievements_init(const char *pack, bool original) {
     const char *system = "Windows";
 #elif defined(__APPLE__)
     const char *system = "macOS";
+#elif defined(__ANDROID__)
+    const char *system = "Android";
 #else
     const char *system = "Linux";
 #endif

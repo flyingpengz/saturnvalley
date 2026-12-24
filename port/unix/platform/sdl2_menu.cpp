@@ -1980,7 +1980,7 @@ static void draw_sign_in(void) {
     if (page_help)
         *page_help = achievements_error()[0]
                          ? achievements_error()
-                         : "Your password goes to RetroAchievements once and is not kept on this computer.";
+                         : "Your password goes to RetroAchievements once and is not kept on this device.";
     if (text_row("Name", sign_in_name, sizeof(sign_in_name), ImGuiInputTextFlags_CharsNoBlank))
         to_password = true;
     if (focus_achievements) {
