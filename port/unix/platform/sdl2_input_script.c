@@ -148,6 +148,7 @@
  */
 #include "core/viewport.h"
 #include "platform/platform.h"
+#include "sdl2_menu.h"
 #include "sdl2_png.h"
 #include "sdl2_profile.h"
 #include "sdl2_crash.h"
@@ -1550,13 +1551,14 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         e.key.state = SDL_RELEASED;
         SDL_PushEvent(&e);
     } else if (strcmp(cmd, "typetext") == 0) {
-        /* Text typed into a field of the F1 menu */
+        /* Text typed into a field of the F1 menu. It goes straight there: SDL2 on
+         * top of SDL3 crashes on a text event that the program itself pushes. */
         SDL_Event e;
         SDL_zero(e);
         e.type = SDL_TEXTINPUT;
         e.text.windowID = SDL_GetWindowID(script_window());
         SDL_strlcpy(e.text.text, arg, sizeof(e.text.text));
-        SDL_PushEvent(&e);
+        menu_handle_event(&e);
     } else if (strcmp(cmd, "focus") == 0) {
         SDL_Event e;
         SDL_zero(e);
