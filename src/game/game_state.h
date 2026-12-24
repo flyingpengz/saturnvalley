@@ -178,6 +178,9 @@ ASSERT_STRUCT_SIZE(SaveBlock, 1280);
 #define REDUX_SAVE_NAMES 0x30
 #define REDUX_SAVE_NAME_SIZE 7
 
+/* Whether a whole save, 8 KB and 2-byte aligned, starts with nothing erased */
+bool save_image_loads(const uint8_t *data, size_t size);
+
 /* Global game state */
 extern GameState game_state;
 extern CharStruct party_characters[TOTAL_PARTY_COUNT];

@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <jni.h>
 #include <string.h>
+#include "sdl2_backups.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
 #include "sdl2_portrait.h"
@@ -45,6 +46,45 @@ bool android_call(const char *method, bool flag, const char *text) {
     (*env)->PopLocalFrame(env, NULL);
     if (!ok) SDL_Log("Activity call failed: %s", method);
     return ok;
+}
+
+/* ---- The windows that pick a save file (Game.java) ----
+ * The player chooses while the game is paused. Java works with a file of ours
+ * and calls back on its own thread, so the answer waits for the next frame. */
+enum { PICK_NONE, PICK_EXPORTED, PICK_EXPORT_FAILED, PICK_IMPORT, PICK_IMPORT_FAILED };
+static SDL_atomic_t pick_answer;
+
+static void transfer_path(char *out, size_t size) {
+    SDL_snprintf(out, size, "%s/transfer.srm", SDL_AndroidGetInternalStoragePath());
+}
+
+JNIEXPORT void JNICALL Java_com_flyingpengz_saturnvalley_Game_savePicked(JNIEnv *env, jobject game, jint answer) {
+    (void)env;
+    (void)game;
+    SDL_AtomicSet(&pick_answer, answer);
+}
+
+void save_pick_export(const char *suggested_name) {
+    char path[1024];
+    transfer_path(path, sizeof(path));
+    if (!save_export(path) || !android_call("pickSave", true, suggested_name))
+        menu_save_exported(false);
+}
+
+void save_pick_import(void) {
+    if (!android_call("pickSave", false, ""))
+        menu_save_picked("");
+}
+
+void save_pick_update(void) {
+    const int answer = SDL_AtomicSet(&pick_answer, PICK_NONE);
+    char path[1024] = "";
+    if (answer == PICK_EXPORTED || answer == PICK_EXPORT_FAILED)
+        menu_save_exported(answer == PICK_EXPORTED);
+    if (answer == PICK_IMPORT)
+        transfer_path(path, sizeof(path));
+    if (answer == PICK_IMPORT || answer == PICK_IMPORT_FAILED)
+        menu_save_picked(path);
 }
 
 uint16_t companion_take_aux(void) {

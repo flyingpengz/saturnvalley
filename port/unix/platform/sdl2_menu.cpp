@@ -1679,6 +1679,88 @@ static void backups_row(void) {
     row_help("Older copies of your in-game save. Pick one to go back to it.");
 }
 
+/* ---- Saves > Export save, Import save ---- */
+#ifdef __ANDROID__
+#define SAVE_TRANSFER 1 /* the desktop has no file window yet */
+#endif
+#ifdef SAVE_TRANSFER
+static char import_path[1200], import_label[48];
+static bool import_redux, import_ask;
+static const char *transfer_note; /* what happened, in place of the help */
+
+void menu_save_exported(bool ok) {
+    transfer_note = ok ? "Your save was exported." : "Could not export the save. Nothing was changed.";
+}
+
+void menu_save_picked(const char *path) {
+    import_ask = save_import_check(path, import_label, sizeof(import_label), &import_redux);
+    SDL_strlcpy(import_path, path, sizeof(import_path));
+    transfer_note = import_ask ? nullptr : "That file is not a save this game can use. Your save has not changed.";
+}
+
+static const char *game_name(bool redux) {
+    return redux ? "MaternalBound Redux" : "EarthBound";
+}
+
+static void import_popup(void) {
+    if (import_ask) {
+        ImGui::OpenPopup("Import?");
+        import_ask = false;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopup("Import?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const bool redux = game_variant == GAME_REDUX;
+    ImVec2 p = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    draw_window_frame(ImGui::GetWindowDrawList(), p, ImVec2(p.x + size.x, p.y + size.y), applied_scale);
+    ImGui::Text("Use this save in %s?", game_name(redux));
+    ImGui::TextUnformatted(import_label);
+    if (redux != import_redux)
+        ImGui::Text("Careful: it comes from %s.", game_name(import_redux));
+    ImGui::TextUnformatted("It replaces all three files. The game restarts.");
+    ImGui::TextUnformatted("Your current save goes to Save backups.");
+    if (ImGui::Button("Cancel"))
+        ImGui::CloseCurrentPopup();
+    focus_default_button();
+    item_cursor();
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::Button("Import")) {
+        ImGui::CloseCurrentPopup();
+        if (save_import(import_path)) {
+            restart_requested = true;
+            platform_request_quit();
+        } else {
+            transfer_note = "Could not import that save. Your save has not changed.";
+        }
+    }
+    item_cursor();
+    ImGui::EndPopup();
+}
+
+static void transfer_rows(void) {
+    if (link_row("Export save", "Choose where...")) {
+        char name[64], label[48];
+        bool redux;
+        transfer_note = nullptr;
+        if (save_import_check(profile.save, label, sizeof(label), &redux)) {
+            save_export_name(name, sizeof(name));
+            save_pick_export(name);
+        } else {
+            transfer_note = "Nothing to export yet. Save in the game first.";
+        }
+    }
+    item_cursor();
+    row_help(transfer_note ? transfer_note : "Copy your last in-game save to a file, to play on with another device.");
+    if (link_row("Import save", "Choose a file...")) {
+        transfer_note = nullptr;
+        save_pick_import();
+    }
+    item_cursor();
+    row_help(transfer_note ? transfer_note : "Use a save from another device. You see what is in it first.");
+    import_popup();
+}
+#endif
+
 static void restore_popup(void) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (!ImGui::BeginPopup("Restore?", ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize))
@@ -2070,6 +2152,11 @@ static void draw_menu(void) {
             }
             if (on("Saves") && backups_enabled())
                 backups_row();
+#ifdef SAVE_TRANSFER
+            /* An adventure's save belongs to its code */
+            if (on("Saves") && backups_enabled() && !randomizer_active())
+                transfer_rows();
+#endif
             if (on("More")) {
                 update_rows();
                 if (randomizer_active()) {
@@ -2327,6 +2414,7 @@ void menu_render(void) {
         return;
 #ifdef __ANDROID__
     companion_tick(true);
+    save_pick_update();
 #endif
     bool hint = hint_until != 0;
     if (hint && SDL_TICKS_PASSED(SDL_GetTicks(), hint_until)) {

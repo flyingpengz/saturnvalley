@@ -33,6 +33,10 @@ bool menu_pointer_active(void);
 /* Start-button pause: show or hide the Paused banner */
 void menu_set_paused(bool paused);
 bool menu_restart_requested(void);
+/* What came of save_pick_export() and save_pick_import() (sdl2_backups.h). The
+ * menu shows it, and asks before it uses a picked save. */
+void menu_save_exported(bool ok);
+void menu_save_picked(const char *path);
 void menu_set_open(bool open);
 
 /* Draw the menu (or the first-launch hint) on the current render target,
@@ -41,6 +45,8 @@ void menu_render(void);
 #ifdef __ANDROID__
 /* Call one of Game.java's (boolean, String) methods. False if it failed. */
 bool android_call(const char *method, bool flag, const char *text);
+/* Answers the save windows of Game.java. Call every frame of the menu. */
+void save_pick_update(void);
 /* Update the second screen. Its shortcuts work only while playing. */
 void companion_tick(bool playing);
 uint16_t companion_take_aux(void);

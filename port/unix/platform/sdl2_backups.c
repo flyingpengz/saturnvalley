@@ -5,6 +5,7 @@
 #include "platform/platform.h"
 #include <SDL.h>
 #include <dirent.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -246,6 +247,14 @@ bool backups_keep_current(void) {
     return ok;
 }
 
+/* Keep the current save, then use this one */
+static bool image_use(const SaveImage *image) {
+    bool ok = backups_enabled() && backups_keep_current() && image_write(profile.save, image);
+    if (ok)
+        save_lock();
+    return ok;
+}
+
 bool backups_restore(const char *file) {
     char path[1200], folder[1024], name[32], when[24];
     SaveImage image;
@@ -253,10 +262,66 @@ bool backups_restore(const char *file) {
     if (!backups_enabled() || !backup_name_parse(file, name, when) || !backup_path(path, sizeof(path), file) ||
         !image_read(path, &image)) /* first: keeping the current save may thin this one out */
         return false;
-    bool ok = backups_keep_current() && image_write(profile.save, &image);
+    bool ok = image_use(&image);
     free(image.data);
-    if (ok)
-        save_lock();
+    return ok;
+}
+
+/* ---- Moving a save to another device ---- */
+
+/* Redux keeps its longer names in every file it saves */
+static bool image_redux(const SaveImage *image) {
+    for (size_t at = 0; at + sizeof(SaveBlock) <= image->size && at < SAVE_FILE_SIZE; at += sizeof(SaveBlock))
+        if (image->data[at + offsetof(SaveBlock, game_state.favourite_thing) + 1] &&
+            image->data[at + offsetof(SaveBlock, padding) + REDUX_SAVE_NAMES])
+            return true;
+    return false;
+}
+
+static bool import_read(const char *path, SaveImage *image, char *label, size_t size) {
+    if (!image_read(path, image))
+        return false;
+    if (save_image_loads(image->data, image->size) && image_describe(image, label, size))
+        return true;
+    free(image->data);
+    image->data = NULL;
+    return false;
+}
+
+void save_export_name(char *out, size_t size) {
+    char date[16] = "save";
+    const time_t now = time(NULL);
+    const struct tm *local = localtime(&now);
+    if (local)
+        strftime(date, sizeof(date), "%Y-%m-%d", local);
+    snprintf(out, size, "SaturnValley-%s-%s.srm", profile.variant == GAME_REDUX ? "Redux" : "EarthBound", date);
+}
+
+bool save_export(const char *path) {
+    SaveImage image;
+    char label[48];
+    if (!import_read(profile.save, &image, label, sizeof(label)))
+        return false;
+    bool ok = save_replace_file(path, image.data, image.size);
+    free(image.data);
+    return ok;
+}
+
+bool save_import_check(const char *path, char *label, size_t size, bool *redux) {
+    SaveImage image;
+    bool ok = import_read(path, &image, label, size);
+    *redux = ok && image_redux(&image);
+    free(image.data);
+    return ok;
+}
+
+bool save_import(const char *path) {
+    SaveImage image;
+    char label[48];
+    if (!import_read(path, &image, label, sizeof(label)))
+        return false;
+    bool ok = image_use(&image);
+    free(image.data);
     return ok;
 }
 

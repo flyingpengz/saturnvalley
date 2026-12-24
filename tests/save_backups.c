@@ -18,6 +18,11 @@
 bool platform_headless = false;
 void platform_save_set_path(const char *path);
 
+/* The game's own checks (game_state.c), stood in for by the size */
+bool save_image_loads(const uint8_t *data, size_t size) {
+    return data && size == 0x2000;
+}
+
 enum { IMAGE = 0x2000, DAY = 24 * 60 * 60 };
 static unsigned char image[IMAGE];
 
@@ -153,6 +158,30 @@ int main(void) {
     put(profile.save, 0, day + 5);
     assert(backups_keep_current());
     expect("2 1");
+
+    /* Export copies the save, import keeps the one it replaces */
+    char label[48], file[64];
+    bool redux = true;
+    start("t");
+    assert(!save_export("t/out.srm")); /* nothing saved yet */
+    put(profile.save, 30, day);
+    assert(save_export("t/out.srm") && level_of("t/out.srm") == 30);
+    put(profile.save, 40, day + 5);
+    assert(save_import_check("t/out.srm", label, sizeof(label), &redux) && !strcmp(label, "Ness Lv 30") && !redux);
+    assert(save_import("t/out.srm") && level_of(profile.save) == 30);
+    expect("40");
+    make_image(50);
+    ((SaveBlock *)image)->padding[REDUX_SAVE_NAMES] = 'N' + 0x30;
+    FILE *f = fopen("t/redux.srm", "wb");
+    assert(f && fwrite(image, 1, sizeof(image), f) == sizeof(image) && fclose(f) == 0);
+    assert(save_import_check("t/redux.srm", label, sizeof(label), &redux) && redux);
+    f = fopen("t/short.srm", "wb");
+    assert(f && fwrite(image, 1, 4000, f) == 4000 && fclose(f) == 0);
+    assert(!save_import("t/short.srm") && !save_import("t/missing.srm") && level_of(profile.save) == 30);
+    put("t/empty.srm", 0, day);
+    assert(!save_import("t/empty.srm") && level_of(profile.save) == 30);
+    save_export_name(file, sizeof(file));
+    assert(!strncmp(file, "SaturnValley-EarthBound-20", 26) && strlen(file) == 38);
 
     /* No backup folder can be made: the save still happens, going back doesn't */
     start("d");
