@@ -47,41 +47,39 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: SaturnValley-Linux
-          path: out/*.AppImage
+          path: build/mac/*.AppImage
           retention-days: 7
 
   mac:
     if: inputs.mac
     runs-on: xcode-27 # Apple silicon. In late 2026 the macos-15 and macos-26 pools often have no machines
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: astral-sh/setup-uv@v10.3.3
-      - run: command -v ninja || brew install --quiet ninja
-      - run: tools/package_unix.sh "$VERSION" out
+      - run: bash tools/build_mac.sh "$VERSION" # both apps, Apple silicon and Intel
       - name: Open the finished app
         run: |
-          mkdir check && ditto -x -k out/SaturnValley-Mac-AppleSilicon.zip check
+          mkdir check && ditto -x -k build/mac/SaturnValley-Mac-AppleSilicon.zip check
           app=check/SaturnValley/SaturnValley.app
           "$app/Contents/MacOS/SaturnValley" --profile-info
           "$app/Contents/MacOS/SaturnValley" --list-controllers
           open "$app" && sleep 8
           pgrep -l SaturnValley
-          screencapture -x out/first-launch.png
+          screencapture -x build/mac/first-launch.png
           pkill SaturnValley
           # A blank file of the right size: setup must start and turn it down
           head -c 3145728 /dev/zero >"$HOME/Library/Application Support/SaturnValley/SaturnValley/blank.sfc"
-          "$app/Contents/MacOS/SaturnValley" >out/setup.log 2>&1 &
+          "$app/Contents/MacOS/SaturnValley" >build/mac/setup.log 2>&1 &
           sleep 25
-          screencapture -x out/bad-rom.png
+          screencapture -x build/mac/bad-rom.png
           pkill SaturnValley || true
-          cat out/setup.log
-          grep "is not a clean EarthBound" out/setup.log
+          cat build/mac/setup.log
+          grep "is not a clean EarthBound" build/mac/setup.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: SaturnValley-Mac
-          path: out
+          path: build/mac
           retention-days: 7

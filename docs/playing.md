@@ -4,8 +4,8 @@ The full guide to setup, saves, controls, settings and mods. For the short versi
 
 ## Upgrading
 
-Save in game and close SaturnValley first. Save states can be incompatible across
-versions, so use an in-game save.
+Save in game and close SaturnValley first. Save states often don't load in another
+version. Those from before 0.8.0 don't load in 0.8.0, so use an in-game save.
 
 - **Windows, to 0.7.0 or later:** extract the ZIP into a new folder beside
   the old one and start it. Your EarthBound save is copied from the old folder to
@@ -273,13 +273,12 @@ over your current session. F6 and F7 use a separate quick state. F5 turns on deb
 mode, F3 shows an FPS overlay, and F8/F9 dump the plain game picture and video
 memory to `debug/` for bug reports.
 
-Versions after 0.7.0 can also rewind. **Hold R** (or press and hold the right stick) to do it. The game runs backward at
+To rewind, **hold R** (or press and hold the right stick). The game runs backward at
 twice normal speed, and faster after three seconds. Let go to play on from there. It
 works while walking, talking and fighting, and after losing a battle. The corner shows
 how much is left to go back to, up to about 18 minutes. The history starts when you load
 a game. It is lost when you quit, go back to the title or change the aspect ratio. Rewinding never
-changes a save you made in the game. Turn it off in **F1 > Saves > Rewind**. Up to
-0.7.0 the left stick did not open the settings menu.
+changes a save you made in the game. Turn it off in **F1 > Saves > Rewind**.
 
 **F12** saves a screenshot of the picture as you see it, at full size and with any
 screen effects, but without the F1 menu. To take one from a controller, pick a
@@ -287,10 +286,6 @@ button for Screenshot in **F1 > Controls > Change buttons**. **F1 > More >
 Screenshots** opens the folder. If you already use F12 for something else, it keeps doing that.
 
 ## Settings
-
-This guide describes the F1 menu that comes after 0.7.0. In 0.7.0 the tabs are along the
-top. Saves and most of More are in **States**, Change game and Skip main menu are in
-**Video**, and Run button, Context action and Start pauses are in **Enhancements**.
 
 Every page has a line at the bottom that explains the option you are on. **F1 > More >
 Reset all settings** puts every tab back to how it started, and asks first. Your saves
