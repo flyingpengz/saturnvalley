@@ -507,8 +507,8 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             const SDL_Rect r = l.item(i);
             const bool on = row == i;
             if (on) highlight(r, 0, fill);
-            if (i >= PARTY_GET) {
-                label(i == PARTY_GET ? "Get characters" : i == PARTY_FOLDER ? "Open folder" : "Back",
+            if (i >= PARTY_FOLDER) {
+                label(i == PARTY_FOLDER ? "Add your own" : "Back",
                       r.x + r.w/2.f, r.y, 16, on ? picked : ink);
                 continue;
             }
@@ -1138,8 +1138,6 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     page = PAGE_RANDOM_NEW;
                     row = TAB_ROWS + random_tabs[TAB_PARTY].count - 1;
                     cue = 2;
-                } else if (confirm && row == PARTY_GET) {
-                    cue = SDL_OpenURL("https://github.com/stochaztic/eb-randomizer") ? 125 : 1;
                 } else if (confirm && row == PARTY_FOLDER) {
                     characters_open_folder();
                     cue = 1;
@@ -1151,10 +1149,10 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                         row = 0;
                     }
                     cue = characters_count() ? 1 : 125;
-                } else if (row >= PARTY_GET) {
-                    row = move ? move < 0 ? PARTY_GET - 1 : 0 : PARTY_GET + (row - PARTY_GET + slide + 3) % 3;
+                } else if (row >= PARTY_FOLDER) {
+                    row = move ? move < 0 ? PARTY_FOLDER - 1 : 0 : slide ? PARTY_FOLDER + PARTY_BACK - row : row;
                 } else if (move) {
-                    row = row + move < 0 ? (int)PARTY_GET : row + move;
+                    row = row + move < 0 ? (int)PARTY_FOLDER : row + move;
                 }
                 continue;
             }

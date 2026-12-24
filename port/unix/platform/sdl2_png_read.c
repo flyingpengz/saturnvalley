@@ -1,4 +1,4 @@
-/* A small PNG reader for the characters players add. The files come from
+/* A small PNG reader for the characters of the randomizer. The files can come from
  * anywhere, so every length in them is checked. */
 #include "sdl2_png.h"
 #include <stdio.h>
@@ -147,8 +147,7 @@ static void own_codes(Inflate *s, Huffman *codes, Huffman *distances) {
         s->bad = true;
 }
 
-/* True if it fills all of the room */
-static bool inflate(const uint8_t *in, size_t size, uint8_t *out, size_t room) {
+bool inflate_all(const uint8_t *in, size_t size, uint8_t *out, size_t room) {
     Inflate s = {.in = in, .size = size, .out = out, .room = room};
     bool last = false;
     while (!last && !s.bad) {
@@ -247,10 +246,10 @@ static uint32_t *to_pixels(const Image *image, const uint8_t *raw, size_t stride
     return pixels;
 }
 
-uint32_t *png_read(const char *path, int max_size, int *w, int *h) {
+uint32_t *png_decode(const uint8_t *file, size_t size, int max_size, int *w, int *h) {
     static const uint8_t signature[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-    size_t size = 0, packed_size = 0;
-    uint8_t *file = read_file(path, &size), *packed = file ? malloc(size) : NULL, *raw = NULL;
+    size_t packed_size = 0;
+    uint8_t *packed = malloc(size), *raw = NULL;
     uint32_t *pixels = NULL;
     Image image = {0};
     if (packed && size > 33 && !memcmp(file, signature, 8) && !memcmp(file + 12, "IHDR", 4) && be32(file + 8) == 13) {
@@ -291,14 +290,21 @@ uint32_t *png_read(const char *path, int max_size, int *w, int *h) {
         const size_t room = (stride + 1) * (size_t)image.h;
         raw = malloc(room);
         /* Two bytes of zlib come before the data */
-        if (raw && inflate(packed + 2, packed_size - 2, raw, room) &&
+        if (raw && inflate_all(packed + 2, packed_size - 2, raw, room) &&
             unfilter(raw, stride, image.h, image.bits == 8 ? (size_t)image.channels : 1))
             pixels = to_pixels(&image, raw, stride);
     }
-    free(file);
     free(packed);
     free(raw);
     *w = image.w;
     *h = image.h;
+    return pixels;
+}
+
+uint32_t *png_read(const char *path, int max_size, int *w, int *h) {
+    size_t size = 0;
+    uint8_t *file = read_file(path, &size);
+    uint32_t *pixels = file ? png_decode(file, size, max_size, w, h) : NULL;
+    free(file);
     return pixels;
 }

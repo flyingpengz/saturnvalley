@@ -1,6 +1,7 @@
-"""Characters from the player's folder: python tests/check_characters.py.
+"""Characters of the randomizer: python tests/check_characters.py.
 
-Draws its own sheets, puts them in the characters folder and looks for their colors in
+Sees that those that come with the game are all there and can be played, and that the
+player's own come before them. Draws its own sheets, puts them in the characters folder and looks for their colors in
 both games: walking, unconscious, in Magicant and in a Redux battle. Then it reads PNG
 files of every kind it should know, and broken ones. Linux only, needs what
 check_randomizer_play.py needs.
@@ -14,6 +15,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from zipfile import ZipFile
 
 from check_randomizer import ROOT, Game, build, options
 from check_randomizer_play import ALL_FOUR, packs
@@ -44,7 +46,7 @@ def sheet(path, rgb, side=4, size=(16, 24)):
     image.save(path)
 
 
-def folder(launcher, game, nested):
+def folder(launcher, game, nested, picks=None, own=None):
     """Four characters, picked for the four. Every sheet of one has its own color."""
     colors = {}
     for i, hero in enumerate(HEROES):
@@ -53,11 +55,14 @@ def folder(launcher, game, nested):
         for n, number in enumerate((1, 8, 6)):
             colors[hero, number] = color(game, PALETTES[i], 3 + i + 4 * n)
             sheet(home / f"{number:03}.png", colors[hero, number])
-    (launcher / "characters.txt").write_text("".join(f"{h}=Test{h}\n" for h in HEROES), encoding="ascii")
+    if own:
+        (launcher / "characters" / "TestNess").rename(launcher / "characters" / own)
+    names = picks or {hero: f"Test{hero}" for hero in HEROES}
+    (launcher / "characters.txt").write_text("".join(f"{h}={n}\n" for h, n in names.items()), encoding="ascii")
     return colors
 
 
-def play(name, game, save, lines, nested=""):
+def play(name, game, save, lines, nested="", picks=None, own=None):
     """Run lines in an adventure with the four characters.
 
     Returns how often the picture has each color, and the colors of the sheets.
@@ -69,7 +74,7 @@ def play(name, game, save, lines, nested=""):
     args = [str(EXE), "--random", text.value.decode()]
     info = subprocess.check_output([str(EXE), "--profile-info"], env=env, text=True)  # noqa: S603
     launcher = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"]).parents[1] / "Launcher"
-    colors = folder(launcher, game, nested)
+    colors = folder(launcher, game, nested, picks, own)
     info = subprocess.check_output([*args, "--profile-info"], env=env, text=True)  # noqa: S603
     saved = Path(dict(line.split("=", 1) for line in info.splitlines())["save"])
     shutil.copy(playtest_saves() / save / "earthbound.srm", saved)
@@ -80,7 +85,8 @@ def play(name, game, save, lines, nested=""):
     proc = subprocess.run(args, cwd=work, env=env, capture_output=True, timeout=300)  # noqa: S603
     log = (proc.stdout + proc.stderr).decode("utf-8", "replace")
     assert proc.returncode == 0 and "STATE end" in log and "ERR" not in log, f"{name} {save}:\n{log[-2000:]}"
-    assert "Paula -> TestPaula" in (saved.parent / "spoilers.txt").read_text(encoding="ascii")
+    hero, picked = next(iter((picks or {"Paula": "TestPaula"}).items()))
+    assert f"{hero} -> {picked}\n" in (saved.parent / "spoilers.txt").read_text(encoding="ascii")
     picture = Image.open(work / "shot.png").convert("RGB")
     shutil.rmtree(work)
     counts = {}
@@ -114,6 +120,20 @@ def check_battle(name, game):
     lines += ["until in:BATTLE_MENU 1500 advance", "wait 60"]
     seen, colors = play(name, game, ALL_FOUR, lines)
     assert seen.get(colors["Ness", 1], 0) >= 60, f"{name}: no Ness in battle"
+
+
+def check_ours(name, game):
+    """Somebody from characters.zip walks about in Ness's place, unless the folder has the same name."""
+    sheets = ROOT / "third_party/eb-randomizer/sprites"
+    packed = {n for n in ZipFile(EXE.parent / "characters.zip").namelist() if n.endswith(".png")}
+    assert packed == {"sprites/" + p.relative_to(sheets).as_posix() for p in sheets.rglob("*.png")}
+    lines = ["flag 11 1", "teleport 2700 3600 4", "wait 10", "40 RIGHT"]
+    green = color(game, PALETTES[0], 3)
+    plain, _ = play(name, game, ALL_FOUR, lines, picks={"Ness": "Mario"})
+    other, _ = play(name, game, ALL_FOUR, lines, picks={"Ness": "Kirby"})
+    assert plain != other, f"{name}: Mario and Kirby look the same"
+    own, _ = play(name, game, ALL_FOUR, lines, picks={"Ness": "Mario"}, own="Mario")
+    assert own.get(green, 0) >= plain.get(green, 0) + 60, f"{name}: the player's Mario is not used"
 
 
 def check_png():
@@ -164,11 +184,12 @@ def main():
             game = Game(library, name)
             game.palettes = bytes(pack_assets(Path(packs(name)).read_bytes())["sprite_group_palettes.pal"])
             runs += [pool.submit(check_walk, name, game), pool.submit(check_magicant, name, game)]
+            runs.append(pool.submit(check_ours, name, game))
             if name == "redux":
                 runs.append(pool.submit(check_battle, name, game))
         for run in runs:
             run.result()
-    print("characters from a folder show up in both games")
+    print("characters show up in both games")
 
 
 if __name__ == "__main__":

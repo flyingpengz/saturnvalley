@@ -2,10 +2,10 @@
 #define SDL2_CHARACTERS_H
 
 /* Other people for Ness, Paula, Jeff and Poo in a randomizer adventure. Their
- * pictures are the player's own files, in the folder "characters" that both
- * games share: a folder for each one, with sheets named and laid out like
- * those of eb-randomizer (github.com/stochaztic/eb-randomizer). Its "sprites"
- * folder, or all of its source, can go in there as it is. None come with the port. */
+ * pictures are those of eb-randomizer (third_party/eb-randomizer), which the
+ * build puts in characters.zip next to the game. Players can add more to the
+ * folder "characters" that both games share: a folder for each one, with sheets
+ * named and laid out in the same way. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -22,7 +22,7 @@ enum { CHARACTER_HEROES = 4, CHARACTER_NAME = 64 };
 /* Who each of the four looks like: a name, CHARACTER_RANDOM, or "" for nobody else */
 typedef struct { char name[CHARACTER_HEROES][CHARACTER_NAME]; } CharacterPicks;
 
-/* Look through the folder, which is made if it isn't there. How many there are. */
+/* Look through both, and make the folder if it isn't there. How many there are. */
 int characters_scan(void);
 int characters_count(void);
 const char *characters_name(int index);

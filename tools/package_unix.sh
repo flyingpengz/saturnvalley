@@ -139,6 +139,8 @@ copy_licenses() { # DIR
     cp "$root/LICENSE" "$1/GPL-3.0.txt"
     cp "$root/third_party/MaternalBound-Redux/LICENSE" "$1/MaternalBound-Redux.txt"
     cp "$root/third_party/MaternalBound-Redux/README.md" "$1/MaternalBound-Redux-credits.md"
+    cp "$root/third_party/eb-randomizer/LICENSE" "$1/eb-randomizer.txt"
+    cp "$root/third_party/eb-randomizer/README.md" "$1/eb-randomizer-credits.md"
     cp "$root/src/vendor/tamp/LICENSE" "$1/tamp.txt"
     cp "$root/port/unix/vendor/imgui/LICENSE.txt" "$1/ImGui.txt"
     cp "$root/src/vendor/lakesnes/LICENSE.txt" "$1/LakeSnes.txt"
@@ -200,7 +202,7 @@ package_linux() {
     rm -rf "$app"
     mkdir -p "$app/usr/bin" "$app/usr/lib"
     cp "$game/earthbound" "$app/usr/bin/saturnvalley"
-    cp "$game/saturnvalley-setup" "$app/usr/bin/"
+    cp "$game/saturnvalley-setup" "$game/characters.zip" "$app/usr/bin/"
     strip "$app/usr/bin/saturnvalley"
     cp -L "$prefix"/lib/{libSDL2-2.0.so.0,libSDL3.so.0,libusb-1.0.so.0} "$app/usr/lib/"
     strip "$app"/usr/lib/*
@@ -232,7 +234,7 @@ package_macos() {
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
     cp "$game/earthbound" "$app/Contents/MacOS/SaturnValley"
     # SDL_GetBasePath() is the Resources folder in an app
-    cp "$game/saturnvalley-setup" "$app/Contents/Resources/"
+    cp "$game/saturnvalley-setup" "$game/characters.zip" "$app/Contents/Resources/"
     cp -L "$prefix/lib/libSDL2-2.0.0.dylib" "$app/Contents/Frameworks/"
     cp -L "$prefix/lib/libSDL3.0.dylib" "$app/Contents/Frameworks/libSDL3.dylib"
     copy_licenses "$app/Contents/Resources/licenses"

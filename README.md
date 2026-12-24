@@ -39,7 +39,7 @@ first time you start. No ROM is included.
 - **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
   in either game, each as much as you like, and share a code so a friend can play
   the same adventure. The **Ancient Cave** turns the whole map into one maze.
-  Ness and his friends can look like characters you add.
+  Ness and his friends can look like any of hundreds of other characters.
 - **Museum.** Browse the characters, objects and battle art of both games, and
   play their music.
 - **Optional extras.** A run button, faster text, fast-forward, one-button talk
@@ -174,8 +174,8 @@ for sharing their work.
 **Randomizer**
 
 - [eb-randomizer](https://github.com/stochaztic/eb-randomizer) by stochaztic, and the
-  artists of its characters: the randomizer's options are inspired by it, and it can use
-  the character pictures players download from there. None of its code or art is included
+  artists of its characters: the randomizer's options are inspired by it, and its
+  characters come with SaturnValley ([credits](third_party/eb-randomizer/README.md))
 
 **Libraries and tools**
 

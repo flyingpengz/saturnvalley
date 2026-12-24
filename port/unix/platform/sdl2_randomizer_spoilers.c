@@ -386,7 +386,7 @@ void randomizer_spoilers(FILE *f, const RandomizerOptions *o, const RandomizerTa
     for (int i = 0; i < CHARACTER_HEROES; i++)
         own = own || characters_picked(i)[0];
     if (own)
-        title(f, "From your characters folder");
+        title(f, "Characters you picked");
     for (int i = 0; i < CHARACTER_HEROES; i++)
         if (characters_picked(i)[0])
             fprintf(f, "%s -> %s\n", people[i], characters_picked(i));

@@ -13,7 +13,7 @@ GUIDE = r"""SATURNVALLEY   /   Windows x64
 2. Double-click SaturnValley.exe.
 3. Select your own unmodified US EarthBound ROM (.sfc or .smc) when
    prompted. Leave the ROM where it is. First setup takes about a minute.
-   Leave saturnvalley-setup.exe and the DLLs in place.
+   Leave the other files in place.
 
 Use arrows or WASD to move, X to confirm, Z to cancel, Enter to pause and
 F1 for settings and mods. Controllers work too.
@@ -55,6 +55,9 @@ def main():
         "licenses/GPL-3.0.txt": ROOT / "LICENSE",
         "licenses/MaternalBound-Redux.txt": ROOT / "third_party/MaternalBound-Redux/LICENSE",
         "licenses/MaternalBound-Redux-credits.md": ROOT / "third_party/MaternalBound-Redux/README.md",
+        "characters.zip": BUILD / "characters.zip",
+        "licenses/eb-randomizer.txt": ROOT / "third_party/eb-randomizer/LICENSE",
+        "licenses/eb-randomizer-credits.md": ROOT / "third_party/eb-randomizer/README.md",
         "licenses/tamp.txt": ROOT / "src/vendor/tamp/LICENSE",
         "licenses/ImGui.txt": ROOT / "port/unix/vendor/imgui/LICENSE.txt",
         "licenses/LakeSnes.txt": ROOT / "src/vendor/lakesnes/LICENSE.txt",

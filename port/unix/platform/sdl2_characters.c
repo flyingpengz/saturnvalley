@@ -19,6 +19,7 @@ typedef struct {
     char name[CHARACTER_NAME];
     char *path; /* its folder, or its only sheet */
     bool folder;
+    bool ours;  /* the path is one in characters.zip */
 } Character;
 static Character *characters;
 static int count, room;
@@ -33,7 +34,7 @@ static bool characters_folder(char *out, size_t size) {
     return true;
 }
 
-static void add_character(const char *name, size_t length, const char *path, bool folder) {
+static void add_character(const char *name, size_t length, const char *path, bool folder, bool ours) {
     if (count >= MAX_CHARACTERS || !length || length >= CHARACTER_NAME)
         return;
     if (count == room) {
@@ -50,6 +51,7 @@ static void add_character(const char *name, size_t length, const char *path, boo
     memcpy(c->name, name, length);
     c->name[length] = '\0';
     c->folder = folder;
+    c->ours = ours;
     count++;
 }
 
@@ -74,7 +76,7 @@ static void look_in(const char *path, const char *name, int depth) {
     char next[1200];
     snprintf(next, sizeof(next), "%.1000s/001.png", path);
     if (depth && exists(next)) {
-        add_character(name, strlen(name), path, true);
+        add_character(name, strlen(name), path, true, false);
         return;
     }
     DIR *d = opendir(path);
@@ -88,7 +90,7 @@ static void look_in(const char *path, const char *name, int depth) {
         snprintf(next, sizeof(next), "%.900s/%.255s", path, entry);
         if (end && !SDL_strcasecmp(end, ".png")) {
             if (strspn(entry, "0123456789") < (size_t)(end - entry) && lone_sheet(next))
-                add_character(entry, (size_t)(end - entry), next, false);
+                add_character(entry, (size_t)(end - entry), next, false, false);
         } else if (depth < DEPTH) {
             look_in(next, entry, depth + 1);
         }
@@ -97,19 +99,114 @@ static void look_in(const char *path, const char *name, int depth) {
         closedir(d);
 }
 
+/* ---- characters.zip ---- */
+
+/* It is in memory once it was needed. The build makes it, but it is a file like
+ * any other by then, so its lengths are checked too. */
+typedef struct {
+    char name[96];
+    const uint8_t *data;
+    size_t packed, size;
+    bool deflated;
+} Entry;
+static Entry *entries;
+static int entry_count;
+
+static void open_zip(void) {
+    enum { END = 22, LISTED = 46, LOCAL = 30 };
+    static bool tried;
+    char path[1200];
+    char *base = tried ? NULL : SDL_GetBasePath();
+    tried = true;
+    if (!base)
+        return;
+    snprintf(path, sizeof(path), "%.1100scharacters.zip", base);
+    SDL_free(base);
+    size_t size = 0;
+    uint8_t *zip = SDL_LoadFile(path, &size); /* kept: the entries point into it */
+    size_t end = size;
+    while (end >= END && memcmp(zip + end - END, "PK\5\6", 4) != 0)
+        end--;
+    if (end < END) {
+        SDL_Log("No characters in %s", path);
+        SDL_free(zip);
+        return;
+    }
+    const int listed = (int)get16(zip + end - END + 10);
+    size_t at = get32(zip + end - END + 16);
+    entries = calloc((size_t)listed + 1, sizeof(*entries));
+    for (int i = 0; entries && i < listed; i++) {
+        if (at > size || size - at < LISTED || memcmp(zip + at, "PK\1\2", 4) != 0)
+            break;
+        const uint8_t *head = zip + at;
+        const size_t length = get16(head + 28), local = get32(head + 42);
+        if (size - at - LISTED < length)
+            break;
+        at += LISTED + length + get16(head + 30) + get16(head + 32);
+        Entry *e = &entries[entry_count];
+        e->packed = get32(head + 20);
+        e->size = get32(head + 24);
+        e->deflated = get16(head + 10) == 8;
+        if (length >= sizeof(e->name) || local > size || size - local < LOCAL)
+            continue;
+        const size_t start = local + LOCAL + get16(zip + local + 26) + get16(zip + local + 28);
+        if (!e->size || e->size > 1 << 20 || start > size || size - start < e->packed || (!e->deflated && e->packed != e->size))
+            continue;
+        memcpy(e->name, head + LISTED, length);
+        e->name[length] = '\0';
+        e->data = zip + start;
+        entry_count++;
+    }
+}
+
+/* Every "somebody/001.png", and every sheet that is named after somebody */
+static void look_in_zip(void) {
+    static const char walking[] = "/001.png";
+    open_zip();
+    for (int i = 0; i < entry_count; i++) {
+        char path[sizeof(entries->name)];
+        SDL_strlcpy(path, entries[i].name, sizeof(path));
+        char *file = strrchr(path, '/'), *end = strrchr(path, '.');
+        const bool folder = file && !strcmp(file, walking);
+        if (folder)
+            *file = '\0';
+        else if (!file || !end || end < file || SDL_isdigit(file[1]))
+            continue;
+        const char *slash = strrchr(path, '/'), *name = slash ? slash + 1 : path;
+        add_character(name, folder ? strlen(name) : (size_t)(end - name), path, folder, true);
+    }
+}
+
+static uint32_t *read_zipped(const char *path, int max_size, int *w, int *h) {
+    for (int i = 0; i < entry_count; i++) {
+        const Entry *e = &entries[i];
+        if (strcmp(e->name, path) != 0)
+            continue;
+        if (!e->deflated)
+            return png_decode(e->data, e->size, max_size, w, h);
+        uint8_t *file = malloc(e->size);
+        uint32_t *pixels = file && inflate_all(e->data, e->packed, file, e->size) ?
+                           png_decode(file, e->size, max_size, w, h) : NULL;
+        free(file);
+        return pixels;
+    }
+    return NULL;
+}
+
+/* The player's own come before ours with the same name */
 static int by_name(const void *a, const void *b) {
     const Character *x = a, *y = b;
     const int order = SDL_strcasecmp(x->name, y->name);
-    return order ? order : strcmp(x->path, y->path);
+    return order ? order : x->ours != y->ours ? x->ours - y->ours : strcmp(x->path, y->path);
 }
 
 int characters_scan(void) {
     char path[1024];
     while (count)
         SDL_free(characters[--count].path);
-    if (!characters_folder(path, sizeof(path)))
-        return 0;
-    look_in(path, "", 0);
+    look_in_zip();
+    if (characters_folder(path, sizeof(path)))
+        look_in(path, "", 0);
     if (count)
         qsort(characters, (size_t)count, sizeof(*characters), by_name);
     /* The first of those with the same name */
@@ -204,7 +301,7 @@ static bool read_sheet(int index, int number, Sheet *s) {
     const uint8_t *colors = ASSET_DATA(ASSET_SPRITE_GROUP_PALETTES_PAL);
     if (!colors || ASSET_SIZE(ASSET_SPRITE_GROUP_PALETTES_PAL) < 8 * 32)
         return false;
-    uint32_t *pixels = png_read(path, 128 * SHEET_SIDE, &w, &h);
+    uint32_t *pixels = (c->ours ? read_zipped : png_read)(path, 128 * SHEET_SIDE, &w, &h);
     if (!pixels)
         return false;
     s->width = w / SHEET_SIDE;

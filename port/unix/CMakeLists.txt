@@ -87,6 +87,19 @@ if(APPLE)
 endif()
 
 target_link_libraries(earthbound earthbound_game)
+
+# Characters for the randomizer, in one file next to the game
+if(NOT ANDROID)
+    set(CHARACTERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/eb-randomizer")
+    file(GLOB_RECURSE CHARACTER_SHEETS CONFIGURE_DEPENDS "${CHARACTERS_DIR}/sprites/*.png")
+    add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/characters.zip"
+        COMMAND ${CMAKE_COMMAND} -E tar cf "${CMAKE_CURRENT_BINARY_DIR}/characters.zip" --format=zip sprites
+        WORKING_DIRECTORY "${CHARACTERS_DIR}"
+        DEPENDS ${CHARACTER_SHEETS}
+        COMMENT "Packing the characters" VERBATIM)
+    add_custom_target(characters ALL DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/characters.zip")
+    add_dependencies(earthbound characters)
+endif()
 if(WIN32)
     target_link_libraries(earthbound winhttp) # update checks
 endif()

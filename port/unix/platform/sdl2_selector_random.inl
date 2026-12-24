@@ -20,7 +20,7 @@ constexpr struct {
 enum { VALUE_WIDTH = 84 }; /* the value of a row, with an arrow at each end */
 /* PAGE_RANDOM_CODE: one row for each letter, then these */
 /* PAGE_RANDOM_PARTY: Ness, Paula, Jeff and Poo, then these */
-enum { PARTY_GET = CHARACTER_HEROES, PARTY_FOLDER, PARTY_BACK, PARTY_ROWS };
+enum { PARTY_FOLDER = CHARACTER_HEROES, PARTY_BACK, PARTY_ROWS };
 enum { CODE_LETTERS = RANDOMIZER_LETTERS, CODE_START = CODE_LETTERS, CODE_BACK, CODE_ROWS };
 
 struct RandomPages {
@@ -63,9 +63,8 @@ SDL_Rect random_item(int page, int row) {
         return {84, 42 + 19*(row - TAB_ROWS), 162, 18};
     }
     if (page == PAGE_RANDOM_PARTY) {
-        if (row < PARTY_GET) return {38, 41 + 26*row, 180, 26};
-        const int x[] = {38, 122, 182, 219};
-        return {x[row - PARTY_GET], 152, x[row - PARTY_GET + 1] - x[row - PARTY_GET] - 1, 16};
+        if (row < PARTY_FOLDER) return {38, 41 + 26*row, 180, 26};
+        return row == PARTY_FOLDER ? SDL_Rect{38, 152, 120, 16} : SDL_Rect{170, 152, 48, 16};
     }
     if (row < CODE_LETTERS) return {24 + 16*row + 8*(row/4), 78, 16, 48};
     return {row == CODE_START ? 66 : 142, 144, 48, 20};
@@ -178,7 +177,7 @@ bool random_save_mine() {
     return randoms.has_mine = true;
 }
 
-/* How many of the four look like somebody from the characters folder */
+/* How many of the four look like somebody else */
 int random_picked() {
     int count = 0;
     for (int i = 0; i < CHARACTER_HEROES; ++i) count += randoms.picks.name[i][0] != 0;
@@ -337,8 +336,8 @@ void random_new_help(int row, char out[2][64]) {
         what = "Changes all the other tabs at once";
         how = setup == SETUP_CUSTOM ? "Your own mix" : setup == SETUP_MINE ? "The one you saved" : random_setups[setup].help;
     } else if (setting == NEW_CHARACTERS) {
-        what = "Make the four look like anybody you add";
-        how = "Works with the sprites of eb-randomizer";
+        what = "Pick who the four look like";
+        how = "Hundreds to pick from, by eb-randomizer's artists";
     } else {
         what = "Keeps what the other tabs say for next time";
         how = randoms.has_mine && !random_is_mine() ? "Replaces the one you saved before" : "Find it under Setup";
@@ -351,15 +350,12 @@ void random_new_help(int row, char out[2][64]) {
 void random_party_help(int row, char out[2][64]) {
     const char *what = "", *how = "";
     if (row == PARTY_BACK) {
-    } else if (row == PARTY_GET) {
-        what = "Opens eb-randomizer's page. Download it,";
-        how = "unpack it and put it in the characters folder";
     } else if (row == PARTY_FOLDER) {
-        what = "Opens the folder for characters";
+        what = "Opens the folder for characters of your own";
         how = "A folder of pictures for each one, or many";
     } else if (!characters_count()) {
-        what = "There are no characters here yet";
-        how = "Get characters shows where to find some";
+        what = "The characters are missing";
+        how = "characters.zip belongs next to the game";
     } else {
         SDL_snprintf(out[0], sizeof(out[0]), "%d characters to pick from", characters_count());
         SDL_strlcpy(out[1], random_pick(row) == PICK_OWN && randoms.next.style[RANDOM_PARTY] ?
