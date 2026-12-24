@@ -916,6 +916,13 @@ bool museum_browse(int move, int slide, float t) {
     return true;
 }
 
+/* Before PAGE_RANDOM_PARTY, which goes back to the row from */
+void random_open_party(int from) {
+    randoms.from = from;
+    characters_scan();
+    museum_forget_pictures();
+    museum.kind = MUSEUM_CHARACTERS;
+}
 /* Show who there is for one of the four */
 void random_browse(int hero, float t) {
     randoms.hero = hero;
@@ -1203,7 +1210,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 if (back || (confirm && row == PARTY_BACK)) {
                     museum_forget_pictures();
                     page = PAGE_RANDOM_NEW;
-                    row = TAB_ROWS + random_tabs[TAB_PARTY].count - 1;
+                    row = randoms.from;
                     cue = 2;
                 } else if (confirm && row == PARTY_FOLDER) {
                     characters_open_folder();
@@ -1253,9 +1260,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                         row = randoms.tab;
                         cue = 2;
                     } else if (setting == NEW_CHARACTERS && confirm) {
-                        characters_scan();
-                        museum_forget_pictures();
-                        museum.kind = MUSEUM_CHARACTERS;
+                        random_open_party(row);
                         page = PAGE_RANDOM_PARTY;
                         row = 0;
                         cue = 1;
@@ -1276,7 +1281,12 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                         char code[RANDOMIZER_CODE_SIZE];
                         randomizer_new_code(randoms.next, code);
                         play_random(code);
-                    } else cue = 125;
+                    } else {
+                        random_open_party(row);
+                        page = PAGE_RANDOM_PARTY;
+                        row = 0;
+                        cue = 1;
+                    }
                 } else {
                     row = (row + move + TAB_ROWS) % TAB_ROWS;
                     if (row < TAB_SURPRISE) randoms.tab = row;

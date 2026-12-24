@@ -29,6 +29,7 @@ constexpr GuidePage guide_adventure[] = {
      "and Giygas after the last one.\n"
      "*Short: 3 floors\n*Medium: 6 floors\n*Long: 9 floors"},
     {"Setup", "Changes everything in the other tabs at once. Start from one and change what you like.\n"
+     "*Characters only: The usual game with new characters.\n"
      "*Save as my setup: Keeps your own mix for next time."},
 };
 constexpr GuidePage guide_styles[] = {

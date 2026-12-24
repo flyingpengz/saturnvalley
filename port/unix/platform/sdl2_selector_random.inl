@@ -17,7 +17,7 @@ constexpr struct {
     {"Party", 5, {NEW_ALL, RANDOM_GROWTH, RANDOM_PSI, RANDOM_PARTY, NEW_CHARACTERS}},
     {"World", 5, {NEW_ALL, RANDOM_PEOPLE, RANDOM_COLORS, RANDOM_BACKGROUNDS, RANDOM_MUSIC}},
 };
-enum { VALUE_WIDTH = 84 }; /* the value of a row, with an arrow at each end */
+enum { VALUE_WIDTH = 94 }; /* the value of a row, with an arrow at each end */
 /* PAGE_RANDOM_CODE: one row for each letter, then these */
 /* PAGE_RANDOM_PARTY: Ness, Paula, Jeff and Poo, then these */
 enum { PARTY_FOLDER = CHARACTER_HEROES, PARTY_BACK, PARTY_ROWS };
@@ -34,6 +34,7 @@ struct RandomPages {
     bool has_mine = false, has_custom = false;
     CharacterPicks picks = {}; /* who the four look like */
     int hero = 0;              /* the one to pick somebody for */
+    int from = 0;              /* the row of PAGE_RANDOM_NEW that opened PAGE_RANDOM_PARTY */
     char typed[CODE_LETTERS + 1] = "            ";
     char start[RANDOMIZER_CODE_SIZE] = ""; /* the adventure to play */
 } randoms;
@@ -75,11 +76,6 @@ SDL_Rect random_item(int page, int row) {
     return {row == CODE_START ? 66 : 142, 144, 48, 20};
 }
 
-/* What a row of PAGE_RANDOM_NEW changes, or -1 for a tab */
-int random_setting(int row) {
-    return row < TAB_ROWS ? -1 : random_tabs[randoms.tab].rows[row - TAB_ROWS];
-}
-
 const char *random_way_name(int cave) {
     static const char *const names[CAVE_LENGTHS] = {"Story", "Short cave", "Medium cave", "Long cave"};
     return names[cave];
@@ -94,6 +90,12 @@ bool random_any(const RandomizerOptions &o) {
     int tally[RANDOM_STYLES];
     random_tally(o, tally);
     return tally[RANDOM_OFF] < RANDOM_KINDS;
+}
+/* What a row of PAGE_RANDOM_NEW changes, or -1 for a tab */
+int random_setting(int row) {
+    const int setting = row < TAB_ROWS ? -1 : random_tabs[randoms.tab].rows[row - TAB_ROWS];
+    /* With nothing shuffled there is no mix to save, and only characters to pick */
+    return setting == NEW_SAVE && !random_any(randoms.next) ? (int)NEW_CHARACTERS : setting;
 }
 /* The style of every kind, or -1 */
 int random_all(const RandomizerOptions &o) {
@@ -123,6 +125,7 @@ constexpr struct {
 } random_setups[] = {
     {"Classic", "Presents, shops, drops and enemies", RANDOM_FAIR,
      1u << RANDOM_PRESENTS | 1u << RANDOM_SHOPS | 1u << RANDOM_DROPS | 1u << RANDOM_ENEMIES},
+    {"Characters only", "The usual game. Pick them one row down", RANDOM_OFF, 0},
     {"Light", "A little of everything", RANDOM_LIGHT, ~0u},
     {"Fair", "Everything, but nothing too wild", RANDOM_FAIR, ~0u},
     {"Chaos", "Everything, as wild as it gets", RANDOM_CHAOS, ~0u},
@@ -130,7 +133,6 @@ constexpr struct {
      1u << RANDOM_PRESENTS | 1u << RANDOM_SHOPS | 1u << RANDOM_PRICES | 1u << RANDOM_DROPS | 1u << RANDOM_START},
     {"Looks only", "New looks and music, plays as usual", RANDOM_FAIR,
      1u << RANDOM_PARTY | 1u << RANDOM_PEOPLE | 1u << RANDOM_COLORS | 1u << RANDOM_BACKGROUNDS | 1u << RANDOM_MUSIC},
-    {"No shuffle", "Everything stays as it is", RANDOM_OFF, 0},
 };
 /* After those come the saved one and the one without a name */
 enum { SETUP_MINE = IM_ARRAYSIZE(random_setups), SETUP_CUSTOM, SETUPS };
@@ -284,6 +286,10 @@ void random_describe(const RandomizerOptions &o, char *out, size_t size) {
         out += used;
         size -= used;
     }
+    if (all == RANDOM_OFF) {
+        SDL_strlcpy(out, "Nothing is shuffled", size);
+        return;
+    }
     if (all >= 0) {
         SDL_snprintf(out, size, o.cave ? "everything: %s" : "Everything: %s", names[all]);
         return;
@@ -336,7 +342,8 @@ void random_new_help(int row, char out[2][64]) {
     if (row == TAB_START) {
         random_describe(o, out[1], sizeof(out[1]));
         SDL_strlcpy(out[0], o.cave ? "Every cave can be finished" :
-                    random_ready() ? "The story can always be finished" : "Turn something on first", sizeof(out[0]));
+                    !random_ready() ? "Pick your characters first" :
+                    random_any(o) ? "The story can always be finished" : "The usual game, with your characters", sizeof(out[0]));
         return;
     }
     if (row == TAB_SURPRISE) {

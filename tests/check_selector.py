@@ -114,7 +114,7 @@ def pointer(width, height):
         ([f"mouse {at(40, 79)}", "wait 3"], "random-new", 1),  # only a click opens another tab
         ([f"click {at(100, 70)}", "wait 3"], "random-new", 10),  # presents, one further
         (["styles"], "styles", "320202000000000,0,earthbound"),
-        ([f"click {at(168, 108)}", "wait 3"], "random-new", 12),  # shop prices, one back
+        ([f"click {at(158, 108)}", "wait 3"], "random-new", 12),  # shop prices, one back
         (["styles"], "styles", "323202000000000,0,earthbound"),
         ([f"click {at(100, 162)}", "wait 3"], "random-new", 12),  # nothing there
         ([f"mouse {at(40, 147)}", "wait 3"], "random-new", 6),
@@ -240,15 +240,18 @@ CASES = {
         ([*key("Down"), *key("Right"), "styles"], "styles", "220202000000000,1,earthbound"),
         ([*key("Left"), *key("Left"), "styles"], "styles", "220202000000000,3,earthbound"),
         ([*key("Return"), "styles"], "styles", "220202000000000,0,earthbound"),
-        # Setups: Light, Fair, Chaos, Items only, Looks only, No shuffle and around to Classic
-        ([*key("Down"), *key("Right"), "styles"], "styles", "111111111111111,0,earthbound"),
+        # Setups: Characters only, Light, Fair, Chaos, Items only, Looks only and around to Classic
+        ([*key("Down"), *key("Right"), "styles"], "styles", "000000000000000,0,earthbound"),
+        ([*key("Down"), *key("Return")], "random-party", 0),  # in place of Save as my setup
+        (key("Escape"), "random-new", 12),
+        ([*key("Escape"), *key("Up") * 3, *key("Return")], "random-party", 0),  # nobody is picked yet
+        (key("Escape"), "random-new", 6),
+        ([*key("Down") * 3, *key("Return"), *key("Up"), *key("Up")], "random-new", 11),
+        ([*key("Right"), "styles"], "styles", "111111111111111,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "222222222222222,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "333333333333333,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "222220000000000,0,earthbound"),
         ([*key("Right"), "styles"], "styles", "000000000022222,0,earthbound"),
-        ([*key("Right"), "styles"], "styles", "000000000000000,0,earthbound"),
-        ([*key("Escape"), *key("Up") * 3, *key("Return")], "random-new", 6),  # nothing to start
-        ([*key("Down") * 3, *key("Return"), *key("Up"), *key("Up")], "random-new", 11),
         ([*key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
         # The kinds of a tab: off, light, fair, chaos and off again, or all of them
         ([*key("Escape"), *key("Down"), *key("Down"), *key("Return")], "random-new", 9),
@@ -262,7 +265,7 @@ CASES = {
         ([*key("Left"), *key("Right"), *key("Return")], "random-new", 12),
         ([*key("Up"), *key("Right"), "styles"], "styles", "220202000000000,0,earthbound"),
         ([*key("Left"), "styles"], "styles", "220203330000000,0,earthbound"),
-        ([*key("Left"), "styles"], "styles", "000000000000000,0,earthbound"),
+        ([*key("Left"), "styles"], "styles", "000000000022222,0,earthbound"),
         (key("Escape"), "random-new", 0),
         # A surprise is a mix without a name, so Classic comes after it, and it is there again before Classic
         ([*key("Up") * 4, *key("Return")], "random-new", 5),

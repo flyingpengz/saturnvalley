@@ -123,6 +123,8 @@ things moved around. The tabs on the left hold the settings:
 - **Adventure**: the game, the mode (the story or the [Ancient Cave](#ancient-cave)) and the
   setup, which changes all the other tabs at once. **Save as my setup** keeps your own mix as
   one more setup.
+- To play the usual game with nothing shuffled and only new [characters](#characters), set
+  **Setup** to **Characters only**. Pick them under **Characters** one row down, then **Start**.
 - **Items**, **Enemies**, **Party** and **World**: what is shuffled. **All of these** changes
   every setting on the tab.
 - **Surprise me** picks every setting by chance, and a random character for each of the four
