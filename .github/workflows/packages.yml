@@ -47,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: SaturnValley-Linux
-          path: build/mac/*.AppImage
+          path: out/*.AppImage
           retention-days: 7
 
   mac:
