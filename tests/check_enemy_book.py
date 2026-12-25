@@ -115,6 +115,52 @@ def pages(folder, game, shots):
     assert got == want, f"{game} pages: want {want}, got {got}; {proc.stderr[-500:]}"
 
 
+def swipe(x0, y0, x1, y1):
+    """A finger that crosses the screen and rests before it lifts, so the list doesn't roll on."""
+    path = [f"drag {x0 + (x1 - x0) * i // 6} {y0 + (y1 - y0) * i // 6}" for i in range(1, 7)]
+    return [f"touch {x0} {y0}", "wait 1", *path, "wait 60", f"lift {x1} {y1}", "wait 3"]
+
+
+def tap(x, y):
+    return [f"touch {x} {y}", "wait 2", f"lift {x} {y}", "wait 3"]
+
+
+def fingers(folder, game, shots):
+    """The Museum's lists and the enemy pages by touch, without a key or button."""
+    env, _ = home(folder, f"{game}-touch", HEAD + "".join(f"{i} 1\n" for i in range(1, 230)))
+    work = folder / f"{game}-touch"
+    script = work / "test.txt"
+    env |= {
+        "EB_SELECTOR_SCRIPT": str(script),
+        "EB_SELECTOR_REDUX": "native",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+    }
+    # Pixels at this size: a list row is 120 for enemies, 90 for sprites and 48 for songs
+    steps = ["wait 3", "size 1024 896", *key("Down"), *key("Right") * 2, *key("Return")]
+    if game == "redux":
+        steps += [*key("Up"), *key("Up"), *key("Return"), *key("Down"), *key("Down")]
+    steps += [*key("Down") * 5, *key("Return")]
+    up, down = swipe(300, 560, 300, 320), swipe(300, 320, 300, 560)
+    steps += [*up, "top", *up, "top", *down, "top", "state", *down, *down, "top"]  # moves, picks nothing
+    steps += ["touch 300 560", "wait 1", "drag 300 480", "wait 1", "drag 300 400", "lift 300 400", "wait 200", "top"]
+    steps += [*down * 9, "top", *tap(220, 300), "state"]  # opens the first
+    steps += [*tap(674, 742), "state", *tap(350, 742), "state"]  # its arrows
+    steps += [*swipe(700, 400, 400, 410), "state", *swipe(400, 400, 700, 410), "state"]
+    if shots:
+        steps += ["wait 40", f"shot {shots}/{game}-touch.bmp", "wait 3"]
+    steps += [*tap(512, 742), "state", *tap(512, 742), "state"]  # Back, twice
+    steps += [*key("Down"), *key("Return"), *swipe(300, 560, 300, 416), "top", "state"]  # songs
+    script.write_text("\n".join([*steps, "quit"]) + "\n")
+    proc = subprocess.run([EXE], cwd=work, env=env, capture_output=True, text=True, timeout=60)  # noqa: S603
+    got = re.findall(r"^SELECTOR (top \d+|\S+ row=\d+)", proc.stdout, re.M)
+    rolled = got.pop(5) if len(got) > 5 else "top 0"
+    want = ["top 2", "top 4", "top 2", "sprites row=0", "top 0", "top 0", "enemy row=0", "enemy row=1", "enemy row=0"]
+    want += ["enemy row=1", "enemy row=0", "sprites row=0", "museum row=5", "top 3", "music row=0"]
+    assert got == want, f"{game} touch: want {want}, got {got}; {proc.stderr[-500:]}"
+    assert int(rolled.split()[1]) > 1, f"{game} touch: a flick only moved the list to {rolled}"
+
+
 def main():
     shots = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
     if shots:
@@ -127,7 +173,7 @@ def main():
             for game in GAMES
             for scene in SCENES
         ]
-        jobs += [pool.submit(pages, folder, game, shots) for game in GAMES]
+        jobs += [pool.submit(check, folder, game, shots) for game in GAMES for check in (pages, fingers)]
     failed = [str(job.exception()) for job in jobs if job.exception()]
     assert not failed, "\n".join(failed)
     print(len(jobs), "runs passed")
