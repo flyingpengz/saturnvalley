@@ -67,12 +67,13 @@ DEFAULTS = [
 ]
 
 
-def run(lines, folder):
+def run(lines, folder, game="earthbound"):
     play = folder / "pads.play"
     play.write_text("\n".join(["wait 30", *(f"bindpad {a} {b}" for a, b in DEFAULTS), *lines, "end"]) + "\n")
-    args = [str(EXE), "--headless", "--game", "earthbound", "--no-mods", "--input", str(play)]
-    if os.environ.get("EB_PACK"):
-        args += ["--pack", os.environ["EB_PACK"]]
+    args = [str(EXE), "--headless", "--game", game, "--no-mods", "--input", str(play)]
+    pack = os.environ.get("REDUX_PACK" if game == "redux" else "EB_PACK")
+    if pack:
+        args += ["--pack", pack]
     proc = subprocess.run(args, cwd=folder, capture_output=True, text=True, timeout=300)  # noqa: S603
     out = proc.stdout + proc.stderr
     assert proc.returncode == 0, out[-2000:]
@@ -103,8 +104,19 @@ def main():
     want["remap-switch2-right"] = ("pad", "nintendo", 0)
     want["remap-xbox-left"] = ("pad", "xbox", PAD_A)
 
-    with tempfile.TemporaryDirectory(prefix="controllers-") as scratch:
-        got = run(lines, Path(scratch))
+    # The Run button is Redux's Y. In EarthBound it is an option of its own.
+    trigger = ["vpad add xbox", "wait 2", "vpad lefttrigger 32767", "wait 1", "note run-{}", "pads"]
+    trigger += ["vpad lefttrigger -32768", "wait 1", "note run-{}-off", "pads", "vpad remove"]
+    games = {"earthbound": lines + [line.format("earthbound") for line in trigger]}
+    want |= {"run-earthbound": ("pad", "xbox", 0), "run-earthbound-off": ("pad", "xbox", 0)}
+    if os.environ.get("REDUX_PACK"):
+        games["redux"] = [line.format("redux") for line in trigger]
+        want |= {"run-redux": ("pad", "xbox", PAD_Y), "run-redux-off": ("pad", "xbox", 0)}
+
+    got = {}
+    for game, steps in games.items():
+        with tempfile.TemporaryDirectory(prefix="controllers-") as scratch:
+            got |= run(steps, Path(scratch), game)
     bad = [f"{k}: want {v}, got {got.get(k)}" for k, v in want.items() if got.get(k) != v]
     assert not bad, "\n".join(bad)
     print(f"{len(want)} controller checks across {len(FAMILIES)} pad families")

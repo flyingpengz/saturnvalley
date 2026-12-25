@@ -557,6 +557,9 @@ void platform_input_poll(void) {
         if (bit && action_held((InputAction)a, kb, alt, &held))
             pad |= bit;
     }
+    /* Redux has a run of its own, on Y: Run holds it. */
+    if (!settings_used(SETTING_RUN_BUTTON) && action_held(ACT_RUN, kb, alt, &held))
+        pad |= PAD_Y;
     if (mouse_back_held && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_RMASK))
         pad |= PAD_B;
     else

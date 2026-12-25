@@ -328,7 +328,7 @@ Start pauses are in **F1 > Controls**. All but Start pauses are off by default, 
 persist under `[gameplay]` in `settings.ini`.
 
 MaternalBound Redux leaves out Run button and Context action, because it has its
-own: hold Y (keyboard V) to run, and A talks and checks.
+own: hold Y (keyboard V), or Left Shift or the left trigger, to run, and A talks and checks.
 
 - **Run button** defaults to Off. Choose Hold or Toggle in F1 > Controls.
   Use Left Shift or the left trigger. Toggle keeps you running
