@@ -74,16 +74,17 @@ bool battle_backdrop(uint32_t out[BACKDROP_WIDTH * BACKDROP_HEIGHT]) {
     /* A frozen layer 2 only bends layer 1 */
     const bool second = layers[1]->target_layer >= 1 && layers[1]->target_layer <= 4 &&
                         layers[1]->target_layer != layers[0]->target_layer;
+    const int count = second ? 2 : 1;
     __typeof__(shown) now;
     memset(&now, 0, sizeof(now));
-    for (int k = 0; k <= second; k++) {
+    for (int k = 0; k < count; k++) {
         memcpy(now.colors[k], layers[k]->palette2, sizeof(now.colors[k]));
         memcpy(now.moves[k], layers[k]->scrolling_movements, 4);
         memcpy(now.moves[k] + 4, layers[k]->distortion_styles, 4);
         now.targets[k] = layers[k]->target_layer;
     }
     if (memcmp(&now, &shown, sizeof(now)) != 0) {
-        for (int k = 0; k <= second; k++)
+        for (int k = 0; k < count; k++)
             read_picture(pictures[k], layers[k]);
         shown = now;
     }
@@ -92,12 +93,12 @@ bool battle_backdrop(uint32_t out[BACKDROP_WIDTH * BACKDROP_HEIGHT]) {
      * else half of each does (color math 3 and 7). */
     const int front = second && layers[0]->bitdepth != 2;
     uint16_t colors[2][16];
-    for (int k = 0; k <= second; k++)
+    for (int k = 0; k < count; k++)
         read_colors(colors[k], layers[k]);
     for (int y = 0; y < BACKDROP_HEIGHT; y++) {
         const uint8_t *rows[2] = {NULL, NULL};
         int left[2] = {0, 0};
-        for (int k = 0; k <= second; k++) {
+        for (int k = 0; k < count; k++) {
             int top = (layers[k]->vertical_position >> 8) & 255;
             left[k] = (layers[k]->horizontal_position >> 8) & 255;
             for (int i = 0; i < 2; i++) {
