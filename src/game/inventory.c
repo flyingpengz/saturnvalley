@@ -96,7 +96,7 @@ static uint8_t clamp_stat_dual(int16_t total) {
  * otherwise the low byte (AND #$00FF; no upper clamp, 256 wraps to 0). */
 static uint8_t clamp_stat_lower(int16_t total) {
     if (total < 0) return 0;
-    if (game_variant == GAME_REDUX && total > 255) return 255;  /* stats_limit_fix.ccs */
+    if (stats_stop_at_limit() && total > 255) return 255;  /* stats_limit_fix.ccs */
     return (uint8_t)(total & 0xFF);
 }
 
@@ -1704,7 +1704,7 @@ static int16_t level_up_apply_stage(uint16_t char_id, uint16_t old_level, uint8_
         }
         ch->max_hp += hp_increase;
         ch->current_hp_target += hp_increase;
-        if (game_variant == GAME_REDUX) {  /* hppp_limit_fix.ccs */
+        if (stats_stop_at_limit()) {  /* hppp_limit_fix.ccs */
             if (ch->max_hp > MAX_HPPP) ch->max_hp = MAX_HPPP;
             if (ch->current_hp_target > MAX_HPPP) ch->current_hp_target = MAX_HPPP;
         }
@@ -1733,7 +1733,7 @@ static int16_t level_up_apply_stage(uint16_t char_id, uint16_t old_level, uint8_
         if (pp_increase == 0) return 0;
         ch->max_pp += pp_increase;
         ch->current_pp_target += pp_increase;
-        if (game_variant == GAME_REDUX) {
+        if (stats_stop_at_limit()) {
             if (ch->max_pp > MAX_HPPP) ch->max_pp = MAX_HPPP;
             if (ch->current_pp_target > MAX_HPPP) ch->current_pp_target = MAX_HPPP;
         }

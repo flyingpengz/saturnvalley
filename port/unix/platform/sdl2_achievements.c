@@ -12,6 +12,7 @@
 #endif
 
 #include "game/cheats.h"
+#include "game/difficulty.h"
 #include "game/overworld.h"
 #include "game_main.h"
 #include "rc_client.h"
@@ -383,6 +384,8 @@ const char *achievements_paused(void) {
         return "Paused while mods are on.";
     if (cheated)
         return "Paused: a cheat was used. Turn cheats off and start the game again.";
+    if (new_game_plus())
+        return "Paused in New Game Plus.";
     return NULL;
 }
 

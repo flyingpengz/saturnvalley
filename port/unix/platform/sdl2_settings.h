@@ -40,6 +40,7 @@ typedef enum {
     SETTING_RUMBLE,          /* 0=off..3=strong: big hits and earthquakes */
     SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
     SETTING_RUN_SPEED,       /* 0 normal, then settings_run_percent() */
+    SETTING_HARD_MODE,       /* bool: tougher enemies and less money (game/difficulty.h) */
     SETTING_ENDLESS_RUN,     /* bool QOL, Redux only: running uses no stamina */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_FINISH_TEXT,     /* bool QOL: a press prints the rest of the page at once */

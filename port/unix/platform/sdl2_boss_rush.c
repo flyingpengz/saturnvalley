@@ -2,79 +2,148 @@
 #include "sdl2_backups.h"
 #include "sdl2_menu.h"
 #include "sdl2_profile.h"
-#include "game/boss_rush.h"
 #include <SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#define TIMES_FILE "boss-rush.txt"
+#define RECORDS_FILE "boss-rush.txt"
+#define RECORDS_SIZE 32768 /* all of them take about 20 KB */
 
 static const char *const games[2] = {"earthbound", "redux"};
-typedef uint32_t Times[2][BOSS_RUSH_COURSES];
+/* The last one is a boss of its own, by number */
+static const char *const kinds[BOSS_RUSH_RULES + 1] = {"normal", "survival", "hard", "shuffled", "one"};
 
-void boss_rush_route(bool redux, int course, char out[BOSS_RUSH_ROUTE_SIZE]) {
-    SDL_snprintf(out, BOSS_RUSH_ROUTE_SIZE, "rush-%s-%d", games[redux], course);
+static bool known(int kind, int number) {
+    return number >= 1 && number <= (kind == BOSS_RUSH_RULES ? BOSS_RUSH_BOSSES : BOSS_RUSH_COURSES);
 }
 
-int boss_rush_parse(const char *route, bool *redux) {
-    char known[BOSS_RUSH_ROUTE_SIZE];
-    for (int game = 0; route && game < 2; game++)
-        for (int course = 1; course <= BOSS_RUSH_COURSES; course++) {
-            boss_rush_route(game, course, known);
-            if (!strcmp(route, known)) {
-                *redux = game;
-                return course;
-            }
+/* kind and number as a route and the file have them */
+static int kind_of(const BossRushRun *run) { return run->course > BOSS_RUSH_COURSES ? BOSS_RUSH_RULES : run->rules; }
+
+static int number_of(const BossRushRun *run) {
+    return run->course > BOSS_RUSH_COURSES ? run->course - BOSS_RUSH_COURSES : run->course;
+}
+
+void boss_rush_route(const BossRushRun *run, char out[BOSS_RUSH_ROUTE_SIZE]) {
+    SDL_snprintf(out, BOSS_RUSH_ROUTE_SIZE, "rush-%s-%s-%d", games[run->redux], kinds[kind_of(run)], number_of(run));
+}
+
+bool boss_rush_parse_code(const char *code, BossRushRun *run) {
+    int kind = BOSS_RUSH_NORMAL;
+    for (int i = 0; i <= BOSS_RUSH_RULES; i++) {
+        const size_t length = strlen(kinds[i]);
+        if (!strncmp(code, kinds[i], length) && code[length] == '-') {
+            kind = i;
+            code += length + 1;
+            break;
         }
-    return 0;
+    }
+    char *end;
+    const long number = strtol(code, &end, 10);
+    if (*code < '0' || *code > '9' || *end || number > BOSS_RUSH_ALL_COURSES || !known(kind, (int)number))
+        return false;
+    run->rules = kind == BOSS_RUSH_RULES ? BOSS_RUSH_NORMAL : kind;
+    run->course = (int)number + (kind == BOSS_RUSH_RULES ? BOSS_RUSH_COURSES : 0);
+    return true;
 }
 
-/* One "game course frames" line for each time */
-static void read_times(Times times) {
-    char text[1024];
-    memset(times, 0, sizeof(Times));
-    SDL_RWops *f = profile_shared_file(TIMES_FILE, "rb");
+bool boss_rush_parse(const char *route, BossRushRun *run) {
+    for (int game = 0; route && game < 2; game++) {
+        char start[24];
+        const int length = snprintf(start, sizeof(start), "rush-%s-", games[game]);
+        if (!strncmp(route, start, (size_t)length) && boss_rush_parse_code(route + length, run)) {
+            run->redux = game;
+            return true;
+        }
+    }
+    return false;
+}
+
+static BossRushRecord *record_of(BossRushRecords *records, int kind, int number) {
+    return kind == BOSS_RUSH_RULES ? &records->one[number - 1] : &records->course[kind][number - 1];
+}
+
+/* A line each: game, kind, number, frames, medal, then boss:frames for the fights of the
+ * fastest run */
+static void read_records(BossRushRecords records[2]) {
+    memset(records, 0, 2 * sizeof(*records));
+    SDL_RWops *f = profile_shared_file(RECORDS_FILE, "rb");
     if (!f)
         return;
-    text[SDL_RWread(f, text, 1, sizeof(text) - 1)] = '\0';
+    char *text = malloc(RECORDS_SIZE);
+    if (text)
+        text[SDL_RWread(f, text, 1, RECORDS_SIZE - 1)] = '\0';
     SDL_RWclose(f);
-    for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n")) {
-        char name[16];
-        int course;
+    for (char *line = text; line && *line;) {
+        char *next = strchr(line, '\n');
+        if (next)
+            *next++ = '\0';
+        char game[16], kind[16];
+        int number, medal, at = 0;
         unsigned frames;
-        if (sscanf(line, "%15s %d %u", name, &course, &frames) != 3 || course < 1 || course > BOSS_RUSH_COURSES)
-            continue;
-        for (int game = 0; game < 2; game++)
-            if (!strcmp(name, games[game]))
-                times[game][course - 1] = frames;
+        if (sscanf(line, "%15s %15s %d %u %d%n", game, kind, &number, &frames, &medal, &at) == 5 && medal >= MEDAL_NONE &&
+            medal <= MEDAL_GOLD)
+            for (int i = 0; i < 2 * (BOSS_RUSH_RULES + 1); i++) {
+                const int k = i / 2;
+                if (strcmp(game, games[i % 2]) || strcmp(kind, kinds[k]) || !known(k, number))
+                    continue;
+                BossRushRecord *record = record_of(&records[i % 2], k, number);
+                record->frames = frames;
+                record->medal = medal;
+                unsigned boss, took;
+                for (int used; sscanf(line + at, " %u:%u%n", &boss, &took, &used) == 2; at += used)
+                    if (boss < BOSS_RUSH_BOSSES)
+                        record->each[boss] = took;
+            }
+        line = next;
     }
+    free(text);
 }
 
-uint32_t boss_rush_best_time(bool redux, int course) {
-    Times times;
-    read_times(times);
-    return times[redux][course - 1];
+void boss_rush_read_records(bool redux, BossRushRecords *out) {
+    static BossRushRecords records[2];
+    read_records(records);
+    *out = records[redux];
 }
 
-static void keep_time(uint32_t frames) {
-    Times times;
-    char path[1024], text[1024];
-    int n = 0;
-    read_times(times); /* again: the other game may have run since */
-    times[profile.variant == GAME_REDUX][boss_rush_active - 1] = frames;
-    for (int game = 0; game < 2; game++)
-        for (int i = 0; i < BOSS_RUSH_COURSES; i++)
-            if (times[game][i])
-                n += snprintf(text + n, sizeof(text) - (size_t)n, "%s %d %u\n", games[game], i + 1,
-                              (unsigned)times[game][i]);
-    if (!profile_shared_path(TIMES_FILE, path, sizeof(path)) || !save_replace_file(path, text, (size_t)n))
-        fprintf(stderr, "Could not keep the boss rush time\n");
+static BossRushRun now;
+
+static void keep_record(void) {
+    static BossRushRecords records[2];
+    char path[1024];
+    size_t n = 0;
+    read_records(records); /* again: the other game may have run since */
+    *record_of(&records[now.redux], kind_of(&now), number_of(&now)) = boss_rush_record;
+    char *text = malloc(RECORDS_SIZE);
+    for (int game = 0; text && game < 2; game++)
+        for (int kind = 0; kind <= BOSS_RUSH_RULES; kind++)
+            for (int number = 1; known(kind, number); number++) {
+                const BossRushRecord *record = record_of(&records[game], kind, number);
+                if (!record->frames)
+                    continue;
+                n += (size_t)snprintf(text + n, RECORDS_SIZE - n, "%s %s %d %u %d", games[game], kinds[kind], number,
+                                      (unsigned)record->frames, record->medal);
+                for (int boss = 0; boss < BOSS_RUSH_BOSSES; boss++)
+                    if (record->each[boss])
+                        n += (size_t)snprintf(text + n, RECORDS_SIZE - n, " %d:%u", boss, (unsigned)record->each[boss]);
+                n += (size_t)snprintf(text + n, RECORDS_SIZE - n, "\n");
+            }
+    if (!text || !profile_shared_path(RECORDS_FILE, path, sizeof(path)) || !save_replace_file(path, text, n))
+        fprintf(stderr, "Could not keep the boss rush record\n");
+    free(text);
 }
 
-void boss_rush_begin(int course) {
-    boss_rush_active = course;
-    boss_rush_best = boss_rush_best_time(profile.variant == GAME_REDUX, course);
-    boss_rush_finished = keep_time;
+void boss_rush_begin(const BossRushRun *run) {
+    static BossRushRecords records;
+    now = *run;
+    now.redux = profile.variant == GAME_REDUX;
+    boss_rush_active = run->course;
+    boss_rush_rules = run->rules;
+    boss_rush_seed = SDL_GetPerformanceCounter() ^ (uint64_t)SDL_GetTicks64() << 32;
+    boss_rush_read_records(now.redux, &records);
+    boss_rush_record = *record_of(&records, kind_of(run), number_of(run));
+    boss_rush_finished = keep_record;
     boss_rush_leave = menu_leave_game;
     save_lock(); /* the game has nothing to save, and must not */
 }

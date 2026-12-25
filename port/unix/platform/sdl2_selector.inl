@@ -14,7 +14,7 @@ enum { ROW_EARTHBOUND, ROW_REDUX, ROW_EXTRA, ROW_COMPARE, ROW_MUSEUM, ROW_OPTION
        ROW_UPDATE, /* only when there is a new version */ };
 /* Options opens with Remember my choice, then selector_options and Back */
 enum { OPTION_REMEMBER, OPTION_FIRST };
-enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_EXTRA, PAGE_RUSH, PAGE_RANDOM, PAGE_RANDOM_NEW, PAGE_RANDOM_CODE, PAGE_RANDOM_PARTY,
+enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_EXTRA, PAGE_RUSH, PAGE_RUSH_ONE, PAGE_RANDOM, PAGE_RANDOM_NEW, PAGE_RANDOM_CODE, PAGE_RANDOM_PARTY,
                     PAGE_RANDOM_GUIDE,
                     PAGE_MUSEUM, PAGE_SPRITES, PAGE_MUSIC, PAGE_ENEMY /* one of the enemy book */ };
 /* The Museum's list has a row for each MuseumKind, then the game shown (only
@@ -22,26 +22,38 @@ enum SelectorPage { PAGE_MAIN, PAGE_OPTIONS, PAGE_COMPARE, PAGE_EXTRA, PAGE_RUSH
 enum { MUSEUM_ROW_GAME = MUSEUM_KINDS };
 enum { SONG_ROWS = 8, MAX_CELLS = 24, WALK_STEPS = 6 /* a second */ };
 
-/* The game, the courses and Back */
-enum { RUSH_GAME, RUSH_FIRST, RUSH_BACK = RUSH_FIRST + BOSS_RUSH_COURSES, RUSH_ROWS };
+/* The courses, a line with three more things, and the tabs on top with the rules */
+enum { RUSH_ONE = BOSS_RUSH_COURSES, RUSH_GAME, RUSH_BACK, RUSH_TABS, RUSH_ROWS = RUSH_TABS + BOSS_RUSH_RULES };
+/* The bosses in view, and Back */
+enum { ONE_VIEW = 8, ONE_BACK = ONE_VIEW, ONE_ROWS };
 /* Extra Modes: two cards and Back */
 enum { EXTRA_RANDOM, EXTRA_RUSH, EXTRA_BACK, EXTRA_ROWS };
 
 struct RushPage {
-    bool redux;
-    int course; /* the one to play, or 0 */
-    uint32_t best[BOSS_RUSH_COURSES]; /* in frames, or 0 */
+    BossRushRun run;  /* what the page shows; it has a course once that is to be played */
+    BossRushRecords records;
+    int boss, top;    /* the marked boss, and the first in view */
 } rush;
 
+struct RushBoss { char name[48]; MuseumPicture picture; };
+RushBoss rush_bosses[2][BOSS_RUSH_BOSSES]; /* read when they are first shown */
+
 void rush_show(bool redux) {
-    rush.redux = redux;
-    for (int i = 0; i < BOSS_RUSH_COURSES; ++i) rush.best[i] = boss_rush_best_time(redux, i + 1);
+    rush.run.redux = redux;
+    boss_rush_read_records(redux, &rush.records);
+}
+
+/* Mark a boss and keep it in view. Returns its row. */
+int rush_mark(int boss) {
+    rush.boss = SDL_clamp(boss, 0, BOSS_RUSH_BOSSES - 1);
+    rush.top = SDL_clamp(rush.top, rush.boss - ONE_VIEW + 1, rush.boss);
+    return rush.boss - rush.top;
 }
 
 struct Museum {
     bool both, redux;       /* both games can be shown; showing Redux */
     MuseumKind kind;        /* what PAGE_SPRITES shows */
-    int pick[MUSEUM_KINDS + 1]; /* the marked sprite or song */
+    int pick[MUSEUM_ALL_KINDS]; /* the marked sprite or song */
     int top;                /* first row of sprites or songs in view */
     int playing;            /* song number, 0 for none */
     bool touched;           /* the selector's own music has to come back */
@@ -100,7 +112,7 @@ struct SelectorLayout {
     float scale, left, top;
     SelectorLayout(float w, float h, SelectorPage page) : page(page) {
         rows = page == PAGE_OPTIONS ? OPTION_FIRST + IM_ARRAYSIZE(selector_options) + 1 : page == PAGE_COMPARE ? 1 :
-               page == PAGE_EXTRA ? (int)EXTRA_ROWS : page == PAGE_RUSH ? (int)RUSH_ROWS :
+               page == PAGE_EXTRA ? (int)EXTRA_ROWS : page == PAGE_RUSH ? (int)RUSH_ROWS : page == PAGE_RUSH_ONE ? (int)ONE_ROWS :
                page == PAGE_RANDOM_GUIDE ? (int)GUIDE_ROWS : random_page(page) ? random_rows(page) :
                page == PAGE_MUSEUM ? MUSEUM_ROW_GAME + 1 + museum.both : page == PAGE_SPRITES ? museum_columns() * museum_lines() + 1 :
                page == PAGE_MUSIC ? SONG_ROWS + 1 : page == PAGE_ENEMY ? (int)ENEMY_ROWS : ROW_QUIT + 1 + (update_available() != nullptr);
@@ -120,8 +132,13 @@ struct SelectorLayout {
         if (page == PAGE_EXTRA && row != EXTRA_BACK) return {8 + 124 * row, 48, 116, 100};
         if (page == PAGE_EXTRA) return {104, 154, 48, 20};
         if (page == PAGE_COMPARE) return {104, 192, 48, 20};
-        /* Gaps set the game and Back apart */
-        if (page == PAGE_RUSH) return {36, 46 + 16 * row + 5 * ((row >= RUSH_FIRST) + (row == RUSH_BACK)), 184, 16};
+        if (page == PAGE_RUSH) {
+            if (row >= RUSH_TABS) return {32 + 48 * (row - RUSH_TABS), 44, 48, 16};
+            if (row < BOSS_RUSH_COURSES) return {36, 66 + 16 * row, 184, 16};
+            return row == RUSH_ONE ? SDL_Rect{32, 153, 78, 16} : row == RUSH_GAME ? SDL_Rect{110, 153, 70, 16} : SDL_Rect{180, 153, 44, 16};
+        }
+        if (page == PAGE_RUSH_ONE && row < ONE_VIEW) return {12, 45 + 16 * row, 126, 16};
+        if (page == PAGE_RUSH_ONE) return {104, 180, 48, 18};
         if (page == PAGE_RANDOM_GUIDE) return guide_item(row);
         if (random_page(page)) return random_item(page, row);
         /* Gaps set the pictures, the music, and the game and Back apart */
@@ -151,6 +168,9 @@ struct SelectorLayout {
     }
 };
 
+/* The green of the shadow under a map sprite */
+bool selector_shadow(ImVec4 c) { return c.y > c.x && c.y > c.z; }
+
 /* Draws an overworld sprite from the player's own pack with its feet at
  * (x,y), in grid units. The sprite's green ground shadow is left out. */
 void selector_sprite(ImDrawList *dl, const SelectorLayout &l, int id, float x, float y, int zoom,
@@ -160,7 +180,7 @@ void selector_sprite(ImDrawList *dl, const SelectorLayout &l, int id, float x, f
     ImU32 palette[16] = {};
     for (int i = 1; i < 16; ++i) {
         ImVec4 c = bgr555_to_float(sprite.palette[i]);
-        if (c.y > c.x && c.y > c.z) continue;
+        if (selector_shadow(c)) continue;
         palette[i] = ImGui::GetColorU32(ImVec4(c.x*light, c.y*light, c.z*light, 1));
     }
     x -= sprite.width * zoom / 2;
@@ -277,8 +297,41 @@ void selector_sky(ImDrawList *dl, const SelectorLayout &l, float t, float heat) 
  * extra modes, and a pink morning for the Randomizer. Our own art, like the valley. */
 enum SelectorView { VIEW_DAY, VIEW_DUSK, VIEW_NIGHT, VIEW_SHUFFLE };
 
-/* Who takes turns on the Randomizer's card: a duck, a cook, a zombie, a monkey and so on */
-constexpr int shuffle_cast[] = {287, 286, 308, 133, 285, 310, 107, 284, 307};
+/* Who takes turns on the Randomizer's card */
+int shuffle_cast[9];
+
+/* Somebody new for it, out of all the game's own people and creatures that fit and show well */
+void shuffle_deal() {
+    static int able[512];
+    static int count;
+    static Uint64 state;
+    static OverworldPortrait sprite;
+    if (!count)
+        for (int id = 1; id < IM_ARRAYSIZE(able); ++id) {
+            const MuseumKind kind = museum_sprite_kind(id, game_variant == GAME_REDUX);
+            if (kind > MUSEUM_CREATURES || (kind == MUSEUM_PARTY && id > 4 /* the four as they walk */) ||
+                !read_overworld_frame((uint16_t)id, 2, 0, &sprite) || sprite.height != 24 || sprite.width != 16) continue;
+            /* Not those with holes, such as angels: the scene would show through them */
+            int seen = 0, holes = 0;
+            for (int v = 0; v < sprite.height; ++v) {
+                int last = -1;
+                for (int u = 0; u < sprite.width; ++u) {
+                    const int color = sprite.indices[v][u] & 15;
+                    if (!color || selector_shadow(bgr555_to_float(sprite.palette[color]))) continue;
+                    if (last >= 0) holes += u - last - 1;
+                    last = u;
+                    ++seen;
+                }
+            }
+            if (seen > 120 && holes * 6 < seen) able[count++] = id;
+        }
+    state += SDL_GetPerformanceCounter();
+    for (int i = 0; i < IM_ARRAYSIZE(shuffle_cast) && i < count; ++i) {
+        state = state * 6364136223846793005u + 1442695040888963407u;
+        std::swap(able[i], able[i + (int)((state >> 33) % (Uint64)(count - i))]);
+        shuffle_cast[i] = able[i];
+    }
+}
 
 void selector_view(ImDrawList *dl, const SelectorLayout &l, SDL_Rect r, SelectorView view, float light) {
     const bool dusk = view == VIEW_DUSK;
@@ -367,6 +420,20 @@ bool random_picture(int index, int facing, int step, MuseumPicture *out) {
     return true;
 }
 
+/* A medal on its ribbon, or a faint ring where one could be */
+void selector_medal(ImDrawList *dl, const SelectorLayout &l, float x, float y, int medal) {
+    static const ImU32 light[] = {0, IM_COL32(226,150,96,255), IM_COL32(226,232,244,255), IM_COL32(255,222,92,255)};
+    static const ImU32 dark[] = {0, IM_COL32(140,74,40,255), IM_COL32(120,130,156,255), IM_COL32(190,122,20,255)};
+    if (medal == MEDAL_NONE) {
+        dl->AddCircle(l.at(x,y+2), 3.5f*l.scale, IM_COL32(150,140,190,130), 0, l.scale);
+        return;
+    }
+    dl->AddQuadFilled(l.at(x-4,y-7), l.at(x-1,y-7), l.at(x+2,y), l.at(x-1,y), IM_COL32(214,60,72,255));
+    dl->AddQuadFilled(l.at(x+1,y-7), l.at(x+4,y-7), l.at(x+1,y), l.at(x-2,y), IM_COL32(84,112,226,255));
+    dl->AddCircleFilled(l.at(x,y+2), 5*l.scale, dark[medal]);
+    dl->AddCircleFilled(l.at(x,y+2), 3.7f*l.scale, light[medal]);
+}
+
 /* One picture in the middle of a box. Small art keeps its size, or grows up to
  * zoom times; big art shrinks to fit. */
 void museum_draw_picture(ImDrawList *dl, const SelectorLayout &l, int slot, int index, int facing, int step,
@@ -374,12 +441,13 @@ void museum_draw_picture(ImDrawList *dl, const SelectorLayout &l, int slot, int 
     static MuseumPicture picture;
     static Uint32 pixels[128 * 128];
     MuseumTexture &t = museum_textures[slot];
-    const int key = 1 + step + 2 * (facing + 4 * (museum.kind + (MUSEUM_KINDS + 1) * index));
+    const int key = 1 + step + 2 * (facing + 4 * (museum.kind + MUSEUM_ALL_KINDS * index));
     if (t.key != key) {
         if (t.texture) SDL_DestroyTexture(t.texture);
         t = {};
         t.key = key;
-        if (!(museum.kind == MUSEUM_CHARACTERS ? random_picture(index, facing, step, &picture)
+        if (museum.kind == MUSEUM_BOSSES) picture = rush_bosses[rush.run.redux][index].picture;
+        else if (!(museum.kind == MUSEUM_CHARACTERS ? random_picture(index, facing, step, &picture)
                                                : museum_picture(museum.kind, index, facing, step, &picture))) return;
         for (int i = 0; i < picture.width * picture.height; ++i) {
             const int color = picture.pixels[i];
@@ -453,7 +521,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     const bool viewer = page == PAGE_SPRITES || page == PAGE_MUSIC || page == PAGE_ENEMY;
     const bool plain = page >= PAGE_COMPARE; /* no Mr. Saturn beside the title */
     const bool random = random_page(page);
-    const char *title = compare ? "What's the difference?" : page == PAGE_EXTRA ? "Extra Modes" : page == PAGE_RUSH ? "Boss rush" : random ? page == PAGE_RANDOM_NEW ? "New adventure" :
+    const char *title = compare ? "What's the difference?" : page == PAGE_EXTRA ? "Extra Modes" : page == PAGE_RUSH ? "Boss rush" : page == PAGE_RUSH_ONE ? "Pick one boss" : random ? page == PAGE_RANDOM_NEW ? "New adventure" :
                         page == PAGE_RANDOM_CODE ? "Enter a code" :
                         page == PAGE_RANDOM_PARTY ? "Characters" : page == PAGE_RANDOM_GUIDE ? "Guide" : "Randomizer" : page == PAGE_MUSEUM ? "Museum" :
                         viewer ? museum.kind == MUSEUM_CHARACTERS ? hero_names[randoms.hero] : museum_labels[museum.kind] : "SaturnValley";
@@ -483,8 +551,8 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     const ImU32 arrow_light = contrast ? IM_COL32_BLACK : IM_COL32_WHITE;
     const ImU32 arrow_shadow = contrast ? IM_COL32_BLACK : IM_COL32(166,141,213,255);
     /* The art is outlined in near black, so it needs a lighter wall */
-    const ImU32 museum_wall = museum.redux ? IM_COL32(112,58,72,255) : IM_COL32(74,68,122,255);
-    const char *status = "";
+    const ImU32 museum_wall = (page == PAGE_RUSH_ONE ? rush.run.redux : museum.redux) ? IM_COL32(112,58,72,255) : IM_COL32(74,68,122,255);
+    const char *status = "", *second = ""; /* a line below it */
     /* A picture with somebody in it, and a name under it. The picked card stands out and moves
      * (t stays 0 with reduced motion); with the cursor elsewhere all wait. */
     auto card = [&](int i, const char *name, SelectorView scene, int hero, bool usable, int cards) {
@@ -512,7 +580,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         }
         label(name, r.x + r.w/2.f, r.y + (contrast ? r.h/2 - 8 : r.h-21), 16, on ? picked : usable ? ink : quiet);
     };
-    char line[64];
+    char line[64], below[64];
     /* The row of a list, marked or not, with its value on the right */
     auto list_row = [&](int i, const char *name, const char *value, bool strong) {
         const SDL_Rect r = l.item(i);
@@ -545,28 +613,73 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         status = row == EXTRA_RANDOM ? "Shuffle items, enemies, looks and more" :
                  row == EXTRA_RUSH ? "Fight the bosses back to back" : "";
     } else if (page == PAGE_RUSH) {
+        static const char *const rules[] = {"Normal", "Survival", "Hard", "Shuffled"};
+        static const char *const about[] = {"", "One set of items, no healing, no second try",
+                                            "Every boss is as tough as in hard mode", "The bosses come in a new order every time"};
+        static const char *const medals[] = {"No medal yet", "Bronze medal", "Silver medal", "Gold medal"};
+        const int tab = rush.run.rules;
         window(28, 40, 200, 134, 1);
-        for (int i = 0; i < l.rows; ++i) {
-            const BossRushCourse *course = boss_rush_course(i - RUSH_FIRST + 1);
-            if (!course) {
-                list_row(i, i == RUSH_GAME ? "Game" : "Back", i == RUSH_BACK ? "" : rush.redux ? "Redux" : "EarthBound", true);
-                continue;
-            }
-            const uint32_t best = rush.best[i - RUSH_FIRST];
-            char time[16] = "No time yet";
-            if (best) boss_rush_time(best, time, sizeof(time));
-            list_row(i, course->name, time, best != 0);
+        for (int i = 0; i < BOSS_RUSH_RULES; ++i) {
+            const SDL_Rect r = l.item(RUSH_TABS + i);
+            label(rules[i], r.x + r.w/2.f, r.y, 16, i != tab ? quiet : contrast ? ink : gold);
+            dl->AddRectFilled(l.at(r.x+2,r.y+17), l.at(r.x+r.w-2,r.y+(i == tab ? 19 : 18)), i != tab ? quiet : contrast ? ink : gold);
         }
-        for (int i = RUSH_FIRST; i <= RUSH_BACK; i += BOSS_RUSH_COURSES) {
+        for (int i = 0; i < BOSS_RUSH_COURSES; ++i) {
+            const BossRushRecord &best = rush.records.course[tab][i];
+            char time[16] = "";
+            if (best.frames) boss_rush_time(best.frames, time, sizeof(time));
             const SDL_Rect r = l.item(i);
-            dl->AddRectFilled(l.at(r.x+4,r.y-3), l.at(r.x+r.w-4,r.y-2), quiet);
+            list_row(i, boss_rush_course(i+1)->name, "", true);
+            label(time, r.x+r.w-20, r.y, 16, row == i ? picked : ink, 1);
+            selector_medal(dl, l, r.x+r.w-10, r.y+8, best.medal);
         }
-        if (const BossRushCourse *course = boss_rush_course(row - RUSH_FIRST + 1)) {
+        const SDL_Rect line_above = l.item(RUSH_ONE);
+        dl->AddRectFilled(l.at(line_above.x+4,line_above.y-4), l.at(line_above.x+188,line_above.y-3), quiet);
+        const char *others[] = {"Pick one boss", rush.run.redux ? "Redux" : "EarthBound", "Back"};
+        for (int i = RUSH_ONE; i <= RUSH_BACK; ++i) {
+            const SDL_Rect r = l.item(i);
+            if (row == i) highlight(r, 0, fill);
+            label(others[i-RUSH_ONE], r.x + r.w/2.f, r.y, 16, row == i ? picked : ink);
+        }
+        if (row < BOSS_RUSH_COURSES) {
+            const BossRushCourse *course = boss_rush_course(row+1);
+            const int medal = rush.records.course[tab][row].medal;
+            const unsigned gold_time = (unsigned)(boss_rush_gold_time(row+1, tab) / 60);
             SDL_snprintf(line, sizeof(line), "%d fights. %s", course->fights, course->about);
-            status = line;
+            status = tab == BOSS_RUSH_NORMAL ? line : about[tab];
+            if (medal == MEDAL_GOLD) SDL_strlcpy(below, "Gold medal!", sizeof(below));
+            else if (tab == BOSS_RUSH_SURVIVAL) SDL_snprintf(below, sizeof(below), "%s. Gold: %u:%02u or faster", medals[medal], gold_time/60, gold_time%60);
+            else SDL_snprintf(below, sizeof(below), "%s. Gold: %u:%02u and no fight lost", medals[medal], gold_time/60, gold_time%60);
+            second = below;
         } else {
-            status = row == RUSH_BACK ? "Your own games are never touched" : native ? "Both games have their own best times" : "Redux is not set up yet";
+            status = row == RUSH_ONE ? "Practice any boss, for its own best time" :
+                     row == RUSH_BACK ? "Your own games are never touched" :
+                     native ? "Change the game. Each has its own best times" : "Redux is not set up yet";
         }
+    } else if (page == PAGE_RUSH_ONE) {
+        window(8, 41, 134, 136, 1);
+        window(146, 41, 102, 136, 1);
+        for (int i = 0; i < ONE_VIEW; ++i) {
+            const SDL_Rect r = l.item(i);
+            const bool on = row == i;
+            if (on) {
+                highlight(r, 0, fill);
+                draw_game_arrow(dl, l.at(r.x+4,r.y), u, arrow_light, arrow_shadow, still);
+            }
+            label(rush_bosses[rush.run.redux][rush.top+i].name, r.x+17, r.y, 16, on ? picked : ink, 0);
+        }
+        dl->AddRectFilled(l.at(139, 45 + 128.f*rush.top/BOSS_RUSH_BOSSES),
+                          l.at(141, 45 + 128.f*(rush.top+ONE_VIEW)/BOSS_RUSH_BOSSES), ink);
+        if (!contrast) dl->AddRectFilled(l.at(150,45), l.at(244,141), museum_wall);
+        museum_draw_picture(dl, l, MAX_CELLS, rush.boss, 2, 0, 151, 46, 92, 94, 2);
+        const uint32_t best = rush.records.one[rush.boss].frames;
+        char time[16] = "None yet";
+        if (best) boss_rush_time(best, time, sizeof(time));
+        label("Best time", 197, 143, 16, quiet);
+        label(time, 197, 157, 16, best ? ink : quiet);
+        const SDL_Rect r = l.item(ONE_BACK);
+        highlight(r, 0, row == ONE_BACK ? fill : contrast ? IM_COL32_BLACK : IM_COL32(18,12,46,215));
+        label("Back", r.x + r.w/2.f, r.y+1, 16, row == ONE_BACK ? picked : ink);
     } else if (page == PAGE_RANDOM_NEW) {
         const bool inside = row >= TAB_ROWS;
         window(6, 35, 74, 137, inside ? .7f : 1);
@@ -878,7 +991,8 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
             label(text, r.x + r.w/2.f, r.y, 16, on ? picked : ink);
         }
     }
-    label(status, 128, page == PAGE_OPTIONS ? 182 : page == PAGE_RANDOM ? 185 : page == PAGE_MAIN && l.rows > ROW_UPDATE ? 171 : page == PAGE_EXTRA ? 180 : page == PAGE_RUSH ? 179 : 175, 16, contrast ? IM_COL32_WHITE : gold);
+    label(status, 128, page == PAGE_OPTIONS ? 182 : page == PAGE_RANDOM ? 185 : page == PAGE_MAIN && l.rows > ROW_UPDATE ? 171 : page == PAGE_EXTRA ? 180 : 175, 16, contrast ? IM_COL32_WHITE : gold);
+    label(second, 128, 188, 16, IM_COL32_WHITE);
 
     if (page == PAGE_RANDOM || page == PAGE_RANDOM_NEW) {
         /* It floats, and jumps about when it is marked. t stays 0 with reduced motion. */
@@ -892,7 +1006,7 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
     const bool choosing = page == PAGE_SPRITES && museum.kind == MUSEUM_CHARACTERS;
     MuseumEnemy marked;
     const bool opens = page == PAGE_SPRITES && museum_marked_enemy(&marked);
-    const int foot = page == PAGE_RANDOM_GUIDE ? 206 : page == PAGE_RANDOM_NEW || page == PAGE_RANDOM_PARTY ? 205 : page == PAGE_MAIN && l.rows > ROW_UPDATE ? 206 : 203;
+    const int foot = page == PAGE_RANDOM_GUIDE || page == PAGE_RUSH ? 206 : page == PAGE_RANDOM_NEW || page == PAGE_RANDOM_PARTY ? 205 : page == PAGE_MAIN && l.rows > ROW_UPDATE ? 206 : 203;
     /* Prompts use the same key caps and buttons as F1 */
     if (compare) {
         /* Back is the only item, so it needs no prompt */
@@ -1112,6 +1226,24 @@ bool museum_turn_page(int way) {
     return pick != before;
 }
 
+/* The bosses' names and pictures, from the shown game's own data */
+bool rush_open_bosses(bool audible, bool audio_ready) {
+    RushBoss *bosses = rush_bosses[rush.run.redux];
+    if (!bosses[0].name[0]) {
+        bool ok = museum_enter(rush.run.redux, audio_ready);
+        for (int i = 0; ok && i < BOSS_RUSH_BOSSES; ++i)
+            ok = museum_fight(boss_rush_group(i), bosses[i].name, &bosses[i].picture);
+        museum_exit(audible, audio_ready);
+        if (!ok) {
+            bosses[0].name[0] = 0;
+            return false;
+        }
+    }
+    museum_forget_pictures();
+    museum.kind = MUSEUM_BOSSES;
+    return true;
+}
+
 /* The mouse wheel moves the list and leaves the mark alone */
 void museum_scroll(int rows) {
     museum.top = SDL_clamp(museum.top + rows, 0, SDL_max(0, museum_rows() - museum_view()));
@@ -1130,16 +1262,18 @@ struct Swipe {
 } swipe;
 
 bool swipe_page(SelectorPage page) {
-    return page == PAGE_SPRITES || page == PAGE_MUSIC || page == PAGE_ENEMY || page == PAGE_RANDOM;
+    return page == PAGE_SPRITES || page == PAGE_MUSIC || page == PAGE_ENEMY || page == PAGE_RANDOM ||
+           page == PAGE_RUSH_ONE;
 }
 
 /* The first row in view of a list that a finger can move */
 int *swipe_top(SelectorPage page) {
-    return page == PAGE_RANDOM ? &randoms.top : page == PAGE_ENEMY ? nullptr : &museum.top;
+    return page == PAGE_RANDOM ? &randoms.top : page == PAGE_RUSH_ONE ? &rush.top : page == PAGE_ENEMY ? nullptr : &museum.top;
 }
 
 void swipe_to(SelectorPage page, float at) {
-    const int rows = page == PAGE_RANDOM ? randoms.count - random_view() : museum_rows() - museum_view();
+    const int rows = page == PAGE_RANDOM ? randoms.count - random_view() : page == PAGE_RUSH_ONE ? BOSS_RUSH_BOSSES - ONE_VIEW :
+                     museum_rows() - museum_view();
     swipe.at = SDL_clamp(at, 0.f, (float)SDL_max(0, rows));
     if (swipe.at != at) swipe.speed = 0;
     *swipe_top(page) = (int)SDL_lroundf(swipe.at);
@@ -1188,6 +1322,11 @@ bool swipe_event(SDL_Event *e, SelectorPage page, bool *turned) {
     return false;
 }
 
+/* The marked boss is the one on the marked row, also when the list moves under it */
+void rush_follow(SelectorPage page, int row) {
+    if (page == PAGE_RUSH_ONE && row < ONE_VIEW) rush.boss = rush.top + row;
+}
+
 /* Once a frame, seconds since the last: lets a flicked list roll to a stop */
 void swipe_roll(SelectorPage page, float seconds) {
     if (swipe.down || !swipe.speed) return;
@@ -1203,8 +1342,8 @@ void swipe_roll(SelectorPage page, float seconds) {
 
 const char *menu_route(void) {
     static char route[BOSS_RUSH_ROUTE_SIZE];
-    if (!rush.course) return randoms.start[0] ? randoms.start : nullptr;
-    boss_rush_route(rush.redux, rush.course, route);
+    if (!rush.run.course) return randoms.start[0] ? randoms.start : nullptr;
+    boss_rush_route(&rush.run, route);
     return route;
 }
 
@@ -1291,6 +1430,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 prompt = PROMPT_TAP;
                 const bool tap = swipe_event(&e, page, &turned);
                 if (turned) cue = 3;
+                rush_follow(page, row);
                 if (!tap) continue;
             }
             if (e.type == SDL_MOUSEWHEEL && page == PAGE_ENEMY && e.wheel.y) {
@@ -1299,13 +1439,16 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 museum_scroll(e.wheel.y * (page == PAGE_MUSIC ? -2 : -1));
             } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM) {
                 randoms.top = SDL_clamp(randoms.top - e.wheel.y, 0, randoms.count - random_view());
+            } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RUSH_ONE) {
+                rush.top = SDL_clamp(rush.top - e.wheel.y, 0, BOSS_RUSH_BOSSES - ONE_VIEW);
+                rush_follow(page, row);
             } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM_GUIDE && e.wheel.y) {
                 if (guide_turn(e.wheel.y > 0 ? -1 : 1)) cue = 3;
             } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM_CODE && e.wheel.y && row < CODE_LETTERS) {
                 random_turn(row, e.wheel.y > 0 ? 1 : -1);
                 cue = 3;
             } else if (e.type == SDL_KEYDOWN && e.key.repeat) {
-                if (!viewer && page != PAGE_RANDOM_CODE) continue;
+                if (!viewer && page != PAGE_RANDOM_CODE && page != PAGE_RUSH_ONE) continue;
                 const SDL_Keycode key = e.key.keysym.sym;
                 move = (key == SDLK_DOWN) - (key == SDLK_UP);
                 slide = (key == SDLK_RIGHT) - (key == SDLK_LEFT);
@@ -1386,6 +1529,12 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 if (page == PAGE_RANDOM_GUIDE) {
                     if (click && hit > GUIDE_BACK && guide_turn(hit == GUIDE_NEXT ? 1 : -1)) cue = 3;
                     if (hit > GUIDE_BACK || (!click && hit != GUIDE_BACK)) continue;
+                }
+                if (page == PAGE_RUSH && hit >= RUSH_TABS) {
+                    if (!click || rush.run.rules == hit - RUSH_TABS) continue;
+                    rush.run.rules = hit - RUSH_TABS;
+                    cue = 3;
+                    continue;
                 }
                 if (page == PAGE_RANDOM_NEW) {
                     /* On the way to its rows the pointer may cross other tabs: only a click opens one */
@@ -1583,8 +1732,68 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 } else if (confirm) {
                     rush_show(native && game_variant == GAME_REDUX);
                     page = PAGE_RUSH;
-                    row = RUSH_FIRST;
+                    row = 0;
                     cue = 1;
+                }
+                continue;
+            }
+            if (page == PAGE_RUSH) {
+                const int turn = turn_page ? turn_page : row < BOSS_RUSH_COURSES ? slide : 0;
+                if (turn) {
+                    rush.run.rules = (rush.run.rules + turn + BOSS_RUSH_RULES) % BOSS_RUSH_RULES;
+                    cue = 3;
+                } else if (slide) {
+                    row = SDL_clamp(row + slide, (int)RUSH_ONE, (int)RUSH_BACK);
+                } else if (move) {
+                    row = row >= RUSH_ONE ? move > 0 ? 0 : BOSS_RUSH_COURSES - 1 : row + move < 0 ? (int)RUSH_ONE : row + move;
+                } else if (back || (confirm && row == RUSH_BACK)) {
+                    shuffle_deal();
+                    page = PAGE_EXTRA;
+                    row = EXTRA_RUSH;
+                    cue = 2;
+                } else if (confirm && row == RUSH_GAME) {
+                    if (native) rush_show(!rush.run.redux);
+                    cue = native ? 122 : 125;
+                } else if (confirm && row == RUSH_ONE) {
+                    const bool ok = rush_open_bosses(audible, audio_ready);
+                    if (ok) {
+                        page = PAGE_RUSH_ONE;
+                        row = rush_mark(rush.boss);
+                    }
+                    cue = ok ? 1 : 125;
+                } else if (confirm) {
+                    rush.run.course = row + 1;
+                    launching = true;
+                    selected = SDL_GetTicks();
+                    cue = 1;
+                }
+                continue;
+            }
+            if (page == PAGE_RUSH_ONE) {
+                const int leap = slide ? slide : turn_page;
+                if (back || (confirm && row == ONE_BACK)) {
+                    museum_forget_pictures();
+                    page = PAGE_RUSH;
+                    row = RUSH_ONE;
+                    cue = 2;
+                } else if (row == ONE_BACK && (move || leap)) {
+                    row = rush_mark(move + leap > 0 ? 0 : BOSS_RUSH_BOSSES - 1);
+                } else if (leap) {
+                    row = rush_mark(rush.boss + leap * ONE_VIEW);
+                    cue = 3;
+                } else if (move) {
+                    const int boss = rush.boss + move;
+                    row = boss < 0 || boss >= BOSS_RUSH_BOSSES ? (int)ONE_BACK : rush_mark(boss);
+                    cue = 3;
+                } else if (row < ONE_VIEW) {
+                    rush.boss = rush.top + row; /* where the pointer is */
+                    if (confirm) {
+                        rush.run.course = BOSS_RUSH_COURSES + 1 + rush.boss;
+                        rush.run.rules = BOSS_RUSH_NORMAL;
+                        launching = true;
+                        selected = SDL_GetTicks();
+                        cue = 1;
+                    }
                 }
                 continue;
             }
@@ -1616,6 +1825,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 const char *code = random_saved(row);
                 RandomizerOptions o;
                 if (back || (confirm && row == count-2)) {
+                    shuffle_deal();
                     page = PAGE_EXTRA;
                     row = EXTRA_RANDOM;
                     cue = 2;
@@ -1626,22 +1836,6 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     page = row == RANDOM_NEW ? PAGE_RANDOM_NEW : PAGE_RANDOM_CODE;
                     randoms.tab = TAB_ADVENTURE;
                     row = 0;
-                    cue = 1;
-                }
-                continue;
-            }
-            if (page == PAGE_RUSH) {
-                if (back || (confirm && row == RUSH_BACK)) {
-                    page = PAGE_EXTRA;
-                    row = EXTRA_RUSH;
-                    cue = 2;
-                } else if (row == RUSH_GAME && (confirm || slide)) {
-                    if (native) rush_show(!rush.redux);
-                    cue = native ? 122 : 125;
-                } else if (confirm) {
-                    rush.course = row - RUSH_FIRST + 1;
-                    launching = true;
-                    selected = SDL_GetTicks();
                     cue = 1;
                 }
                 continue;
@@ -1689,6 +1883,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             if (page != PAGE_MAIN) continue;
             if (confirm && row == ROW_EXTRA) {
                 if (randoms.allowed) {
+                    shuffle_deal();
                     page = PAGE_EXTRA;
                     row = EXTRA_RANDOM;
                 }
@@ -1729,6 +1924,10 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
             if (page == PAGE_ENEMY ? museum_turn_page(hold_slide ? hold_slide : hold_move)
                                    : museum_browse(hold_move, hold_slide, (SDL_GetTicks()-start)*.001f)) cue = 3;
         }
+        if (hold_move && page == PAGE_RUSH_ONE && row < ONE_VIEW && SDL_TICKS_PASSED(SDL_GetTicks(), hold_at)) {
+            hold_at = SDL_GetTicks() + 90;
+            row = rush_mark(rush.boss + hold_move);
+        }
         if (hold_move && page == PAGE_RANDOM_CODE && row < CODE_LETTERS && SDL_TICKS_PASSED(SDL_GetTicks(), hold_at)) {
             hold_at = SDL_GetTicks() + 90;
             random_turn(row, -hold_move);
@@ -1741,8 +1940,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         Uint32 now = SDL_GetTicks();
         float t = (now-start)*.001f;
         heat += (((page == PAGE_MAIN && row == ROW_REDUX) || (page >= PAGE_MUSEUM && museum.redux) ||
-                  (page == PAGE_RANDOM_NEW && randoms.next.redux) || (page == PAGE_RUSH && rush.redux) ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
+                  (page == PAGE_RANDOM_NEW && randoms.next.redux) || ((page == PAGE_RUSH || page == PAGE_RUSH_ONE) && rush.run.redux) ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
         swipe_roll(page, SDL_min(.1f, t-last));
+        rush_follow(page, row);
         last = t;
         float fade = launching ? SDL_min(1.f,(now-selected)/250.f) : SDL_max(0.f,1.f-t*4);
         bool still = settings_get(SETTING_REDUCE_SELECTOR_MOTION);

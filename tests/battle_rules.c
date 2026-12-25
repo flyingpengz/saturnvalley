@@ -2,6 +2,9 @@
 #include "game/battle_rules.h"
 #include <assert.h>
 
+static int round_played;
+int new_game_plus(void) { return round_played; }
+
 /* Only the second party member carries the stone. */
 uint16_t find_item_in_inventory(uint16_t character, uint16_t item) {
     assert(item == ITEM_BRAIN_STONE);
@@ -52,6 +55,9 @@ int main(void) {
     /* EarthBound always keeps the original rules. */
     game_variant = GAME_EARTHBOUND;
     assert(add_stat(250, 10) == 4);
+    round_played = 1;
+    assert(add_stat(250, 10) == 255);
+    round_played = 0;
     assert(stat_step(84) == 5 && stat_step(7) == 1);
     assert(offense_ceiling(40) == 50 && defense_ceiling(40) == 50 && defense_floor(40) == 30);
     assert(battle_equip_slot(items, 3, 9) == 3);

@@ -13,6 +13,7 @@
 #include "game/game_state.h"
 #include "game/battle.h"
 #include "game/battle_internal.h"
+#include "game/battle_rules.h"
 #include "game/inventory.h"
 #include "game/audio.h"
 #include "game/overworld.h"
@@ -4034,11 +4035,11 @@ bool cc_1e_dispatch(ScriptReader *r, ModeState *out_init, GameMode *out_mode,
         if (char_id >= 1 && char_id <= TOTAL_PARTY_COUNT) {
             CharStruct *c = &party_characters[char_id - 1];
             switch (sub) {
-            case 0x0A: c->boosted_iq += boost; recalc_character_postmath_iq(char_id); break;
-            case 0x0B: c->boosted_guts += boost; recalc_character_postmath_guts(char_id); break;
-            case 0x0C: c->boosted_speed += boost; recalc_character_postmath_speed(char_id); break;
-            case 0x0D: c->boosted_vitality += boost; recalc_character_postmath_vitality(char_id); break;
-            case 0x0E: c->boosted_luck += boost; recalc_character_postmath_luck(char_id); break;
+            case 0x0A: c->boosted_iq = add_stat(c->boosted_iq, boost); recalc_character_postmath_iq(char_id); break;
+            case 0x0B: c->boosted_guts = add_stat(c->boosted_guts, boost); recalc_character_postmath_guts(char_id); break;
+            case 0x0C: c->boosted_speed = add_stat(c->boosted_speed, boost); recalc_character_postmath_speed(char_id); break;
+            case 0x0D: c->boosted_vitality = add_stat(c->boosted_vitality, boost); recalc_character_postmath_vitality(char_id); break;
+            case 0x0E: c->boosted_luck = add_stat(c->boosted_luck, boost); recalc_character_postmath_luck(char_id); break;
             }
         }
         break;

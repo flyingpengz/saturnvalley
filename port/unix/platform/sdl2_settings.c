@@ -111,6 +111,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                             "Hold Run to move faster, or toggle running with each press."},
     [SETTING_RUN_SPEED] = {"gameplay.run_speed", "Run speed", "Controls", SETTING_ENUM, 0, 0, 6, run_speed_choices,
                            "How fast running is next to walking. Normal is 2x in EarthBound and 1.5x in Redux."},
+    [SETTING_HARD_MODE] = {"gameplay.hard_mode", "Hard mode", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
+                           "Tougher, faster enemies that carry half the money. Starts with the next battle."},
     [SETTING_ENDLESS_RUN] = {"gameplay.endless_run", "Endless running", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                              "Run for as long as you like. The party never gets tired."},
     [SETTING_FASTER_TEXT] = {"gameplay.faster_text", "Faster text", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,

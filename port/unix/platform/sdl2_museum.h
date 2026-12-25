@@ -16,7 +16,8 @@ typedef enum {
     MUSEUM_ENEMIES,
     MUSEUM_BOOK, /* the enemies there are to beat, by name */
     MUSEUM_MUSIC, MUSEUM_KINDS,
-    MUSEUM_CHARACTERS = MUSEUM_KINDS /* the selector shows those of sdl2_characters.h the same way */
+    /* The selector shows those of sdl2_characters.h and the boss rush's the same way */
+    MUSEUM_CHARACTERS = MUSEUM_KINDS, MUSEUM_BOSSES, MUSEUM_ALL_KINDS
 } MuseumKind;
 #define MUSEUM_SONG_GROUPS 5
 
@@ -49,9 +50,13 @@ const char *museum_song_group_name(int group);
 int museum_id(MuseumKind kind, int index);
 /* Without a visit, for any number. False if nobody named it. name holds 48. */
 bool museum_sprite_name(int id, bool redux, char *name);
+/* The list a map sprite is on, also without a visit */
+MuseumKind museum_sprite_kind(int id, bool redux);
 void museum_song_name(int id, bool redux, char *name);
 /* facing (0 up, 1 right, 2 down, 3 left) and step (0, 1) only turn map sprites */
 bool museum_enemy(int index, MuseumEnemy *out);
+/* The first enemy of a battle in the visited game's data. name holds 48. */
+bool museum_fight(int group, char *name, MuseumPicture *out);
 int museum_beaten(void); /* how many enemies in the book are */
 /* An enemy of the book that nobody beat yet comes out all white, to be tinted. */
 bool museum_picture(MuseumKind kind, int index, int facing, int step, MuseumPicture *out);

@@ -2200,7 +2200,7 @@ static const char *tab_help(const char *tab) {
         {"Video", "How the picture looks."},
         {"Audio", "Volume, and when the game makes sound."},
         {"Controls", "Keys, controllers and what the buttons do."},
-        {"Enhancements", "Optional conveniences. With them off, it plays like the original."},
+        {"Enhancements", "Optional extras. With them off, it plays like the original."},
         {"Cheats", "Everything here starts off."},
         {"Mods", "Pick a name to move it. Later mods win. Changes apply after a restart."},
         {"Saves", "Save or go back to a moment. Loading replaces what you are playing now."},

@@ -2,6 +2,7 @@
 #define GAME_BATTLE_RULES_H
 
 #include "game/battle.h"
+#include "game/difficulty.h"
 #include "game/game_state.h"
 #include "game/inventory.h"
 #include "game/variant.h"
@@ -51,10 +52,15 @@ static inline uint16_t enemy_miss_threshold(const Battler *attacker, uint16_t ba
     return base;
 }
 
+/* EarthBound's stats wrap to 0 past 255, which a first time through never gets to. */
+static inline bool stats_stop_at_limit(void) {
+    return game_variant == GAME_REDUX || new_game_plus();
+}
+
 /* stats_limit_fix.ccs: these sums stop at 255 instead of wrapping to 0. */
 static inline uint8_t add_stat(uint8_t value, uint8_t amount) {
     unsigned total = value + amount;
-    return game_variant == GAME_REDUX && total > 255 ? 255 : (uint8_t)total;
+    return stats_stop_at_limit() && total > 255 ? 255 : (uint8_t)total;
 }
 
 /* equip_anything_fix.ccs: losing an item earlier in the turn (a teddy bear)

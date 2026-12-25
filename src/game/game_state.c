@@ -706,3 +706,24 @@ bool copy_save(int to, int from) {
     }
     return true;
 }
+
+void save_mark_finished(int slot, uint32_t store) {
+    if (slot < 0 || slot >= SAVE_COUNT) return;
+
+    SaveBlock *block = &ert.save_scratch;
+    for (int copy = 0; copy < SAVE_COPY_COUNT; copy++) {
+        int b = slot * SAVE_COPY_COUNT + copy;
+        sram_read_block(b, block);
+        const CharStruct *ness = &block->party_characters[0];
+        uint32_t *kept = &block->party_characters[TOTAL_PARTY_COUNT - 1].exp;
+        if (!block_signature_valid(block) || !block_checksums_valid(block) ||
+            block->game_state.favourite_thing[1] == 0 || block->game_state.timer > core.play_timer ||
+            memcmp(ness->name, party_characters[0].name, sizeof(ness->name)) != 0 ||
+            ness->level > party_characters[0].level)
+            continue;
+        memcpy(kept, &store, sizeof(store));
+        block->header.checksum = compute_add_checksum(block);
+        block->header.checksum_complement = compute_xor_checksum(block);
+        sram_write_block(b, block);
+    }
+}
