@@ -106,6 +106,10 @@ uint16_t check_directional_collision(int16_t x, int16_t y, int16_t direction);
 uint16_t get_collision_at_pixel(int16_t x, int16_t y);
 uint8_t map_collision_flags_at(int16_t tile_x, int16_t tile_y);
 
+/* Collision byte the game sees at an 8px world tile. Use this, not
+ * ml.loaded_collision_tiles, which a wide view doesn't cover to its edges. */
+uint8_t collision_tile(int16_t tile_x, int16_t tile_y);
+
 /* Check tile collision for an entity moving in a given direction.
  * Port of CHECK_ENTITY_COLLISION (asm/overworld/collision/check_entity_collision.asm).
  * Samples collision bytes along the entity's leading bounding box edges

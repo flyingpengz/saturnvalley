@@ -273,6 +273,9 @@ def check_battles(folder, viewport, reference):
         for line in route.splitlines():
             if line == "state fight":
                 steps.extend([*setup, "rng 123 456"])
+            if line.startswith("teleport "):
+                # Seed the crows, or one size can have none on the path.
+                steps.append("rng 123 456")
             if line == "press A":
                 steps.append(f"shot {name}-selected.png")
             if victory and line.startswith("until idle "):

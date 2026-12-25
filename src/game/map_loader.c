@@ -683,6 +683,20 @@ static bool collision_tables_ready(void) {
     return ml.tile_collision_loaded && collision_arrangement_table && chunks_loaded;
 }
 
+/* The collision byte the game sees at world tile (tile_x, tile_y).
+ *
+ * At native size this is the asm's read of LOADED_COLLISION_TILES, stale tiles
+ * included. A wide view fills nearly all of the ring's 64 columns itself, so
+ * NPCs and enemies beside it would read the flags of a place 512 pixels away.
+ * Objects look theirs up only once, when they spawn: Onett's trash can by the
+ * hotel took a roof's flags and was drawn half behind the wall. Read the map
+ * directly there. */
+uint8_t collision_tile(int16_t tile_x, int16_t tile_y) {
+    if (EB_VIEWPORT_WIDTH > SNES_WIDTH && collision_tables_ready())
+        return collision_flags_at(tile_x, tile_y);
+    return ml.loaded_collision_tiles[((uint16_t)tile_y & 63) * 64 + ((uint16_t)tile_x & 63)];
+}
+
 /* LOAD_MAP_ROW + LOAD_COLLISION_ROW: ring row `row_tile`, 64 tiles from x0
  * (at native size, 16 blocks from the block holding tile x0: the asm's
  * x0 >> 2 is arithmetic; the wide view needs exact columns). */
@@ -760,28 +774,24 @@ uint16_t lookup_surface_flags(int16_t x, int16_t y, uint16_t size_code) {
      * stores it in CHECKED_COLLISION_TOP_Y, then passes it as A to this routine.
      * Uses top_y (not raw y). */
     {
-        uint16_t cx = ((uint16_t)left_x >> 3) & 0x3F;
-        uint16_t cy_first = ((uint16_t)top_y >> 3) & 0x3F;
-        flags |= ml.loaded_collision_tiles[cy_first * 64 + cx];
+        int16_t cx = (int16_t)((uint16_t)left_x >> 3);
+        flags |= collision_tile(cx, (int16_t)((uint16_t)top_y >> 3));
 
         uint16_t cy_start = ((uint16_t)top_y + 7) >> 3;
         for (uint16_t i = 0; i < tile_count; i++) {
-            uint16_t cy = (cy_start + i) & 0x3F;
-            flags |= ml.loaded_collision_tiles[cy * 64 + cx];
+            flags |= collision_tile(cx, (int16_t)(cy_start + i));
         }
     }
 
     /* ACCUMULATE_COLLISION_FLAGS_HORIZONTAL (C056D0):
      * Sample at (right_x, top_y) first, then iterate downward from (right_x, (top_y+7)/8). */
     {
-        uint16_t right_x = ((uint16_t)(width_px * 8 + left_x - 1) >> 3) & 0x3F;
-        uint16_t cy_first = ((uint16_t)top_y >> 3) & 0x3F;
-        flags |= ml.loaded_collision_tiles[cy_first * 64 + right_x];
+        int16_t right_x = (int16_t)((uint16_t)(width_px * 8 + left_x - 1) >> 3);
+        flags |= collision_tile(right_x, (int16_t)((uint16_t)top_y >> 3));
 
         uint16_t cy_start = ((uint16_t)top_y + 7) >> 3;
         for (uint16_t i = 0; i < tile_count; i++) {
-            uint16_t cy = (cy_start + i) & 0x3F;
-            flags |= ml.loaded_collision_tiles[cy * 64 + right_x];
+            flags |= collision_tile(right_x, (int16_t)(cy_start + i));
         }
     }
 
@@ -3032,9 +3042,7 @@ static const uint16_t diagonal_masks[4] = { 0x1E, 0x33, 0x1E, 0x33 };
  * ow.ladder_stairs_tile_x/y globals.
  */
 static uint8_t get_collision_tile_and_check_ladder(int16_t tile_x, int16_t tile_y) {
-    uint16_t tx = (uint16_t)tile_x & 0x3F;
-    uint16_t ty = (uint16_t)tile_y & 0x3F;
-    uint8_t flags = ml.loaded_collision_tiles[ty * 64 + tx];
+    uint8_t flags = collision_tile(tile_x, tile_y);
 
     if (flags & 0x10) {
         ow.ladder_stairs_tile_x = tile_x;
@@ -3192,9 +3200,7 @@ static int16_t test_collision_west(void) {
     {
         int16_t cx = ((int16_t)ow.checked_collision_left_x - 4) >> 3;
         int16_t cy = ((int16_t)ow.checked_collision_top_y - 2) >> 3;
-        uint16_t tx = (uint16_t)cx & 0x3F;
-        uint16_t ty = (uint16_t)cy & 0x3F;
-        uint8_t flags = ml.loaded_collision_tiles[ty * 64 + tx];
+        uint8_t flags = collision_tile(cx, cy);
         if (flags & 0xC0) {
             corner_flags |= 1;
         }
@@ -3204,9 +3210,7 @@ static int16_t test_collision_west(void) {
     {
         int16_t cx = ((int16_t)ow.checked_collision_left_x - 4) >> 3;
         int16_t cy = ((int16_t)ow.checked_collision_top_y + 9) >> 3;
-        uint16_t tx = (uint16_t)cx & 0x3F;
-        uint16_t ty = (uint16_t)cy & 0x3F;
-        uint8_t flags = ml.loaded_collision_tiles[ty * 64 + tx];
+        uint8_t flags = collision_tile(cx, cy);
         if (flags & 0xC0) {
             corner_flags |= 2;
         }
@@ -3287,9 +3291,7 @@ static int16_t test_collision_east(void) {
     {
         int16_t cx = ((int16_t)ow.checked_collision_left_x + 4) >> 3;
         int16_t cy = ((int16_t)ow.checked_collision_top_y - 2) >> 3;
-        uint16_t tx = (uint16_t)cx & 0x3F;
-        uint16_t ty = (uint16_t)cy & 0x3F;
-        uint8_t flags = ml.loaded_collision_tiles[ty * 64 + tx];
+        uint8_t flags = collision_tile(cx, cy);
         if (flags & 0xC0) {
             corner_flags |= 1;
         }
@@ -3299,9 +3301,7 @@ static int16_t test_collision_east(void) {
     {
         int16_t cx = ((int16_t)ow.checked_collision_left_x + 4) >> 3;
         int16_t cy = ((int16_t)ow.checked_collision_top_y + 9) >> 3;
-        uint16_t tx = (uint16_t)cx & 0x3F;
-        uint16_t ty = (uint16_t)cy & 0x3F;
-        uint8_t flags = ml.loaded_collision_tiles[ty * 64 + tx];
+        uint8_t flags = collision_tile(cx, cy);
         if (flags & 0xC0) {
             corner_flags |= 2;
         }
@@ -3572,18 +3572,15 @@ static void check_top_edge(int16_t left_x, int16_t size_code) {
     int16_t h_count = entity_coll_h_count[size_code];
 
     int16_t tile_row = ow.checked_collision_top_y >> 3;
-    int16_t tile_col = (left_x >> 3) & 0x3F;
+    int16_t tile_col = left_x >> 3;
 
     /* First tile at (tile_row, tile_col) */
-    uint16_t idx = ((tile_row & 0x3F) << 6) | tile_col;
-    uint16_t accum = prev_flags | (ml.loaded_collision_tiles[idx] & 0xFF);
+    uint16_t accum = prev_flags | collision_tile(tile_col, tile_row);
 
     /* Loop: check h_count more tiles starting from (left_x + 7) / 8 */
     int16_t loop_col = (left_x + 7) >> 3;
     for (int16_t i = 0; i < h_count; i++) {
-        int16_t col = (loop_col + i) & 0x3F;
-        idx = ((tile_row & 0x3F) << 6) | col;
-        accum |= (ml.loaded_collision_tiles[idx] & 0xFF);
+        accum |= collision_tile((int16_t)(loop_col + i), tile_row);
     }
 
     temp_entity_surface_flags = accum;
@@ -3603,18 +3600,15 @@ static void check_bottom_edge(int16_t left_x, int16_t size_code) {
     /* bottom_row = (top_y + v_count*8 - 1) / 8 */
     int16_t bottom_row = (ow.checked_collision_top_y +
                           entity_coll_v_count[size_code] * 8 - 1) >> 3;
-    int16_t tile_col = (left_x >> 3) & 0x3F;
+    int16_t tile_col = left_x >> 3;
 
     /* First tile at (bottom_row, tile_col) */
-    uint16_t idx = ((bottom_row & 0x3F) << 6) | tile_col;
-    uint16_t accum = prev_flags | (ml.loaded_collision_tiles[idx] & 0xFF);
+    uint16_t accum = prev_flags | collision_tile(tile_col, bottom_row);
 
     /* Loop: check h_count more tiles starting from (left_x + 7) / 8 */
     int16_t loop_col = (left_x + 7) >> 3;
     for (int16_t i = 0; i < h_count; i++) {
-        int16_t col = (loop_col + i) & 0x3F;
-        idx = ((bottom_row & 0x3F) << 6) | col;
-        accum |= (ml.loaded_collision_tiles[idx] & 0xFF);
+        accum |= collision_tile((int16_t)(loop_col + i), bottom_row);
     }
 
     temp_entity_surface_flags = accum;
@@ -3635,18 +3629,15 @@ static void check_right_edge(int16_t top_y, int16_t size_code) {
     int16_t right_col = (ow.checked_collision_left_x +
                          entity_coll_h_count[size_code] * 8 - 1) >> 3;
 
-    int16_t tile_row = (top_y >> 3) & 0x3F;
+    int16_t tile_row = top_y >> 3;
 
     /* First tile at (tile_row, right_col) */
-    uint16_t idx = (tile_row << 6) | (right_col & 0x3F);
-    uint16_t accum = prev_flags | (ml.loaded_collision_tiles[idx] & 0xFF);
+    uint16_t accum = prev_flags | collision_tile(right_col, tile_row);
 
     /* Loop: check v_count more tiles starting from (top_y + 7) / 8 */
     int16_t loop_row = (top_y + 7) >> 3;
     for (int16_t i = 0; i < v_count; i++) {
-        int16_t row = (loop_row + i) & 0x3F;
-        idx = (row << 6) | (right_col & 0x3F);
-        accum |= (ml.loaded_collision_tiles[idx] & 0xFF);
+        accum |= collision_tile(right_col, (int16_t)(loop_row + i));
     }
 
     temp_entity_surface_flags = accum;
@@ -3663,19 +3654,16 @@ static void check_left_edge(int16_t top_y, int16_t size_code) {
     uint16_t prev_flags = temp_entity_surface_flags;
     int16_t v_count = entity_coll_v_count[size_code];
 
-    int16_t left_col = (ow.checked_collision_left_x >> 3) & 0x3F;
-    int16_t tile_row = (top_y >> 3) & 0x3F;
+    int16_t left_col = ow.checked_collision_left_x >> 3;
+    int16_t tile_row = top_y >> 3;
 
     /* First tile at (tile_row, left_col) */
-    uint16_t idx = (tile_row << 6) | left_col;
-    uint16_t accum = prev_flags | (ml.loaded_collision_tiles[idx] & 0xFF);
+    uint16_t accum = prev_flags | collision_tile(left_col, tile_row);
 
     /* Loop: check v_count more tiles starting from (top_y + 7) / 8 */
     int16_t loop_row = (top_y + 7) >> 3;
     for (int16_t i = 0; i < v_count; i++) {
-        int16_t row = (loop_row + i) & 0x3F;
-        idx = (row << 6) | left_col;
-        accum |= (ml.loaded_collision_tiles[idx] & 0xFF);
+        accum |= collision_tile(left_col, (int16_t)(loop_row + i));
     }
 
     temp_entity_surface_flags = accum;
@@ -3821,9 +3809,7 @@ int16_t check_entity_collision_path(int16_t entity_slot, uint8_t collision_mask,
     for (int16_t step = 0; step < max_steps; step++) {
         /* Check tile if within bounds */
         if (tile_x_masked < 64 && tile_y_masked < 64) {
-            uint16_t idx = (uint16_t)((tile_y_masked & 0x3F) * 64
-                                      + (tile_x_masked & 0x3F));
-            if ((collision_mask & ml.loaded_collision_tiles[idx]) != 0) {
+            if ((collision_mask & collision_tile(tile_x_unmasked, tile_y_unmasked)) != 0) {
                 /* Collision found — compute pixel coordinates */
                 int16_t coll_x = tile_x_unmasked * 8
                                  + entity_collision_x_offset[entity_size];
