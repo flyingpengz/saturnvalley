@@ -97,16 +97,16 @@ def pointer(width, height):
         ([f"click {at(128, 100)}", "wait 3"], "compare", 0),  # only Back closes it
         ([f"click {at(128, 202)}", "wait 3"], "main", COMPARE),
         ([f"click {at(147, 154)}", "wait 3"], "museum", 0),
-        ([f"click {museum(128, 70)}", "wait 3"], "sprites", 0),
+        ([f"click {museum(128, 62)}", "wait 3"], "sprites", 0),
         ([f"mouse {museum(83, 90)}", "wait 3"], "sprites", 8),
         ([f"click {museum(210, 100)}", "wait 3"], "sprites", 8),  # the big picture does nothing
         ([f"click {museum(128, 209)}", "wait 3"], "museum", 1),
-        ([f"click {museum(128, 139)}", "wait 3"], "music", 0),
+        ([f"click {museum(128, 147)}", "wait 3"], "music", 0),
         ([f"click {museum(100, 54)}", "wait 3", "song"], "song", 23),  # a heading does not play
         (["wait 1"], "music", 0),
         ([f"click {museum(100, 86)}", "wait 3"], "music", 1),
-        ([f"click {museum(128, 209)}", "wait 3"], "museum", 5),
-        ([f"click {museum(128, 160)}", "wait 3"], "main", MUSEUM),
+        ([f"click {museum(128, 209)}", "wait 3"], "museum", 6),
+        ([f"click {museum(128, 168)}", "wait 3"], "main", MUSEUM),
         ([f"click {at(92, 154)}", "wait 3"], "random", 0),
         ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
         (["styles"], "styles", "220202000000000,0,earthbound"),
@@ -183,8 +183,8 @@ CASES = {
     ],
     "museum": [
         ([*key("Right"), *key("Down"), *key("Return")], "museum", 0),
-        (key("Up"), "museum", 6),  # Back; no Game row without native Redux
-        (key("Up"), "museum", 5),
+        (key("Up"), "museum", 7),  # Back; no Game row without native Redux
+        (key("Up"), "museum", 6),
         (key("Return"), "music", 0),
         (key("Down"), "music", 1),
         (key("Return"), "music", 1),
@@ -201,6 +201,10 @@ CASES = {
         (key("Down"), "music", 53),
         (key("Left"), "music", 52),  # the start of this one, then the one before
         (key("Left"), "music", 0),
+        (key("Escape"), "museum", 6),
+        ([*key("Up"), *key("Return")], "sprites", 0),  # the enemy book; the last one is not beaten
+        (key("Left"), "sprites", 164),
+        (key("Return"), "sprites", 164),
         (key("Escape"), "museum", 5),
         ([*key("Up"), *key("Return")], "sprites", 0),
         (key("Left"), "sprites", 169),

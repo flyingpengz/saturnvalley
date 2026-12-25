@@ -22,6 +22,7 @@
 #include "game/audio.h"
 #include "game/overworld.h"
 #include "game/map_loader.h"
+#include "game/enemy_book.h"
 #include "game/window.h"
 #include "game/text.h"
 #include "game/fade.h"
@@ -1798,6 +1799,8 @@ static EB_NOINLINE bool ko_enter(BattleKoState *s, Battler *target, StepResult *
     if (battle_count_chars(1) == 1)
         ko_last_enemy_hp_floor();
 
+    enemy_book_beaten(enemy_id);
+
     /* Accumulate EXP and money rewards */
     bt.battle_exp_scratch += target->exp;
     bt.battle_money_scratch += target->money;
@@ -1938,8 +1941,13 @@ static EB_NOINLINE bool ko_apply_status(BattleKoState *s, Battler *target, StepR
 /* pc 8: group death, KO all remaining enemies. */
 static EB_NOINLINE void ko_group_finish(BattleKoState *s) {
     for (int i = FIRST_ENEMY_INDEX; i < BATTLER_COUNT; i++) {
-        if (bt.battlers_table[i].consciousness != 0)
-            bt.battlers_table[i].afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL] = STATUS_0_UNCONSCIOUS;
+        Battler *b = &bt.battlers_table[i];
+        if (b->consciousness == 0)
+            continue;
+        const uint8_t status = b->afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL];
+        if (status != STATUS_0_UNCONSCIOUS && status != STATUS_0_DIAMONDIZED)
+            enemy_book_beaten(b->id);
+        b->afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL] = STATUS_0_UNCONSCIOUS;
     }
     render_all_battle_sprites();
     bt.special_defeat = 2;
@@ -6736,6 +6744,7 @@ static void iw_victory_setup(void) {
         uint16_t enemy_id = bt.enemies_in_battle_ids[i];
         const EnemyData *edata = &enemy_config_table[enemy_id];
         bt.battle_exp_scratch += edata->exp;
+        enemy_book_beaten(enemy_id);
     }
 
     /* Divide EXP evenly among alive party members (ceiling division) */

@@ -13,7 +13,9 @@ extern "C" {
 typedef enum {
     /* map sprites, sorted by the lists in sdl2_museum.c */
     MUSEUM_PARTY, MUSEUM_PEOPLE, MUSEUM_CREATURES, MUSEUM_OBJECTS,
-    MUSEUM_ENEMIES, MUSEUM_MUSIC, MUSEUM_KINDS,
+    MUSEUM_ENEMIES,
+    MUSEUM_BOOK, /* the enemies there are to beat, by name */
+    MUSEUM_MUSIC, MUSEUM_KINDS,
     MUSEUM_CHARACTERS = MUSEUM_KINDS /* the selector shows those of sdl2_characters.h the same way */
 } MuseumKind;
 #define MUSEUM_SONG_GROUPS 5
@@ -23,6 +25,15 @@ typedef struct {
     uint8_t pixels[128 * 128]; /* row by row, width pixels each; 0 is clear */
     uint16_t palette[16];      /* BGR555 */
 } MuseumPicture;
+
+/* A page of the enemy book */
+typedef struct {
+    int beaten; /* how often; at 0 nobody should see the rest */
+    int hp, pp, offense, defense, speed, guts, luck, exp, money;
+    char drop[48];     /* empty: it never drops anything */
+    int drop_odds;     /* one time in this many */
+    char weak[48];     /* what always hits it in full: "Fire, Freeze" */
+} MuseumEnemy;
 
 /* Read one game's pack and list what it holds. Another game than the running
  * one is only visited: museum_leave() puts the running game's pack back.
@@ -40,6 +51,9 @@ int museum_id(MuseumKind kind, int index);
 bool museum_sprite_name(int id, bool redux, char *name);
 void museum_song_name(int id, bool redux, char *name);
 /* facing (0 up, 1 right, 2 down, 3 left) and step (0, 1) only turn map sprites */
+bool museum_enemy(int index, MuseumEnemy *out);
+int museum_beaten(void); /* how many enemies in the book are */
+/* An enemy of the book that nobody beat yet comes out all white, to be tinted. */
 bool museum_picture(MuseumKind kind, int index, int facing, int step, MuseumPicture *out);
 
 #ifdef __cplusplus

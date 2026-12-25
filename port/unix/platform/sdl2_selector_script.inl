@@ -76,7 +76,7 @@ bool selector_script_step(int row, int page) {
         }
         if (!SDL_strcmp(cmd, "state")) {
             static const char *const pages[] = {"main", "options", "compare", "random", "random-new", "random-code", "random-party", "random-guide",
-                                                "museum", "sprites", "music"};
+                                                "museum", "sprites", "music", "enemy"};
             printf("SELECTOR %s row=%d\n", pages[page], row);
             fflush(stdout);
             continue;

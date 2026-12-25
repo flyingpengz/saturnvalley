@@ -118,6 +118,12 @@ The two games sit side by side, with one bar under them for everything else.
 [below](#randomizer). **Museum** shows the characters, objects and battle art of
 both games and plays their music.
 
+The Museum's **Enemy book** starts out full of shadows. Beat an enemy and its page opens, with
+its picture, stats, weak spots, what it drops and how often you beat it. EarthBound and Redux
+each have a book, shared by all of that game's save files and randomizer adventures. It counts
+from the version that added it: enemies you beat before that have to be beaten once more.
+The numbers are the game's own, also when the randomizer or a mod changes them.
+
 Open **Options** on the selector to remember your choice, reduce motion, enable high contrast,
 or turn menu music and navigation sounds on or off. These settings
 save immediately. The selector uses the theme from Ness's house and sound effects

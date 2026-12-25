@@ -7,6 +7,7 @@
 #include "sdl2_achievements.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
+#include "sdl2_enemy_book.h"
 #include "sdl2_rumble.h"
 #include "sdl2_screenshot.h"
 #include "game/cheats.h"
@@ -480,6 +481,7 @@ void platform_input_poll(void) {
     SDL_Event event;
 
     rumble_frame();
+    enemy_book_frame();
     achievements_frame();
     record_frame(); /* --record-video/--record-audio: this frame is rendered */
 

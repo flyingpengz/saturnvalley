@@ -10,6 +10,7 @@
 #include "game/display_text.h"
 #include "game/inventory.h"
 #include "game/battle_rules.h"
+#include "game/enemy_book.h"
 #include "game/audio.h"
 #include "game/map_loader.h"
 #include "game/overworld.h"
@@ -1005,6 +1006,8 @@ static StepResult btlact_l2_status_attack_step(BattleActionState *st,
                 target->afflictions[STATUS_GROUP_PERSISTENT_HARDHEAL] = 0;
 
                 /* Accumulate exp and money reward */
+                if (target->ally_or_enemy != 0)
+                    enemy_book_beaten(target->id);
                 bt.battle_exp_scratch += target->exp;
                 bt.battle_money_scratch += target->money;
 
@@ -2913,6 +2916,8 @@ static uint32_t diamondize_decide(void) {
     target->afflictions[STATUS_GROUP_PERSISTENT_HARDHEAL] = 0;
 
     /* Accumulate exp and money reward */
+    if (target->ally_or_enemy != 0)
+        enemy_book_beaten(target->id);
     bt.battle_exp_scratch += target->exp;
     bt.battle_money_scratch += target->money;
 
@@ -5248,6 +5253,7 @@ static StepResult btlact_giygas_prayer_9_step(BattleActionState *st) {
 
         case 25:
         default:
+            enemy_book_beaten(ENEMY_GIYGAS_2); /* the one the book has a picture of */
             /* Signal special defeat */
             bt.special_defeat = 3;
             return STEP_RESULT_POP(0);

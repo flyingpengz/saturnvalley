@@ -11,6 +11,7 @@
 #include "platform/sdl2_backups.h"
 #include "platform/sdl2_update.h"
 #include "platform/sdl2_achievements.h"
+#include "platform/sdl2_enemy_book.h"
 #include "platform/sdl2_randomizer.h"
 #include "platform/sdl2_redux.h"
 #include "platform/sdl2_audio.h"
@@ -53,6 +54,7 @@ static void platform_cleanup(void) {
     if (done)
         return;
     done = true;
+    enemy_book_save();
     achievements_shutdown();
     platform_timer_shutdown();
     platform_audio_shutdown();
@@ -551,6 +553,7 @@ int main(int argc, char *argv[]) {
      * per-frame host yield (host_process_frame). Restart-on-game-over is
      * handled inside the step machine, so there is no restart wrapper. */
     platform_timer_frame_start();
+    enemy_book_init();
 
 #ifdef EB_RUNTIME_ASSETS
     if (!platform_headless)

@@ -1,5 +1,6 @@
 /* The lists and pictures behind the game selector's Museum page. */
 #include "sdl2_museum.h"
+#include "sdl2_enemy_book.h"
 #include "sdl2_portrait.h"
 #include "sdl2_profile.h"
 #include "data/assets.h"
@@ -8,6 +9,7 @@
 #endif
 #include "entity/sprite.h"
 #include "game/battle.h"
+#include "game/inventory.h"
 #define MUSIC_INCLUDE_NAMES
 #include "music_generated.h"
 #include <SDL.h>
@@ -22,6 +24,8 @@ typedef struct {
 } Entry;
 static Entry entries[MUSEUM_KINDS][MAX_ENTRIES];
 static int counts[MUSEUM_KINDS];
+static uint16_t beaten[ENEMY_BOOK_SIZE];  /* by enemy */
+static int beaten_named[MAX_ENTRIES];     /* by entry of the book */
 
 static const char *const sprite_names[] = {
 #include "sdl2_museum_names.inl"
@@ -169,22 +173,68 @@ static void load_characters(bool redux) {
     }
 }
 
+/* The game's text is ASCII + 0x30 */
+static void read_text(const uint8_t *text, int size, char *name) {
+    name[0] = '\0';
+    for (int i = 0; i < size && text[i]; i++) {
+        int c = text[i] - 0x30;
+        name[i] = (char)(c == '`' ? ' ' : c >= ' ' && c <= '~' ? c : '?');
+        name[i + 1] = '\0';
+    }
+}
+
+/* The enemies in any battle. Some are left over and never show up. */
+static void find_fought(bool fought[ENEMY_BOOK_SIZE]) {
+    const uint8_t *pointers = ASSET_DATA(ASSET_DATA_BTL_ENTRY_PTR_TABLE_BIN);
+    const uint8_t *groups = ASSET_DATA(ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN);
+    const size_t size = ASSET_SIZE(ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN);
+    memset(fought, 0, ENEMY_BOOK_SIZE * sizeof(*fought));
+    if (!pointers || !groups)
+        return;
+    /* 8 bytes a battle, the first four its address; there, a count and an enemy each, up to 0xFF */
+    for (size_t i = 0; i + 8 <= ASSET_SIZE(ASSET_DATA_BTL_ENTRY_PTR_TABLE_BIN); i += 8) {
+        const uint32_t address = read_u16_le(pointers + i) | (uint32_t)read_u16_le(pointers + i + 2) << 16;
+        if (address < ENEMY_BATTLE_GROUPS_ROM_BASE)
+            continue;
+        for (size_t at = address - ENEMY_BATTLE_GROUPS_ROM_BASE; at + 3 <= size && groups[at] != 0xFF; at += 3) {
+            const uint16_t id = read_u16_le(groups + at + 1);
+            if (id < ENEMY_BOOK_SIZE)
+                fought[id] = true;
+        }
+    }
+}
+
+/* The game has copies of some enemies, all in one place here. It shows the first copy that was beaten. */
+static void add_to_book(int id, const char *name) {
+    for (int i = 0; i < counts[MUSEUM_BOOK]; i++) {
+        Entry *e = &entries[MUSEUM_BOOK][i];
+        if (strcmp(e->name, name) != 0)
+            continue;
+        if (!beaten_named[i] && beaten[id])
+            e->id = (uint16_t)id;
+        beaten_named[i] += beaten[id];
+        return;
+    }
+    if (add(MUSEUM_BOOK, id, name))
+        beaten_named[counts[MUSEUM_BOOK] - 1] = beaten[id];
+}
+
 static void load_enemies(void) {
     static MuseumPicture picture;
+    bool fought[ENEMY_BOOK_SIZE];
+    find_fought(fought);
     int count;
     const EnemyData *enemies = enemy_table(&count);
     if (!enemies)
         return;
     for (int id = 1; id < count; id++) {
-        char name[NAME_SIZE] = "";
-        for (int i = 0; i < ENEMY_NAME_SIZE && enemies[id].name[i]; i++) {
-            int c = enemies[id].name[i] - 0x30; /* the game's text is ASCII + 0x30 */
-            name[i] = (char)(c == '`' ? ' ' : c >= ' ' && c <= '~' ? c : '?');
-            name[i + 1] = '\0';
-        }
+        char name[NAME_SIZE];
+        read_text(enemies[id].name, ENEMY_NAME_SIZE, name);
         replace_all(name, "|", "Ness"); /* stands for the player's name */
         if (!name[0] || !strcmp(name, "Debug") || !enemy_picture(id, &picture) || blank(&picture))
             continue;
+        if (id < ENEMY_BOOK_SIZE && (fought[id] || beaten[id]))
+            add_to_book(id, name);
         /* Boss and scripted copies repeat the same picture and name */
         bool seen = false;
         for (int i = 0; i < counts[MUSEUM_ENEMIES] && !seen; i++) {
@@ -228,8 +278,9 @@ static void load_music(bool redux) {
 }
 
 bool museum_visit(bool redux) {
-#ifdef EB_RUNTIME_ASSETS
     const GameVariant want = redux ? GAME_REDUX : GAME_EARTHBOUND;
+    GameProfile owner;
+#ifdef EB_RUNTIME_ASSETS
     if (want == game_variant) {
         asset_pack_visit(NULL, want);
     } else {
@@ -251,6 +302,9 @@ bool museum_visit(bool redux) {
         return false;
 #endif
     memset(counts, 0, sizeof(counts));
+    memset(beaten, 0, sizeof(beaten));
+    if (profile_locate(&owner, want))
+        enemy_book_read(&owner, beaten);
     load_characters(redux);
     load_enemies();
     load_music(redux);
@@ -285,10 +339,51 @@ const char *museum_song_group_name(int group) {
     return names[group];
 }
 
+int museum_beaten(void) {
+    int n = 0;
+    for (int i = 0; i < counts[MUSEUM_BOOK]; i++)
+        n += beaten_named[i] > 0;
+    return n;
+}
+
+bool museum_enemy(int index, MuseumEnemy *out) {
+    int count;
+    const EnemyData *enemies = enemy_table(&count);
+    if (!enemies || index < 0 || index >= counts[MUSEUM_BOOK] || entries[MUSEUM_BOOK][index].id >= count)
+        return false;
+    const EnemyData *e = &enemies[entries[MUSEUM_BOOK][index].id];
+    *out = (MuseumEnemy){
+        .beaten = beaten_named[index],
+        .hp = e->hp, .pp = e->pp, .offense = e->offense, .defense = e->defense,
+        .speed = e->speed, .guts = e->guts, .luck = e->luck, .exp = (int)e->exp, .money = e->money,
+        .drop_odds = 128 >> SDL_min(e->item_drop_rate, 7), /* as battle.c rolls it */
+    };
+    const ItemConfig *items = (const ItemConfig *)ASSET_DATA(ASSET_DATA_ITEM_CONFIGURATION_TABLE_BIN);
+    if (items && e->item_dropped &&
+        e->item_dropped < ASSET_SIZE(ASSET_DATA_ITEM_CONFIGURATION_TABLE_BIN) / sizeof(ItemConfig))
+        read_text(items[e->item_dropped].name, ITEM_NAME_LEN, out->drop);
+    const struct { const char *name; uint8_t resists; } psi[] = {
+        {"Fire", e->fire_vulnerability}, {"Freeze", e->freeze_vulnerability}, {"Flash", e->flash_vulnerability},
+    };
+    for (size_t i = 0; i < SDL_arraysize(psi); i++) {
+        if (psi[i].resists)
+            continue;
+        if (out->weak[0])
+            SDL_strlcat(out->weak, ", ", sizeof(out->weak));
+        SDL_strlcat(out->weak, psi[i].name, sizeof(out->weak));
+    }
+    return true;
+}
+
 bool museum_picture(MuseumKind kind, int index, int facing, int step, MuseumPicture *out) {
     if (index < 0 || index >= counts[kind])
         return false;
     int id = entries[kind][index].id;
-    return kind < MUSEUM_ENEMIES ? character_picture(id, facing, step, out)
-                                 : kind == MUSEUM_ENEMIES && enemy_picture(id, out);
+    if (kind < MUSEUM_ENEMIES)
+        return character_picture(id, facing, step, out);
+    if ((kind != MUSEUM_ENEMIES && kind != MUSEUM_BOOK) || !enemy_picture(id, out))
+        return false;
+    for (int i = 0; kind == MUSEUM_BOOK && !beaten_named[index] && i < 16; i++)
+        out->palette[i] = 0x7FFF;
+    return true;
 }
