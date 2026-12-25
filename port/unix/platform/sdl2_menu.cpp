@@ -2198,7 +2198,7 @@ static const char *tab_help(const char *tab) {
         {"Cheats", "Everything here starts off."},
         {"Mods", "Pick a name to move it. Later mods win. Changes apply after a restart."},
         {"Saves", "Save or go back to a moment. Loading replaces what you are playing now."},
-        {"More", "Switch games, updates, screenshots and repairs."},
+        {"More", "This is SaturnValley " SV_VERSION_NAME " (" SV_VERSION ")."},
     };
     for (const auto &entry : text)
         if (SDL_strcmp(entry[0], tab) == 0)

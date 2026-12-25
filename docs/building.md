@@ -80,7 +80,8 @@ then run the same `cmake` commands.
 
 ## Set the version
 
-Before packaging a release, change `SV_VERSION` in
+Before packaging a release, change `SV_VERSION` and
+`SV_VERSION_NAME` in
 `port/unix/platform/sdl2_version.h`. The game compares it with the latest release on
 GitHub to tell players about a new one, so tag the release `v` plus that number.
 
