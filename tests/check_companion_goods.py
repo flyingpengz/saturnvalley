@@ -28,10 +28,23 @@ with tempfile.TemporaryDirectory() as folder:
                 "press B",
                 "wait 35",
                 "state back",
+                "aux PSI",  # nobody has any yet
+                "wait 45",
+                "state psi",
+                "aux EQUIP",
+                "wait 45",
+                "text",
+                *["press B", "wait 30"] * 4,
+                "state after-equip",
             ],
         )
         assert "MENU w2| >[ATM card] [Town map]" in trace, trace[-1200:]
         assert any("STATE back " in line and "modes=[OVERWORLD] idle=yes" in line for line in trace.splitlines()), (
             trace[-1200:]
         )
-print("Goods shortcut and return passed with both interaction modes")
+        for name in ("psi", "after-equip"):
+            assert any(
+                f"STATE {name} " in line and "modes=[OVERWORLD] idle=yes" in line for line in trace.splitlines()
+            ), name
+        assert "MENU w6| >[  Weapon]" in trace, trace[-1200:]
+print("Goods and Equip shortcuts and return passed with both interaction modes")

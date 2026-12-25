@@ -304,9 +304,6 @@ void print_psi_ability_name(uint16_t ability_id);
 /* Get the PSI level suffix (α/β/γ/Σ/Ω) as an ASCII label string.
  * Writes a 1-char null-terminated string to out (e.g. "~" for α). */
 void get_psi_suffix_label(uint16_t ability_id, char *out, size_t out_size);
-/* An ability's name with a space after it, as print_psi_name() has it */
-void get_psi_name_label(uint16_t ability_id, char *out, size_t out_size);
-
 /* EB_TO_ASCII_BUF: Convert an EB-encoded byte string to ASCII.
  * src: EB-encoded bytes from ROM data. max_len: max source bytes to read.
  * dst: output buffer (must be at least max_len+1 bytes).

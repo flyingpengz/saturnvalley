@@ -4,11 +4,11 @@
 #include <SDL.h>
 #include <jni.h>
 #include <string.h>
+#include "battle_backdrop.h"
 #include "sdl2_backups.h"
 #include "sdl2_settings.h"
 #include "sdl2_menu.h"
 #include "sdl2_portrait.h"
-#include "sdl2_touch_menu.h"
 #include "core/decomp.h"
 #include "core/mode_stack.h"
 #include "data/assets.h"
@@ -317,8 +317,6 @@ static int snapshot(jint *out, bool playing) {
     }
     if (g_mode_stack.depth == 1) out[4] |= 8;
     if (party_can_use_psi()) out[4] |= 32;
-    for (int i = 0; i < g_mode_stack.depth; i++)
-        if (g_mode_stack.mode[i] == GAME_MODE_BATTLE) out[4] |= 64;
     if (!has_map) {
         out[0] = -1;
         return count;
@@ -336,40 +334,42 @@ static int snapshot(jint *out, bool playing) {
     return count;
 }
 
-/* Sends the open menu when it changes: a line with its kind, whether Back
- * leaves it, the current item and a number for its contents, then its title and
- * its items. A tap returns that number, so one meant for a menu that has just
- * closed does nothing. */
-static int menu_number;
-
-static void send_menu(const TouchMenu *menu) {
-    static TouchMenu last;
-    if (!memcmp(&last, menu, sizeof(last))) return;
-    TouchMenu contents = *menu;
-    contents.current = last.current;
-    if (memcmp(&last, &contents, sizeof(last))) menu_number = (menu_number + 1) & 63;
-    last = *menu;
-    char text[64 + TOUCH_MENU_ITEMS * (TOUCH_LABEL_SIZE + 1)];
-    int n = SDL_snprintf(text, sizeof(text), "%d %d %d\n%s", menu->kind, menu->current, menu_number, menu->title);
-    for (int i = 0; i < menu->count; i++)
-        n += SDL_snprintf(text + n, sizeof(text) - n, "\n%s", menu->label[i]);
-    android_call("companionMenu", menu->can_cancel, text);
+/* Fills the second screen with the battle's moving background, 30 times a second. */
+static void send_backdrop(JNIEnv *env, jobject game, jclass cls, bool playing) {
+    static uint32_t pixels[BACKDROP_WIDTH * BACKDROP_HEIGHT];
+    static jintArray array; /* kept, so that a battle leaves no garbage */
+    static bool sent;
+    const bool battle = playing && battle_backdrop(pixels);
+    if (!battle && !sent) return;
+    if (!array) {
+        jintArray local = (*env)->NewIntArray(env, BACKDROP_WIDTH * BACKDROP_HEIGHT);
+        if (local) array = (*env)->NewGlobalRef(env, local);
+        if (!array) return;
+    }
+    jmethodID method = (*env)->GetMethodID(env, cls, "companionBattle", "([I)V");
+    if (!method) return;
+    if (battle) (*env)->SetIntArrayRegion(env, array, 0, BACKDROP_WIDTH * BACKDROP_HEIGHT, (const jint *)pixels);
+    (*env)->CallVoidMethod(env, game, method, battle ? array : NULL);
+    sent = battle;
 }
 
 void companion_tick(bool playing) {
     static bool enabled;
-    static Uint32 last;
+    static Uint32 last, last_backdrop;
     bool want = settings_get(SETTING_DUAL_SCREEN) != 0;
     if (!want && !enabled) return;
     Uint32 now = SDL_GetTicks();
-    static bool in_menu;
-    if (want == enabled && now - last < (in_menu ? 50 : 125)) return;
-    last = now;
+    const bool all = want != enabled || now - last >= 125;
+    if (!all && now - last_backdrop < 30) return;
+    last_backdrop = now;
     JNIEnv *env = SDL_AndroidGetJNIEnv();
     if (!env || (*env)->PushLocalFrame(env, 16) < 0) return;
     jobject game = SDL_AndroidGetActivity();
     if (!game) goto done;
     jclass cls = (*env)->GetObjectClass(env, game);
+    if (want) send_backdrop(env, game, cls, playing);
+    if (!all || (*env)->ExceptionCheck(env)) goto done;
+    last = now;
     jmethodID poll = (*env)->GetMethodID(env, cls, "companionPoll", "(Z)I");
     if (!poll) goto done;
     jint status = (*env)->CallIntMethod(env, game, poll, want);
@@ -387,14 +387,9 @@ void companion_tick(bool playing) {
         if ((status & 512) && (values[4] & 8)) pending_aux |= AUX_GOODS;
         if ((status & 4096) && (values[4] & 8)) pending_aux |= AUX_PSI;
         if ((status & 8192) && (values[4] & 8)) pending_aux |= AUX_EQUIP;
-        if ((status >> 16 & 255) && (status >> 24 & 63) == menu_number) touch_menu_pick((status >> 16 & 255) - 1);
         if (status & 1024) pending_aux |= AUX_FAST_FORWARD;
         if (status & 2048) pending_aux |= AUX_TOGGLE_RUN;
     }
-    static const TouchMenu nothing;
-    const TouchMenu *menu = playing ? touch_menu_update() : &nothing;
-    in_menu = menu->kind != TOUCH_NONE;
-    send_menu(menu);
     jintArray data = (*env)->NewIntArray(env, count);
     if (!data) goto done;
     (*env)->SetIntArrayRegion(env, data, 0, count, values);

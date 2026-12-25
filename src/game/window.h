@@ -496,11 +496,6 @@ void pagination_arrows_draw(const WindowInfo *w, int frame);
 /* Party slot under a viewport pixel, or -1 outside the HP/PP boxes. */
 int hppp_slot_at_pixel(int x, int y);
 
-/* The other way around: a pixel that picks a party member's box, or option
- * `index` of a menu. False when it is not on screen. */
-bool hppp_slot_point(int slot, int *x, int *y);
-bool menu_option_point(const WindowInfo *w, int index, int *x, int *y);
-
 /* SELECT_BATTLE_MENU_CHARACTER: Port of asm/battle/select_battle_menu_character.asm.
  * Shows the battle menu indicator below the HPPP window for the given party slot.
  * Clears the previous indicator if one was active. */

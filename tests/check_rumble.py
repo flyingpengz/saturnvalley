@@ -14,7 +14,7 @@ from check_cheats import FIGHT, run, scratch_save
 
 FIELD = ["flag 11 1", "teleport 416 10032 2", "wait 25", "until idle 600"]
 STEPS = ["40 LEFT", "40 RIGHT", "20 UP", "20 DOWN", "7 LEFT", "7 RIGHT", "7 LEFT", "7 RIGHT"]
-BASH = ["touch 1", "wait 12", "press A", "wait 12", "rumble now"]
+BASH = ["press A", "wait 12", "press A", "wait 12", "rumble now"]
 STRONG = ["egroup 400" if step.startswith("egroup") else step for step in FIGHT]
 WEAK = [f"hp {who} 2" for who in (1, 2, 3, 4)]
 SEEDS = (11, 222, 3333)  # the dice decide when these two happen

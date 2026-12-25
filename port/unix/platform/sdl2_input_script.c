@@ -50,6 +50,7 @@
  *                    write the current frame as a PNG (PATH if it ends in
  *                    .png, else shots/NNNN[-LABEL].png). Prints SHOT path.
  *                    --crop: a WxH box centred on the leader; --zoom: scale up
+ *   backdrop PATH.png  write a second screen's picture of the battle
  *   state [LABEL]    print STATE/PARTY/FOLLOW(/NEAR/ENEMIES) lines
  *   text             print the text in every open window (WIN) and the
  *                    active menu (MENU)
@@ -153,10 +154,10 @@
 #include "sdl2_profile.h"
 #include "sdl2_crash.h"
 #include "sdl2_input.h"
+#include "battle_backdrop.h"
 #include "sdl2_bindings.h"
 #include "sdl2_settings.h"
 #include "sdl2_video.h"
-#include "sdl2_touch_menu.h"
 #include "sdl2_rumble.h"
 #include "include/pad.h"
 #include "include/constants.h"
@@ -1142,23 +1143,15 @@ static SDL_Window *script_window(void) {
     return w;
 }
 
-/* touch, touch N, touch back, touch next: the menu as the second screen has it,
- * and a tap on it. */
-static void touch_command(const char *arg) {
-    const TouchMenu *m = touch_menu_update();
-    if (!arg[0]) {
-        static const char *const kinds[] = {"none", "list", "who", "foe", "text"};
-        printf("TOUCH %s%s \"%s\"", kinds[m->kind], m->can_cancel ? " back" : "", m->title);
-        for (int i = 0; i < m->count; i++) {
-            printf(" %s", i == m->current ? ">[" : "[");
-            for (const char *c = m->label[i]; *c; c++)
-                putchar(*c == TOUCH_EQUIPPED ? '*' : *c);
-            putchar(']');
-        }
-        printf("\n");
+/* backdrop PATH.png: a second screen's picture of the battle */
+static void backdrop_command(const char *path) {
+    static uint32_t picture[BACKDROP_WIDTH * BACKDROP_HEIGHT];
+    if (!battle_backdrop(picture)) {
+        script_error("no battle to draw%s", "");
         return;
     }
-    touch_menu_pick(!strcmp(arg, "back") ? TOUCH_MENU_BACK : !strcmp(arg, "next") ? TOUCH_MENU_NEXT : atoi(arg) - 1);
+    if (!png_write(path, picture, BACKDROP_WIDTH, BACKDROP_HEIGHT))
+        script_error("cannot write %s", path);
 }
 
 static bool run_command(const char *cmd, const char *arg, const char *line, uint16_t *aux) {
@@ -1489,11 +1482,11 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else if (strcmp(arg, "EQUIP") == 0) *aux |= AUX_EQUIP;
         else if (strcmp(arg, "TAB") == 0) *aux |= AUX_FAST_FORWARD;
         else script_error("unknown aux '%s'", arg);
-    } else if (strcmp(cmd, "touch") == 0) {
-        touch_command(arg);
     } else if (strcmp(cmd, "rumble") == 0) { /* how many so far, and the last */
         int strength, ms, n = rumble_count(&strength, &ms);
         printf("RUMBLE %s %d last %d%% %dms\n", arg, n, strength, ms);
+    } else if (strcmp(cmd, "backdrop") == 0) {
+        backdrop_command(arg);
     } else if (strcmp(cmd, "mouse") == 0) {
         int x = 0, y = 0;
         char how[16] = "";

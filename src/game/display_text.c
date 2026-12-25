@@ -740,21 +740,6 @@ void print_psi_name(uint16_t psi_name_id) {
         print_string_with_wordwrap(name, (int16_t)len);
 }
 
-void get_psi_name_label(uint16_t ability_id, char *out, size_t out_size) {
-    size_t n = 0;
-    if (ability_id < PSI_MAX_ENTRIES) {
-        uint8_t name[PSI_NAME_SIZE];
-        int len = psi_name_text(psi_ability_data[ability_id].name, name);
-        for (int i = 0; i < len && n + 2 < out_size; i++)
-            out[n++] = eb_char_to_ascii(name[i]);
-        while (n && out[n - 1] == ' ')
-            n--;
-        if (n)
-            out[n++] = ' ';
-    }
-    out[n] = '\0';
-}
-
 /* Print a full PSI ability name (name + suffix like "α").
  * Port of PRINT_PSI_ABILITY_NAME (asm/text/print_psi_ability_name.asm).
  * Looks up the ability in PSI_ABILITY_TABLE, prints the name via

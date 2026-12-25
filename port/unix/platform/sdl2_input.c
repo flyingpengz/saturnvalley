@@ -9,7 +9,6 @@
 #include "sdl2_input.h"
 #include "sdl2_rumble.h"
 #include "sdl2_screenshot.h"
-#include "sdl2_touch_menu.h"
 #include "game/cheats.h"
 #include "game/qol.h"
 #include "core/mode_stack.h"
@@ -571,8 +570,6 @@ void platform_input_poll(void) {
     uint16_t companion = companion_take_aux();
     if (!was_in_menu) aux |= companion;
 #endif
-    if (!was_in_menu && !input_script_active())
-        pad |= touch_menu_apply();
     if (action_held(ACT_FAST_FORWARD, kb, alt, &held)) aux |= AUX_FAST_FORWARD;
     if (action_held(ACT_QUICK_SAVE, kb, alt, &held)) aux |= AUX_SAVESTATE;
     if (action_held(ACT_QUICK_LOAD, kb, alt, &held)) aux |= AUX_LOAD_STATE;
@@ -617,7 +614,6 @@ void platform_input_poll(void) {
     if (input_script_active()) {
         uint16_t script_aux = 0;
         pad_state = input_script_next(&script_aux);
-        pad_state |= touch_menu_apply();
         aux_state = script_aux | (aux & AUX_REWIND) | (rewind_injected ? AUX_REWIND : 0);
     }
 
