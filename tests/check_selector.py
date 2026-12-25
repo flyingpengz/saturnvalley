@@ -37,9 +37,13 @@ def pad(kind, confirm, back):
         (tap("dpright"), "main", EXTRA),
         (tap(confirm), "extra", 0),
         (tap("dpright"), "extra", 1),
-        (tap(confirm), "rush", 1),
-        ([*tap("dpup"), *tap("dpup")], "rush", 6),
-        (tap(confirm), "extra", 1),
+        (tap(confirm), "rush", 0),
+        ([*tap("rightshoulder"), *tap("dpright"), "rush"], "times", "earthbound,2,0,0:0,0:0,0:0,0:0,0:0"),
+        ([*tap("dpup"), *tap("dpright"), *tap("dpright")], "rush", 7),
+        ([*tap("dpleft"), *tap("dpleft"), *tap(confirm)], "rush-one", 0),
+        (["vpad dpdown 1", "wait 90", "vpad dpdown 0", "wait 3"], "rush-one", None),
+        (tap(back), "rush", 5),
+        ([*tap("dpright"), *tap("dpright"), *tap(confirm)], "extra", 1),
         (tap("dpdown"), "extra", 2),
         (tap(confirm), "main", EXTRA),
         (tap("dpleft"), "main", REDUX),
@@ -109,10 +113,19 @@ def pointer(width, height):
         ([f"click {at(128, 100)}", "wait 3"], "compare", 0),  # only Back closes it
         ([f"click {at(128, 202)}", "wait 3"], "main", COMPARE),
         ([f"click {at(210, 90)}", "wait 3"], "extra", 0),
-        ([f"click {at(190, 100)}", "wait 3"], "rush", 1),
-        ([f"mouse {at(128, 123)}", "wait 3"], "rush", 4),
-        ([f"click {at(128, 54)}", "wait 3"], "rush", 0),  # no other game without native Redux
-        ([f"click {at(128, 160)}", "wait 3"], "extra", 1),
+        ([f"click {at(190, 100)}", "wait 3"], "rush", 0),
+        ([f"mouse {at(128, 123)}", "wait 3"], "rush", 3),
+        ([f"mouse {at(200, 52)}", "wait 3", "rush"], "times", "earthbound,0,0,0:0,0:0,0:0,0:0,0:0"),
+        ([f"click {at(200, 52)}", "wait 3", "rush"], "times", "earthbound,3,0,0:0,0:0,0:0,0:0,0:0"),
+        ([f"click {at(145, 161)}", "wait 3"], "rush", 6),  # no other game without native Redux
+        ([f"click {at(70, 161)}", "wait 3"], "rush-one", 0),
+        (
+            [f"mouse {at(70, 100)}", "wait 3", "wheel -2", "wait 3", "rush"],
+            "times",
+            "earthbound,3,5,0:0,0:0,0:0,0:0,0:0",
+        ),
+        ([f"click {at(128, 188)}", "wait 3"], "rush", 5),
+        ([f"click {at(202, 161)}", "wait 3"], "extra", 1),
         ([f"click {at(128, 164)}", "wait 3"], "main", EXTRA),
         ([f"click {at(99, 154)}", "wait 3"], "museum", 0),
         ([f"click {museum(128, 62)}", "wait 3"], "sprites", 0),
@@ -201,7 +214,7 @@ CASES = {
         (key("Space"), "options", 0),
         (key("Escape"), "main", OPTIONS),
     ],
-    # Two cards and Back; then the game, five courses and Back
+    # Two cards and Back; then five courses, and a line with one boss, the game and Back
     "rush": [
         ([*EXTRAS], "extra", 0),
         (key("Left"), "extra", 0),
@@ -209,18 +222,31 @@ CASES = {
         (key("Right"), "extra", 2),
         (key("Down"), "extra", 0),
         (key("Escape"), "main", EXTRA),
-        ([*key("Return"), *key("Right"), *key("Return")], "rush", 1),
-        (key("Down") * 4, "rush", 5),
-        (key("Down"), "rush", 6),
-        (key("Return"), "extra", 1),
-        ([*key("Return"), *key("Up"), *key("Return")], "rush", 0),
-        (["rush"], "times", "earthbound,0,0,0,0,0"),  # no other game without native Redux
-        (key("Escape"), "extra", 1),
+        ([*key("Return"), *key("Right"), *key("Return")], "rush", 0),
+        (key("Down") * 4, "rush", 4),
+        (key("Down"), "rush", 5),
+        (key("Down"), "rush", 0),
+        (key("Up"), "rush", 5),
+        (key("Left"), "rush", 5),
+        (key("Right") * 3, "rush", 7),
+        (key("Up"), "rush", 4),
+        ([*key("Left"), "rush"], "times", "earthbound,3,0,0:0,0:0,0:0,0:0,0:0"),
+        ([*key("Down"), *key("Return")], "rush-one", 0),
+        (key("Up"), "rush-one", 8),
+        ([*key("Up"), "rush"], "times", "earthbound,3,24,0:0,0:0,0:0,0:0,0:0"),
+        (key("Down"), "rush-one", 8),
+        (key("Down"), "rush-one", 0),
+        ([*key("Right"), *key("Down"), "rush"], "times", "earthbound,3,9,0:0,0:0,0:0,0:0,0:0"),
+        (key("Escape"), "rush", 5),
+        ([*key("Right"), *key("Return"), "rush"], "times", "earthbound,3,9,0:0,0:0,0:0,0:0,0:0"),  # no native Redux
+        ([*key("Right"), *key("Return")], "extra", 1),
+        ([*key("Return"), *key("Escape")], "extra", 1),
     ],
     "rush-redux": [
-        ([*EXTRAS, *key("Right"), *key("Return"), "rush"], "times", "earthbound,0,754,0,0,90000"),
-        ([*key("Up"), *key("Right"), "rush"], "times", "redux,1200,0,0,0,0"),
-        ([*key("Return"), "rush"], "times", "earthbound,0,754,0,0,90000"),
+        ([*EXTRAS, *key("Right"), *key("Return"), "rush"], "times", "earthbound,0,0,0:0,754:3,0:0,0:0,90000:1"),
+        ([*key("Up"), *key("Right"), *key("Return"), "rush"], "times", "redux,0,0,1200:2,0:0,0:0,0:0,0:0"),
+        ([*key("Up"), *key("Right"), "rush"], "times", "redux,1,0,0:0,0:0,800:2,0:0,0:0"),
+        ([*key("Down"), *key("Right"), *key("Return"), "rush"], "times", "earthbound,1,0,0:0,0:0,0:0,0:0,0:0"),
     ],
     "museum": [
         ([*key("Right"), *key("Down"), *key("Return")], "museum", 0),
@@ -479,7 +505,10 @@ def run(name, lines, folder):
             pack = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"])
             times = pack.parents[1] / "Launcher/boss-rush.txt"
             times.parent.mkdir(parents=True, exist_ok=True)
-            times.write_text("earthbound 2 754\nnonsense\nredux 1 1200\nearthbound 9 5\nearthbound 5 90000\n")
+            times.write_text(
+                "earthbound normal 2 754 3 9:700 10:54\nnonsense\nredux normal 1 1200 2\nearthbound normal 9 5 1\n"
+                "earthbound normal 5 90000 1\nearthbound slow 1 5 1\nredux survival 3 800 2\nredux one 30 9 0\n"
+            )
     if name.startswith("update"):
         reply = folder / "reply.json"
         reply.write_text('{"tag_name": "v99.0.0"}')

@@ -139,9 +139,10 @@ void difficulty_update(void) {
     static uint32_t made_plus;
     const EnemyData *original = (const EnemyData *)ASSET_DATA(ASSET_DATA_ENEMY_CONFIGURATION_TABLE_BIN);
     const uint32_t plus = new_game_plus() && !boss_rush_active ? PLUS_STORE & ~((uint32_t)PLUS_FINISHED << 24) : 0;
-    /* A boss rush has its own levels, and its best times are only fair with the same enemies.
-     * A battle ends as it began. A save state from another game can still bring its own along. */
-    const bool hard = bt.battle_mode_flag && made && made_plus == plus ? made_hard : hard_mode && !boss_rush_active;
+    /* A boss rush goes by its own rules, because its best times are only fair with the same enemies.
+     * Otherwise a battle ends as it began. A save state from another game can still bring its own along. */
+    const bool hard = boss_rush_active ? boss_rush_rules == BOSS_RUSH_HARD :
+                      bt.battle_mode_flag && made && made_plus == plus ? made_hard : hard_mode;
     if (made && made_hard == hard && made_plus == plus)
         return;
     const size_t count = ASSET_SIZE(ASSET_DATA_ENEMY_CONFIGURATION_TABLE_BIN) / sizeof(EnemyData);

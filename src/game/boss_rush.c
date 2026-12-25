@@ -31,9 +31,10 @@
 #include <stdio.h>
 #include <string.h>
 
-int boss_rush_active;
-uint32_t boss_rush_best;
-void (*boss_rush_finished)(uint32_t frames);
+int boss_rush_active, boss_rush_rules;
+uint64_t boss_rush_seed;
+BossRushRecord boss_rush_record;
+void (*boss_rush_finished)(void);
 void (*boss_rush_leave)(void);
 
 enum { NESS, PAULA, JEFF, POO, PARTY };
@@ -429,11 +430,11 @@ static const Stage stages[] = {
     },
 };
 
-#define STAGE_COUNT (int)(sizeof(stages) / sizeof(stages[0]))
+_Static_assert(sizeof(stages) / sizeof(stages[0]) == BOSS_RUSH_BOSSES, "one stage for each boss");
 
 typedef struct {
     BossRushCourse info;
-    uint8_t stages[STAGE_COUNT];
+    uint8_t stages[BOSS_RUSH_BOSSES];
 } Course;
 
 static const Course courses[BOSS_RUSH_COURSES] = {
@@ -441,13 +442,96 @@ static const Course courses[BOSS_RUSH_COURSES] = {
     {{"Middle bosses", "From the Sprout to Thunder and Storm", 8}, {9, 10, 11, 12, 13, 14, 15, 16}},
     {{"Late bosses", "From the Kraken to Giygas", 8}, {17, 18, 19, 20, 21, 22, 23, 24}},
     {{"Sanctuary guardians", "The guardians of Your Sanctuary", 8}, {2, 6, 9, 14, 15, 16, 21, 22}},
-    {{"Every boss", "The whole story's bosses, start to end", STAGE_COUNT},
+    {{"Every boss", "The whole story's bosses, start to end", BOSS_RUSH_BOSSES},
      {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24}},
 };
 
 const BossRushCourse *boss_rush_course(int course) {
-    return course >= 1 && course <= BOSS_RUSH_COURSES ? &courses[course - 1].info : NULL;
+    static const BossRushCourse one = {"One boss", "", 1};
+    return course < 1 || course > BOSS_RUSH_ALL_COURSES ? NULL :
+           course > BOSS_RUSH_COURSES ? &one : &courses[course - 1].info;
 }
+
+static int course_boss(int course, int fight) {
+    return course > BOSS_RUSH_COURSES ? course - BOSS_RUSH_COURSES - 1 : courses[course - 1].stages[fight];
+}
+
+int boss_rush_group(int boss) { return stages[boss].group; }
+
+/* In seconds: a little over what winning with Auto Fight alone took in the two games. PSI
+ * and items are faster. */
+static const uint16_t gold_seconds[BOSS_RUSH_BOSSES] = {
+    25, 25, 75, 45, 45, 50, 105, 80, 150, 170, 120, 105, 90, 85, 180, 220, 140, 105, 70, 130, 130, 135, 220, 450, 690,
+};
+
+uint32_t boss_rush_gold_time(int course, int rules) {
+    if (course < 1 || course > BOSS_RUSH_COURSES)
+        return 0;
+    unsigned seconds = 0;
+    for (int i = 0; i < courses[course - 1].info.fights; i++)
+        seconds += gold_seconds[courses[course - 1].stages[i]];
+    if (rules == BOSS_RUSH_HARD) /* 1.4 times the HP, and more defense */
+        seconds = seconds * 3 / 2;
+    return (seconds + 29) / 30 * 30 * 60; /* half minutes are easier to remember */
+}
+
+/* What a survival run has for all its fights: food first, then the rest */
+#define SUPPLIES (BAG - 1) /* leaves room for what a boss needs */
+static const uint8_t survival_supplies[BOSS_RUSH_COURSES][PARTY][SUPPLIES] = {
+    {
+        [NESS] = {ITEM_PIZZA, ITEM_PIZZA, ITEM_PIZZA, ITEM_PIZZA, ITEM_PIZZA, ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL,
+                  ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL},
+        [PAULA] = {ITEM_PIZZA, ITEM_PIZZA, ITEM_PIZZA, ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL,
+                   ITEM_SECRET_HERB},
+        [JEFF] = {ITEM_PIZZA, ITEM_PIZZA, ITEM_BOTTLE_ROCKET, ITEM_BOTTLE_ROCKET, ITEM_BOTTLE_ROCKET,
+                  ITEM_BOTTLE_ROCKET, ITEM_BOTTLE_ROCKET, ITEM_SECRET_HERB},
+    },
+    {
+        [NESS] = {ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_PSI_CARAMEL,
+                  ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL, ITEM_SECRET_HERB},
+        [PAULA] = {ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL,
+                   ITEM_PSI_CARAMEL, ITEM_SECRET_HERB, ITEM_SECRET_HERB},
+        [JEFF] = {ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_BIG_BOTTLE_ROCKET, ITEM_BIG_BOTTLE_ROCKET,
+                  ITEM_BIG_BOTTLE_ROCKET, ITEM_BIG_BOTTLE_ROCKET, ITEM_BIG_BOTTLE_ROCKET, ITEM_BIG_BOTTLE_ROCKET,
+                  ITEM_SECRET_HERB},
+        [POO] = {ITEM_BRAIN_FOOD_LUNCH, ITEM_BRAIN_FOOD_LUNCH, ITEM_BOTTLE_OF_WATER, ITEM_BOTTLE_OF_WATER,
+                 ITEM_BOTTLE_OF_WATER, ITEM_CUP_OF_LIFENOODLES},
+    },
+    {
+        [NESS] = {ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_MAGIC_PUDDING,
+                  ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING, ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+        [PAULA] = {ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING,
+                   ITEM_MAGIC_PUDDING, ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+        [JEFF] = {ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET,
+                  ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET,
+                  ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+        [POO] = {ITEM_BRAIN_FOOD_LUNCH, ITEM_BRAIN_FOOD_LUNCH, ITEM_BRAIN_FOOD_LUNCH, ITEM_BOTTLE_OF_DXWATER,
+                 ITEM_BOTTLE_OF_DXWATER, ITEM_BOTTLE_OF_DXWATER, ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+    },
+    {
+        [NESS] = {ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_PSI_CARAMEL,
+                  ITEM_PSI_CARAMEL, ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING, ITEM_CUP_OF_LIFENOODLES},
+        [PAULA] = {ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_PSI_CARAMEL, ITEM_PSI_CARAMEL, ITEM_MAGIC_PUDDING,
+                   ITEM_MAGIC_PUDDING, ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+        [JEFF] = {ITEM_LARGE_PIZZA, ITEM_LARGE_PIZZA, ITEM_BIG_BOTTLE_ROCKET, ITEM_BIG_BOTTLE_ROCKET,
+                  ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET,
+                  ITEM_CUP_OF_LIFENOODLES},
+        [POO] = {ITEM_BRAIN_FOOD_LUNCH, ITEM_BRAIN_FOOD_LUNCH, ITEM_BOTTLE_OF_WATER, ITEM_BOTTLE_OF_WATER,
+                 ITEM_BOTTLE_OF_DXWATER, ITEM_BOTTLE_OF_DXWATER, ITEM_CUP_OF_LIFENOODLES},
+    },
+    {
+        [NESS] = {ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_MAGIC_PUDDING,
+                  ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING, ITEM_CUP_OF_LIFENOODLES},
+        [PAULA] = {ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING,
+                   ITEM_MAGIC_PUDDING, ITEM_MAGIC_PUDDING, ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+        [JEFF] = {ITEM_KRAKEN_SOUP, ITEM_KRAKEN_SOUP, ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET,
+                  ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET, ITEM_MULTI_BOTTLE_ROCKET,
+                  ITEM_CUP_OF_LIFENOODLES, ITEM_CUP_OF_LIFENOODLES},
+        [POO] = {ITEM_BRAIN_FOOD_LUNCH, ITEM_BRAIN_FOOD_LUNCH, ITEM_BRAIN_FOOD_LUNCH, ITEM_BOTTLE_OF_DXWATER,
+                 ITEM_BOTTLE_OF_DXWATER, ITEM_BOTTLE_OF_DXWATER, ITEM_BOTTLE_OF_DXWATER, ITEM_CUP_OF_LIFENOODLES,
+                 ITEM_CUP_OF_LIFENOODLES},
+    },
+};
 
 void boss_rush_time(uint32_t frames, char *out, size_t size) {
     const unsigned tenths = (unsigned)(frames / 6);
@@ -470,12 +554,21 @@ typedef enum {
 /* Not part of a save state: there are none during a rush. */
 static struct {
     RushPhase phase;
-    int fight;        /* index into the course */
+    int fight;        /* index into order */
+    uint8_t order[BOSS_RUSH_BOSSES];
     int losses;
     bool lost;        /* the fight before this screen was lost */
     uint32_t frames;  /* fought so far */
     uint32_t started; /* core.play_timer when this fight began */
+    uint32_t each[BOSS_RUSH_BOSSES];
+    /* What survival takes along from fight to fight */
+    struct {
+        uint16_t hp, pp; /* in parts of WHOLE_BAR, because levels change the most there is */
+        uint8_t afflictions[AFFLICTION_GROUP_COUNT];
+        uint8_t supplies[SUPPLIES];
+    } carried[PARTY];
 } rush;
+#define WHOLE_BAR 10000
 
 enum { CHOICE_GO = 1, CHOICE_LEAVE };
 
@@ -490,6 +583,56 @@ enum { CHOICE_GO = 1, CHOICE_LEAVE };
 #define GROWTH_SEED 0x20262026u /* the same stats for everybody, every time */
 /* What Magicant's Sea of Eden adds to Ness */
 static const uint8_t sea_of_eden[5] = {20, 16, 12, 18, 20};
+
+/* Goods that belong to a fight and not to the supplies */
+static bool fight_item(uint8_t item) {
+    return item == ITEM_JAR_OF_FLY_HONEY || item == ITEM_FRANKLIN_BADGE || item == ITEM_HEAVY_BAZOOKA;
+}
+
+static bool survival(void) { return boss_rush_rules == BOSS_RUSH_SURVIVAL; }
+
+static void survival_start(void) {
+    if (!survival())
+        return;
+    for (int i = 0; i < PARTY; i++) {
+        rush.carried[i].hp = rush.carried[i].pp = WHOLE_BAR;
+        memset(rush.carried[i].afflictions, 0, AFFLICTION_GROUP_COUNT);
+        memcpy(rush.carried[i].supplies, survival_supplies[boss_rush_active - 1][i], SUPPLIES);
+    }
+}
+
+/* After a fight that was won */
+static void survival_keep(const Stage *stage) {
+    for (int i = 0; survival() && i < PARTY; i++) {
+        const CharStruct *c = &party_characters[i];
+        if (!stage->level[i] && !(i == POO && stage->joins))
+            continue;
+        rush.carried[i].hp = (uint16_t)((uint32_t)c->current_hp * WHOLE_BAR / c->max_hp);
+        rush.carried[i].pp = c->max_pp ? (uint16_t)((uint32_t)c->current_pp * WHOLE_BAR / c->max_pp) : WHOLE_BAR;
+        memcpy(rush.carried[i].afflictions, c->afflictions, AFFLICTION_GROUP_COUNT);
+        memset(rush.carried[i].supplies, 0, SUPPLIES);
+        for (int slot = 0, to = 0; slot < ITEM_INVENTORY_SIZE && to < SUPPLIES; slot++)
+            if (c->items[slot] && !fight_item(c->items[slot]) && !memchr(c->equipment, slot + 1, GEAR))
+                rush.carried[i].supplies[to++] = c->items[slot];
+    }
+}
+
+/* Somebody has to be able to fight. Ness has a fight of his own, for one. */
+static void survival_wake(const Stage *stage) {
+    for (int i = 0; i < PARTY; i++)
+        if (stage->level[i] && (!rush.carried[i].afflictions[0] || rush.carried[i].afflictions[0] > STATUS_0_PARALYZED))
+            return;
+    for (int i = 0; i < PARTY; i++)
+        if (stage->level[i]) {
+            rush.carried[i].afflictions[0] = 0;
+            rush.carried[i].hp = WHOLE_BAR / 4;
+        }
+}
+
+static uint16_t part_of(uint16_t most, uint16_t part) {
+    const uint32_t out = (uint32_t)most * part / WHOLE_BAR;
+    return part && !out && most ? 1 : (uint16_t)out;
+}
 
 static void set_member(uint16_t id, int level, const uint8_t gear[GEAR], const uint8_t bag[BAG]) {
     CharStruct *c = &party_characters[id - 1];
@@ -515,7 +658,26 @@ static void set_member(uint16_t id, int level, const uint8_t gear[GEAR], const u
     c->hp_pp_window_options = 0x0400;
 }
 
+/* As the last fight left them. Only the level and equipment are this boss's own. */
+static void set_survivor(const Stage *stage, int i, int level) {
+    CharStruct *c = &party_characters[i];
+    uint8_t bag[BAG] = {0};
+    int used = 0;
+    for (int slot = 0; slot < BAG; slot++)
+        if (fight_item(stage->bag[i][slot]))
+            bag[used++] = stage->bag[i][slot];
+    for (int slot = 0; slot < SUPPLIES && used < BAG; slot++)
+        if (rush.carried[i].supplies[slot])
+            bag[used++] = rush.carried[i].supplies[slot];
+    set_member((uint16_t)(i + 1), level, stage->gear[i], bag);
+    memcpy(c->afflictions, rush.carried[i].afflictions, AFFLICTION_GROUP_COUNT);
+    c->current_hp = c->current_hp_target = part_of(c->max_hp, rush.carried[i].hp);
+    c->current_pp = c->current_pp_target = part_of(c->max_pp, rush.carried[i].pp);
+}
+
 static void set_party(const Stage *stage) {
+    if (survival())
+        survival_wake(stage);
     const RNGState luck = rng_state;
     const bool after_magicant = stage->group == ENEMY_GROUP_BOSS_GIYGAS_PHASE_1_ENTRY;
 
@@ -539,7 +701,8 @@ static void set_party(const Stage *stage) {
         rng_seed(GROWTH_SEED + i);
         const int level = stage->level[i] ? stage->level[i] : i == POO ? stage->joins : 0;
         if (level)
-            set_member((uint16_t)(i + 1), level, stage->gear[i], stage->bag[i]);
+            survival() ? set_survivor(stage, i, level) :
+                         set_member((uint16_t)(i + 1), level, stage->gear[i], stage->bag[i]);
         if (stage->level[i])
             game_state.party_members[members++] = (uint8_t)(i + 1);
     }
@@ -557,7 +720,26 @@ static void set_party(const Stage *stage) {
 }
 
 static const Stage *stage_now(void) {
-    return &stages[courses[boss_rush_active - 1].stages[rush.fight]];
+    return &stages[rush.order[rush.fight]];
+}
+
+static int fights(void) { return boss_rush_course(boss_rush_active)->fights; }
+
+static void set_order(void) {
+    const int count = fights();
+    for (int i = 0; i < count; i++)
+        rush.order[i] = (uint8_t)course_boss(boss_rush_active, i);
+    if (boss_rush_rules != BOSS_RUSH_SHUFFLED)
+        return;
+    /* Giygas stays the last one */
+    const int last = rush.order[count - 1] == BOSS_RUSH_BOSSES - 1 ? count - 1 : count;
+    for (int i = 0; i + 1 < last; i++) {
+        boss_rush_seed = boss_rush_seed * 6364136223846793005u + 1442695040888963407u;
+        const int other = i + (int)((boss_rush_seed >> 33) % (unsigned)(last - i));
+        const uint8_t boss = rush.order[i];
+        rush.order[i] = rush.order[other];
+        rush.order[other] = boss;
+    }
 }
 
 /* The boss's name, as the game writes it */
@@ -568,9 +750,9 @@ static void print_boss_name(void) {
     print_eb_string(name, length);
 }
 
-static StepResult ask(const char *go, const char *leave, uint16_t row) {
+static StepResult ask(const char *go, const char *leave, uint16_t column, uint16_t row) {
     add_menu_item(go, CHOICE_GO, 0, row);
-    add_menu_item(leave, CHOICE_LEAVE, 11, row);
+    add_menu_item(leave, CHOICE_LEAVE, column, row);
     print_menu_items();
     memset(&g_mode_push_init, 0, sizeof(g_mode_push_init));
     g_mode_push_init.selection_menu.phase = SM_SETUP;
@@ -585,6 +767,26 @@ static void print_time(const char *label, uint32_t frames, uint16_t column, uint
     print_string(time);
 }
 
+/* How far ahead of the best run or behind it the bosses beaten so far leave this one */
+static void print_pace(uint16_t column, uint16_t row) {
+    uint32_t mine = 0, best = 0;
+    if (!rush.fight || rush.lost || !boss_rush_record.frames)
+        return;
+    for (int i = 0; i < rush.fight; i++) {
+        mine += rush.each[rush.order[i]];
+        best += boss_rush_record.each[rush.order[i]];
+    }
+    if (!best) /* a record that lost its details */
+        return;
+    uint32_t apart = (mine < best ? best - mine : mine - best) / 60;
+    if (apart > 5999) /* 99:59 is all there is room for */
+        apart = 5999;
+    char text[24];
+    snprintf(text, sizeof(text), "%u:%02u %s", (unsigned)(apart / 60), (unsigned)(apart % 60), mine <= best ? "ahead" : "behind");
+    set_focus_text_cursor(column, row);
+    print_string(text);
+}
+
 /* The next boss on its own background, the party below and the question above,
  * where its battle will have them too. */
 static StepResult show_next(void) {
@@ -597,44 +799,66 @@ static StepResult show_next(void) {
     change_music(MUSIC_SETUP_SCREEN);
 
     create_window(WINDOW_TEXT_BATTLE);
-    snprintf(title, sizeof(title), "Boss %d of %d", rush.fight + 1, courses[boss_rush_active - 1].info.fights);
+    if (fights() > 1)
+        snprintf(title, sizeof(title), "Boss %d of %d", rush.fight + 1, fights());
+    else
+        snprintf(title, sizeof(title), "One boss");
     set_window_title(WINDOW_TEXT_BATTLE, title, -1);
     set_instant_printing();
     set_focus_text_cursor(0, 0);
     print_boss_name();
     print_time("", rush.frames, 17, 0);
-    return ask(rush.lost ? "Try again" : "Fight", "Main menu", 1);
+    print_pace(14, 1);
+    return ask(rush.lost ? "Try again" : "Fight", "Leave", 7, 1);
+}
+
+static int earned_medal(void) {
+    const uint32_t gold = boss_rush_gold_time(boss_rush_active, boss_rush_rules);
+    return !gold ? MEDAL_NONE : MEDAL_BRONZE + (rush.frames <= gold) + (rush.losses == 0);
 }
 
 static StepResult show_results(void) {
-    const bool best = !boss_rush_best || rush.frames < boss_rush_best;
-    const uint32_t before = boss_rush_best;
+    static const char *const medals[] = {"", "Bronze medal", "Silver medal", "Gold medal"};
+    const uint32_t before = boss_rush_record.frames;
+    const bool over = rush.lost; /* only survival ends like that */
+    const bool best = !over && (!before || rush.frames < before);
+    const int medal = over ? MEDAL_NONE : earned_medal();
     if (best) {
-        boss_rush_best = rush.frames;
-        if (boss_rush_finished)
-            boss_rush_finished(rush.frames);
+        boss_rush_record.frames = rush.frames;
+        memcpy(boss_rush_record.each, rush.each, sizeof(rush.each));
     }
+    const bool better = medal > boss_rush_record.medal;
+    if (better)
+        boss_rush_record.medal = medal;
+    if ((best || better) && boss_rush_finished)
+        boss_rush_finished();
 
     set_party(stage_now());
-    battle_show_scene(0);
+    battle_show_scene(over ? stage_now()->group : 0);
     redirect_show_hppp_windows();
-    change_music(MUSIC_YOU_WON3);
+    change_music(over ? MUSIC_SETUP_SCREEN : MUSIC_YOU_WON3);
 
     create_window(WINDOW_FILE_SELECT_MAIN);
-    set_window_title(WINDOW_FILE_SELECT_MAIN, courses[boss_rush_active - 1].info.name, -1);
+    set_window_title(WINDOW_FILE_SELECT_MAIN, boss_rush_course(boss_rush_active)->name, -1);
     set_instant_printing();
-    print_time(best ? "New best time!  " : "Your time  ", rush.frames, 0, 0);
-    if (before)
-        print_time(best ? "Before  " : "Best time  ", before, 0, 1);
-    set_focus_text_cursor(before ? 16 : 0, 1);
-    if (rush.losses) {
-        char text[24];
-        snprintf(text, sizeof(text), "Fights lost: %d", rush.losses);
+    char text[48];
+    if (over) {
+        snprintf(text, sizeof(text), "Boss %d of %d was too strong", rush.fight + 1, fights());
+        set_focus_text_cursor(0, 0);
         print_string(text);
+        print_time("Your time  ", rush.frames, 0, 1);
     } else {
-        print_string("Not one fight lost!");
+        print_time(best ? "New best time!  " : "Your time  ", rush.frames, 0, 0);
+        set_focus_text_cursor(18, 0);
+        print_string(medals[medal]);
+        if (before)
+            print_time(best ? "Before  " : "Best time  ", before, 0, 1);
+        snprintf(text, sizeof(text), "Fights lost: %d", rush.losses);
+        set_focus_text_cursor(before ? 18 : 0, 1);
+        if (!survival() && (fights() > 1 || rush.losses))
+            print_string(rush.losses ? text : "No fight lost!");
     }
-    return ask("Play again", "Main menu", 2);
+    return ask("Play again", "Main menu", 11, 2);
 }
 
 static void leave(void) {
@@ -664,6 +888,9 @@ StepResult boss_rush_step(void) {
             rush.losses = 0;
             rush.lost = false;
             rush.frames = 0;
+            memset(rush.each, 0, sizeof(rush.each));
+            set_order();
+            survival_start();
             rush.phase = RUSH_NEXT;
             continue;
 
@@ -686,12 +913,15 @@ StepResult boss_rush_step(void) {
 
         case RUSH_FOUGHT:
             rush.frames += core.play_timer - rush.started;
+            rush.each[rush.order[rush.fight]] += core.play_timer - rush.started;
             rush.lost = mode_child_result() != 0;
             if (rush.lost)
                 rush.losses++;
-            else if (rush.fight + 1 < courses[boss_rush_active - 1].info.fights)
+            else
+                survival_keep(stage_now());
+            if (!rush.lost && rush.fight + 1 < fights())
                 rush.fight++;
-            else {
+            else if (!rush.lost || survival()) {
                 rush.phase = RUSH_RESULTS;
                 continue;
             }

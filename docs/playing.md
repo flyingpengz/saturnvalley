@@ -249,7 +249,7 @@ that adventure. To leave one, use **F1 > More > Change game**.
 ### Boss rush
 
 **Extra Modes > Boss rush** on the main menu skips the story and goes from one boss straight to the next.
-Pick EarthBound or Redux, then one of five rushes:
+Five rushes are in the list:
 
 | Rush | Fights |
 | --- | --- |
@@ -259,13 +259,28 @@ Pick EarthBound or Redux, then one of five rushes:
 | Sanctuary guardians | The 8 guardians of Your Sanctuary |
 | Every boss | All 25, in the order of the story |
 
-For each fight you get the party, levels, equipment and items that fit that point of the
-story, with full HP and PP. They are the same for everybody, so times compare. If a boss
+The tabs above them set the rules. Left and right, a click or the shoulder buttons change the tab:
+
+- **Normal**: full HP and PP, and fresh items, for each fight. If you lose, you can try the
+  same boss again, but the time you spent still counts.
+- **Survival**: no healing between fights, and one set of items for the whole rush. HP, PP,
+  knocked out friends and most ailments stay as the last fight left them. The first fight you lose ends it.
+- **Hard**: a normal rush against the stronger enemies of **Hard mode** in F1 > Enhancements. Giygas stays the same.
+- **Shuffled**: a normal rush in a new order every time. Giygas always comes last.
+
+**Pick one boss** lets you practice any of the 25 on its own, with the normal rules. The name beside it
+is the game, EarthBound or Redux: select it to change it.
+
+For each fight you get the party, levels and equipment that fit that point of the
+story. They are the same for everybody, so times compare. If a boss
 can only be beaten with something special, somebody carries it: look through the Goods.
 
 The clock runs only while you fight, so take a break between two bosses whenever you like.
-If you lose, you can try the same boss again, but the time you spent still counts. The best time
-of each rush is kept for each game and shown beside it.
+After each boss you see how far you are ahead of your best run or behind it, counting the same bosses.
+
+Finishing a rush earns a bronze medal. Losing no fight or staying within the gold time makes it silver, and doing both makes it
+gold. The gold time is below the list. The best time and medal are kept for each rush,
+each tab and each game, and don't have to come from the same run. F1's own Hard mode setting changes nothing here.
 
 A rush never touches your own games: it doesn't save, and the bosses you beat don't count
 in the Museum's enemy book. There are no save files, quick saves, rewind, cheats or
@@ -386,8 +401,8 @@ own: hold Y (keyboard V), or Left Shift or the left trigger, to run, and A talks
 
 - **Hard mode** gives enemies 40% more HP, 20% more offense and 15% more defense and
   speed, and half the money. EXP stays the same. It starts with the next battle, and you
-  can turn it on or off whenever you like. The last battle and
-  [Boss rush](#boss-rush) stay as they are.
+  can turn it on or off whenever you like. The last battle stays as it is, and
+  [Boss rush](#boss-rush) has a tab of its own for it.
 - **Run button** defaults to Off. Choose Hold or Toggle in F1 > Controls.
   Use Left Shift or the left trigger. Toggle keeps you running
   until the next press. The game remembers the setting between sessions.

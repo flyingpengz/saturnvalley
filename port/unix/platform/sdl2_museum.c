@@ -159,17 +159,21 @@ static bool enemy_picture(int id, MuseumPicture *out) {
     return true;
 }
 
+MuseumKind museum_sprite_kind(int id, bool redux) {
+    char name[NAME_SIZE];
+    return LISTED(id, party_sprites) ? MUSEUM_PARTY : LISTED(id, creature_sprites) ? MUSEUM_CREATURES :
+           !museum_sprite_name(id, redux, name) || LISTED(id, object_sprites) ? MUSEUM_OBJECTS : MUSEUM_PEOPLE;
+}
+
 static void load_characters(bool redux) {
     static MuseumPicture picture;
     for (int id = 1; id < sprite_grouping_ptr_count; id++) {
         if (!character_picture(id, 2, 0, &picture) || blank(&picture))
             continue;
         char name[NAME_SIZE];
-        const bool captioned = museum_sprite_name(id, redux, name);
-        if (!captioned)
+        if (!museum_sprite_name(id, redux, name))
             SDL_snprintf(name, sizeof(name), "Sprite %d", id);
-        add(LISTED(id, party_sprites) ? MUSEUM_PARTY : LISTED(id, creature_sprites) ? MUSEUM_CREATURES :
-            !captioned || LISTED(id, object_sprites) ? MUSEUM_OBJECTS : MUSEUM_PEOPLE, id, name);
+        add(museum_sprite_kind(id, redux), id, name);
     }
 }
 
@@ -373,6 +377,25 @@ bool museum_enemy(int index, MuseumEnemy *out) {
         SDL_strlcat(out->weak, psi[i].name, sizeof(out->weak));
     }
     return true;
+}
+
+bool museum_fight(int group, char *name, MuseumPicture *out) {
+    const uint8_t *pointers = ASSET_DATA(ASSET_DATA_BTL_ENTRY_PTR_TABLE_BIN);
+    const uint8_t *groups = ASSET_DATA(ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN);
+    int count;
+    const EnemyData *enemies = enemy_table(&count);
+    if (!pointers || !groups || !enemies || (size_t)group * 8 + 8 > ASSET_SIZE(ASSET_DATA_BTL_ENTRY_PTR_TABLE_BIN))
+        return false;
+    pointers += group * 8;
+    const size_t at = (read_u16_le(pointers) | (uint32_t)read_u16_le(pointers + 2) << 16) - ENEMY_BATTLE_GROUPS_ROM_BASE;
+    if (at + 3 > ASSET_SIZE(ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN))
+        return false;
+    const int id = read_u16_le(groups + at + 1);
+    if (id >= count)
+        return false;
+    read_text(enemies[id].name, ENEMY_NAME_SIZE, name);
+    replace_all(name, "|", "Ness");
+    return enemy_picture(id, out);
 }
 
 bool museum_picture(MuseumKind kind, int index, int facing, int step, MuseumPicture *out) {
