@@ -738,11 +738,7 @@ static int16_t initialize_pathfinding_for_entities(
                                (size_t)state->radius_y * state->radius_x);
     for (int16_t row = 0; row < (int16_t)state->radius_y; row++) {
         for (int16_t col = 0; col < (int16_t)state->radius_x; col++) {
-            /* Wrap coordinates to 64×64 tile grid */
-            int16_t tile_x = (col + origin_x) & 0x3F;
-            int16_t tile_y = (row + origin_y) & 0x3F;
-            int grid_idx = tile_y * 64 + tile_x;
-            uint8_t flags = ml.loaded_collision_tiles[grid_idx] & 0xC0;
+            uint8_t flags = collision_tile((int16_t)(col + origin_x), (int16_t)(row + origin_y)) & 0xC0;
 
             if (flags != 0)
                 *grid = PATH_CELL_WALL;   /* -3: impassable */
