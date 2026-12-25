@@ -796,6 +796,10 @@ void battle_reset_post_battle_stats(void);
 /* BOSS_BATTLE_CHECK: Returns 0 if any conscious enemy is a boss, 1 otherwise. */
 uint16_t battle_boss_battle_check(void);
 
+/* Show a battle group's scene without its battle: background, enemies and party,
+ * with no music and no windows yet. Group 0 is the file select's background. */
+void battle_show_scene(uint16_t group);
+
 /* RETURN_BATTLE_ATTACKER_ADDRESS: Returns pointer to battle_attacker_name buffer. */
 char *return_battle_attacker_address(void);
 

@@ -502,5 +502,3 @@ void random_open(bool redux_ready) {
     } else random_setup_styles(0, randoms.next.style);
 }
 } // namespace
-
-const char *menu_random_code(void) { return randoms.start[0] ? randoms.start : nullptr; }

@@ -1,6 +1,7 @@
 #include "platform/platform.h"
 #include "sdl2_profile.h"
 #include "sdl2_randomizer.h"
+#include "game/boss_rush.h"
 #include "sdl2_video.h"
 #include "sdl2_effects.h"
 #include "sdl2_audio.h"
@@ -584,7 +585,7 @@ bool platform_video_init(void) {
     SDL_snprintf(title, sizeof(title), "%s%s%s",
                  game_variant != GAME_REDUX ? "EarthBound" :
                  profile_redux_native() ? "MaternalBound Redux" : "MaternalBound Redux Preview - EarthBound story",
-                 randomizer_active() ? " - Randomizer " : "", randomizer_active_code());
+                 randomizer_active() ? " - Randomizer " : boss_rush_active ? " - Boss rush" : "", randomizer_active_code());
     window = SDL_CreateWindow(
         title,
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,

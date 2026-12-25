@@ -99,7 +99,7 @@ def pages(folder, game, shots):
     def shot(name):
         return ["wait 40", f"shot {shots}/{game}-{name}.bmp", "wait 3"] if shots else []
 
-    steps = ["wait 3", "size 1024 896", *key("Down"), *key("Right") * 2, *key("Return")]
+    steps = ["wait 3", "size 1024 896", *key("Down"), *key("Right"), *key("Return")]
     if game == "redux":
         steps += [*key("Up"), *key("Up"), *key("Return"), *key("Down"), *key("Down")]
     steps += [*shot("museum"), *key("Down") * 5, *key("Return"), "state", *key("Return"), "state"]  # 0 is not beaten

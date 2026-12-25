@@ -16,6 +16,7 @@
 #include "platform/platform.h"
 #include "snes/ppu.h"
 #include "snes/dma.h"
+#include "game/boss_rush.h"
 #include "game/ancient_cave.h"
 #include "game/cheats.h"
 #include "game/game_state.h"
@@ -634,6 +635,8 @@ void host_process_frame(void) {
 
 /* Request a torn-safe capture at the next root-loop boundary. See game_main.h. */
 void host_request_capture(void) {
+    if (boss_rush_active)
+        return; /* one sitting, with a clock running */
     /* A save outranks a pending load: the load has not touched anything yet (it
      * applies only at the boundary), and a power-off that lands during an F7 unwind
      * must save the running game rather than load over it and report COMMITTED to
@@ -651,6 +654,8 @@ void host_request_capture(void) {
 
 /* Request a savestate restore at the next root-loop boundary. See game_main.h. */
 void host_request_load(void) {
+    if (boss_rush_active)
+        return;
     if (g_pending_root_action != ROOT_ACTION_NONE && g_pending_root_action != ROOT_ACTION_REWIND)
         return; /* already pending — keep the original action + unwind budget */
     g_pending_root_action = ROOT_ACTION_LOAD;
@@ -1452,6 +1457,8 @@ StepResult mode_step_overworld(ModeState *mst) {
              * init and pushes nothing. If a child was pushed, yield so it runs and
              * resume at OWP_BOOT_AWAIT on its pop; otherwise (skip-intro) flow
              * straight into overworld_boot() with no yield. */
+            if (boss_rush_active)
+                return boss_rush_step(); /* never leaves this phase */
             boot_begin();
             st->phase = OWP_BOOT_AWAIT;
             if (g_mode_stack.depth > 1)

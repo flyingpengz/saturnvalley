@@ -114,6 +114,33 @@ static uint8_t dont_care_char(int category, int index, int i) {
     return get_dont_care_name(0, 0)[off];
 }
 
+static void fill_default_names(void) {
+    /* Set default names for any empty slots (first name in each group).
+     * Names are already EB-encoded in the ROM data — copy directly. */
+    for (int c = 0; c < 4; c++) {
+        if (party_characters[c].name[0] == 0)
+            set_character_name(c, get_dont_care_name(c, 0));
+    }
+    if (game_state.pet_name[0] == 0) {
+        const uint8_t *eb_src = get_dont_care_name(4, 0);
+        for (int j = 0; j < 6 && eb_src[j] != 0; j++)
+            game_state.pet_name[j] = eb_src[j];
+    }
+    if (game_state.favourite_food[0] == 0)
+        set_favorite_food(get_dont_care_name(5, 0));
+    if (game_state.favourite_thing[4] == 0) {
+        const uint8_t *eb_src = get_dont_care_name(6, 0);
+        for (int j = 0; j < 6 && eb_src[j] != 0; j++)
+            game_state.favourite_thing[4 + j] = eb_src[j];
+    }
+
+    /* Set "PSI " prefix on favourite_thing */
+    game_state.favourite_thing[0] = ascii_to_eb_char('P');
+    game_state.favourite_thing[1] = ascii_to_eb_char(redux_pk_names() ? 'P' : 'S');
+    game_state.favourite_thing[2] = ascii_to_eb_char(redux_pk_names() ? 'K' : 'I');
+    game_state.favourite_thing[3] = ascii_to_eb_char(' ');
+}
+
 /* See file_select.h. Mirrors a cold load: null the (un-sectioned) asset caches,
  * then confirm a consumer entry (get_dont_care_name) and the resolver re-resolve
  * all four. */
@@ -1953,30 +1980,7 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
             continue;
 
         case NGN_CONFIRM_BUILD: {
-            /* Set default names for any empty slots (first name in each group).
-             * Names are already EB-encoded in the ROM data — copy directly. */
-            for (int c = 0; c < 4; c++) {
-                if (party_characters[c].name[0] == 0)
-                    set_character_name(c, get_dont_care_name(c, 0));
-            }
-            if (game_state.pet_name[0] == 0) {
-                const uint8_t *eb_src = get_dont_care_name(4, 0);
-                for (int j = 0; j < 6 && eb_src[j] != 0; j++)
-                    game_state.pet_name[j] = eb_src[j];
-            }
-            if (game_state.favourite_food[0] == 0)
-                set_favorite_food(get_dont_care_name(5, 0));
-            if (game_state.favourite_thing[4] == 0) {
-                const uint8_t *eb_src = get_dont_care_name(6, 0);
-                for (int j = 0; j < 6 && eb_src[j] != 0; j++)
-                    game_state.favourite_thing[4 + j] = eb_src[j];
-            }
-
-            /* Set "PSI " prefix on favourite_thing */
-            game_state.favourite_thing[0] = ascii_to_eb_char('P');
-            game_state.favourite_thing[1] = ascii_to_eb_char(redux_pk_names() ? 'P' : 'S');
-            game_state.favourite_thing[2] = ascii_to_eb_char(redux_pk_names() ? 'K' : 'I');
-            game_state.favourite_thing[3] = ascii_to_eb_char(' ');
+            fill_default_names();
 
             /* Show confirmation (CLOSE_ALL_WINDOWS, SET_INSTANT_PRINTING, then
              * confirmation windows). All naming entities are already
@@ -2234,15 +2238,7 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
  * Main file select loop.
  * Ported from FILE_SELECT_INIT + RUN_FILE_MENU in assembly.
  */
-/* @FINALIZE_AND_START (file_select_menu_loop.asm:662-689), shared by Continue
- * and New Game: item transformations, the HP-meter rolling speed from
- * HP_METER_SPEEDS, SELECTED_TEXT_SPEED (the per-letter delay), TEXT_SPEED_BASED_WAIT,
- * then DISPLAY_TEXT_PTR MSG_SYS_GAME_START_INIT (which clears
- * FLG_HOTEL_PAPERBOY_APPEAR, so a save made after a hotel night loads with the
- * plain hotel music). The caller has already closed all windows. */
-static void fm_finalize_and_start(void) {
-    init_all_item_transformations();
-
+static void apply_text_speed(void) {
     ensure_file_select_assets();
     int idx = (game_state.text_speed & 0xFF) - 1;
     if (idx < 0) idx = 0;
@@ -2256,6 +2252,32 @@ static void fm_finalize_and_start(void) {
         dt.text_speed_based_wait = 0;
     else
         dt.text_speed_based_wait = (uint16_t)((game_state.text_speed & 0xFF) * 30);
+}
+
+void new_game_defaults(void) {
+    fill_default_names();
+    for (size_t k = 4; k < sizeof(game_state.favourite_thing) - 1; k++) {
+        if (game_state.favourite_thing[k] == 0) {
+            game_state.favourite_thing[k] = 0x50; /* CHAR::SPACE, as a new game has it */
+            break;
+        }
+    }
+    game_state.text_speed = 1;    /* Fast */
+    game_state.sound_setting = 1; /* Stereo */
+    game_state.text_flavour = 1;  /* Plain */
+    game_state.unknownC3 = 1;
+    apply_text_speed();
+}
+
+/* @FINALIZE_AND_START (file_select_menu_loop.asm:662-689), shared by Continue
+ * and New Game: item transformations, the HP-meter rolling speed from
+ * HP_METER_SPEEDS, SELECTED_TEXT_SPEED (the per-letter delay), TEXT_SPEED_BASED_WAIT,
+ * then DISPLAY_TEXT_PTR MSG_SYS_GAME_START_INIT (which clears
+ * FLG_HOTEL_PAPERBOY_APPEAR, so a save made after a hotel night loads with the
+ * plain hotel music). The caller has already closed all windows. */
+static void fm_finalize_and_start(void) {
+    init_all_item_transformations();
+    apply_text_speed();
 
     display_text_from_addr_inline(MSG_SYS_GAME_START_INIT);
 }

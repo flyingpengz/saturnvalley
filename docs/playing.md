@@ -113,9 +113,10 @@ automatically from your original EarthBound ROM, with no Redux download or
 patch import. Move with the arrow keys and press
 Enter, use the controller D-pad or stick and A, or click an entry.
 
-The two games sit side by side, with one bar under them for everything else.
-**Compare** shows how the games differ. **Randomizer** shuffles either of them, see
-[below](#randomizer). **Museum** shows the characters, objects and battle art of
+The two games sit side by side with **Extra Modes**, and one bar under them has everything
+else. Extra Modes holds the [Randomizer](#randomizer), which shuffles either game, and
+[Boss rush](#boss-rush), where you fight the bosses back to back.
+**Compare** shows how the games differ. **Museum** shows the characters, objects and battle art of
 both games and plays their music.
 
 The Museum's **Enemy book** starts out full of shadows. Beat an enemy and its page opens, with
@@ -222,6 +223,31 @@ touched. Settings and mods are shared with it. After your first in-game save, th
 adventure is listed under **Randomizer**, last played first. Its files are in `random`
 in that game's settings folder. Delete the folder named after a code to remove
 that adventure. To leave one, use **F1 > More > Change game**.
+
+### Boss rush
+
+**Extra Modes > Boss rush** on the main menu skips the story and goes from one boss straight to the next.
+Pick EarthBound or Redux, then one of five rushes:
+
+| Rush | Fights |
+| --- | --- |
+| Early bosses | 9, from Frank to Master Belch |
+| Middle bosses | 8, from the Sprout to Thunder and Storm |
+| Late bosses | 8, from the Kraken to Giygas |
+| Sanctuary guardians | The 8 guardians of Your Sanctuary |
+| Every boss | All 25, in the order of the story |
+
+For each fight you get the party, levels, equipment and items that fit that point of the
+story, with full HP and PP. They are the same for everybody, so times compare. If a boss
+can only be beaten with something special, somebody carries it: look through the Goods.
+
+The clock runs only while you fight, so take a break between two bosses whenever you like.
+If you lose, you can try the same boss again, but the time you spent still counts. The best time
+of each rush is kept for each game and shown beside it.
+
+A rush never touches your own games: it doesn't save, and the bosses you beat don't count
+in the Museum's enemy book. There are no save files, quick saves, rewind, cheats or
+achievements in it, and closing the game ends it.
 
 ### Built-in Redux setup
 
