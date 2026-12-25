@@ -13,12 +13,14 @@ bool bindings_load_line(const char *section, const char *key, const char *value)
     return false;
 }
 void bindings_save(FILE *file) { (void)file; }
+void bindings_load_done(void) {}
 
 /* The only optional gameplay changes the Enhancements and Controls tabs offer. */
 static const SettingId kept[] = {
     SETTING_RUN_BUTTON, SETTING_FASTER_TEXT, SETTING_CONTEXT_ACTION, SETTING_SKIP_REMINDER_CALLS,
     SETTING_FINISH_TEXT, SETTING_PAUSE_WHEN_AWAY, SETTING_ENDLESS_RUN,
     SETTING_FASTER_DOORS, SETTING_HIDE_BARS, SETTING_ORIGINAL_TITLE, SETTING_RUN_SPEED,
+    SETTING_HARD_MODE,
 };
 #define KEPT (sizeof(kept) / sizeof(kept[0]))
 
@@ -39,13 +41,13 @@ int main(void) {
     if (fd < 0 || close(fd) != 0)
         return 1;
 
-    /* Exactly these and Start pauses (on) are there. These and every cheat start off. */
+    /* Exactly these, Start pauses and Rewind (both on) are there. These and every cheat start off. */
     size_t shown = 0;
     for (int i = 0; i < SETTING_COUNT; ++i) {
         const SettingInfo *info = settings_info((SettingId)i);
         if (info->tab && strcmp(info->tab, "Cheats") == 0)
             assert(info->def == 0);
-        if (i != SETTING_START_PAUSE && info->tab && strncmp(info->key, "gameplay.", 9) == 0) {
+        if (i != SETTING_START_PAUSE && i != SETTING_REWIND && info->tab && strncmp(info->key, "gameplay.", 9) == 0) {
             bool listed = false;
             for (size_t k = 0; k < KEPT; ++k)
                 listed |= kept[k] == (SettingId)i;
@@ -63,13 +65,14 @@ int main(void) {
         assert(file);
         fprintf(file, "[gameplay]\nrun_button=%u\nfaster_text=%u\ncontext_action=%u\n"
                       "skip_reminder_calls=%u\nfinish_text=%u\npause_when_away=%u\n"
-                      "endless_run=%u\nfaster_doors=%u\nhide_bars=%u\noriginal_title=%u\nrun_speed=%u\n"
+                      "endless_run=%u\nfaster_doors=%u\nhide_bars=%u\noriginal_title=%u\nrun_speed=%u\nhard_mode=%u\n"
                       "equip_goods=1\nexpanded_travel=1\n"
                       "battle_sprites=1\nspeaker_names=1\ndefender_guts=1\n"
                       "enemy_crying=1\nbrain_stone=1\n",
                 mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1,
                 (mask >> 4) & 1, (mask >> 5) & 1, (mask >> 6) & 1,
-                (mask >> 7) & 1, (mask >> 8) & 1, (mask >> 9) & 1, (mask >> 10) & 1);
+                (mask >> 7) & 1, (mask >> 8) & 1, (mask >> 9) & 1, (mask >> 10) & 1,
+                (mask >> 11) & 1);
         fclose(file);
         settings_reset_defaults();
         load();

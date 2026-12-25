@@ -2271,7 +2271,9 @@ static StepResult sm_handle_input(WindowInfo *w, SelectionMenuState *st, bool *h
         if (dt.enable_word_wrap == 0)
             apply_window_text_attributes();
         else if (dt.allow_text_overflow == 1) {
-            if (win.current_focus_window == WINDOW_FILE_SELECT_MAIN)
+            /* New Game Plus has the second row of the file menu to itself */
+            if (win.current_focus_window == WINDOW_FILE_SELECT_MAIN
+                || (win.current_focus_window == WINDOW_FILE_SELECT_MENU && sel->text_y != 0))
                 apply_window_text_attributes();
             else
                 set_file_select_text_highlight(game_variant == GAME_REDUX ? (uint16_t)-1 : 4, true, sel->label);

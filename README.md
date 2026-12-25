@@ -45,6 +45,8 @@ first time you start. No ROM is included.
   in either game, each as much as you like, and share a code so a friend can play
   the same adventure. The **Ancient Cave** turns the whole map into one maze.
   Ness and his friends can look like any of hundreds of other characters.
+- **New Game Plus and hard mode.** Start over with your levels, your items or both
+  against stronger enemies, or make any game harder.
 - **Museum.** Browse the characters, objects and battle art of both games, and
   play their music.
 - **Optional extras.** A run button, faster text, fast-forward, one-button talk

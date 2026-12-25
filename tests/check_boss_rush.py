@@ -133,6 +133,10 @@ class Rush:
     def check(self):
         self.bosses = []
         shown, _ = self.start()
+        # Hard mode is not for a rush, or best times would not compare
+        look = [f"enemy {enemy}" for enemy in (1, 37, 55)]
+        normal, hard = self.do(*look), self.do("setting gameplay.hard_mode 1", "wait 5", *look)
+        assert normal.count("ENEMY") == 3 and normal in hard, f"{self.name}: {normal}, with hard mode {hard}"
         if self.course == 1:
             again = self.fight(lose=True)
             assert "[Boss 1 of 9]" in again and "[Try again]" in again, f"{self.name}: lost, then {again}"

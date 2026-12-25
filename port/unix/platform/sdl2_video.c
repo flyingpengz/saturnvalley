@@ -15,6 +15,7 @@
 #include "core/viewport.h"
 #include "core/rewind.h"
 #include "game/cheats.h"
+#include "game/difficulty.h"
 #include "game/smooth_camera.h"
 #include "game/qol.h"
 #include "snes/ppu.h"
@@ -568,6 +569,7 @@ bool platform_video_init(void) {
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
     qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
+    hard_mode = settings_get(SETTING_HARD_MODE) != 0;
     qol_run_speed = settings_run_percent();
     apply_cheats();
     rewind_set_enabled(settings_get(SETTING_REWIND) != 0);
@@ -1035,6 +1037,10 @@ void platform_video_apply_setting(int id) {
     }
     if (id == SETTING_FASTER_DOORS) {
         qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
+        return;
+    }
+    if (id == SETTING_HARD_MODE) {
+        hard_mode = settings_get(SETTING_HARD_MODE) != 0;
         return;
     }
     if (id == SETTING_HIDE_BARS) {

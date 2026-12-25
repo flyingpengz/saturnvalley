@@ -297,6 +297,9 @@ bool save_game(int slot);
 bool load_game(int slot);
 bool erase_save(int slot);
 bool copy_save(int to, int from); /* 0-based slots; COPY_SAVE */
+/* Port extra: note in a slot that its story is finished (game/difficulty.h) and
+ * change nothing else. Only if the slot holds an earlier point of the game in play. */
+void save_mark_finished(int slot, uint32_t store);
 /* CHECK_SRAM_INTEGRITY: boot-time version/signature/checksum check and repair. */
 void check_sram_integrity(void);
 /* CORRUPTION_CHECK_RESULTS: bit N set = slot N's 2 copies were both bad at boot

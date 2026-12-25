@@ -85,6 +85,8 @@
  *   music [N]        print the current song / play song N (0-191; 0 stops)
  *   rng [A B]        print / set the game RNG state (rng_state.a/.b, the
  *                    asm's RAND_A/RAND_B), for seeding port vs emu runs
+ *   enemy ID         print an enemy's stats as they are now, with hard mode and
+ *                    New Game Plus counted in
  *   ehp ENEMY N      in a battle, set enemy [ENEMY]'s HP and HP target
  *   hpt              print each party member's HP/PP rolling targets, exp,
  *                    and the bank balance
@@ -170,6 +172,7 @@
 #include "entity/entity.h"
 #include "game/audio.h"
 #include "game/battle.h"
+#include "game/difficulty.h"
 #include "game/display_text.h"
 #include "game/fade.h"
 #include "game/display_text_internal.h"
@@ -1400,6 +1403,14 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             poke_hp(c, (uint16_t)v2);
         else if (c)
             poke_pp(c, (uint16_t)v2);
+    } else if (strcmp(cmd, "enemy") == 0) {
+        if (nv < 1 || v1 < 0 || v1 > 230) {
+            script_error("usage: enemy ID (0-230)%s", "");
+        } else {
+            const EnemyData *e = &enemy_config_table[v1];
+            printf("ENEMY %d level=%u hp=%u offense=%u defense=%u speed=%u exp=%u money=%u plus=%d\n", v1, e->level, e->hp,
+                   e->offense & 0xFF, e->defense & 0xFF, e->speed, (unsigned)e->exp, e->money, new_game_plus());
+        }
     } else if (strcmp(cmd, "ehp") == 0) {
         /* ENEMIES index (battler slot - FIRST_ENEMY_INDEX): set hp and hp_target */
         int slot = FIRST_ENEMY_INDEX + v1;

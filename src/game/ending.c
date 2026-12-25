@@ -10,6 +10,7 @@
 #include "game/text.h"
 #include "game/game_state.h"
 #include "game/battle.h"
+#include "game/difficulty.h"
 #include "game/fade.h"
 #include "game/flyover.h"
 #include "game/map_loader.h"
@@ -1398,6 +1399,7 @@ StepResult mode_step_ending(ModeState *st) {
         /* ------------------- credits (play_credits) ------------------- */
         case EN_CR_SETUP: {
             ensure_ending_credits_assets();
+            story_finish(); /* before the credits use ert.buffer */
 
             ow.disabled_transitions = 1;
             initialize_credits_scene();

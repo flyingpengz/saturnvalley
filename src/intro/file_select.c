@@ -1,5 +1,6 @@
 #include "intro/file_select.h"
 #include "game/ancient_cave.h"
+#include "game/difficulty.h"
 #include "game/window.h"
 #include "game/text.h"
 #include "game/game_state.h"
@@ -284,7 +285,9 @@ static void fs_add_slot_menu_items(void) {
         if (occupied) {
             buf[1] = EB_CHAR_COLON;
             buf[2] = EB_CHAR_SPACE;
-            character_name(0, &buf[3]);
+            int length = character_name(0, &buf[3]);
+            if (new_game_plus())
+                buf[3 + length] = ascii_to_eb_char('+');
             save_files_present[slot] = 1;
             /* file_select_menu.asm:65-70: the high byte carries the slot's
              * text_flavour for PREVIEW_WINDOW_FLAVOUR_HIBYTE. */
@@ -373,6 +376,13 @@ static int fm_file_select_build(void) {
 static int fm_submenu_build(void) {
     WindowInfo *w = create_window(WINDOW_FILE_SELECT_MENU);
     if (!w) return 0;
+    /* A second row, for New Game Plus */
+    const bool plus = story_finished() && !ancient_cave_active;
+    const uint16_t height = plus ? 6 : 4;
+    if (w->height != height) {
+        w->height = height;
+        w = create_window(WINDOW_FILE_SELECT_MENU); /* again, for its text to fit */
+    }
 
     /* Horizontal layout matching assembly (C1F07E): all at text_y=0 */
     FS_ADD_MENU_ITEM(CONTINUE, 1, 0, 0);
@@ -388,6 +398,8 @@ static int fm_submenu_build(void) {
 
     FS_ADD_MENU_ITEM(DELETE, 3, 10, 0);
     FS_ADD_MENU_ITEM(SET_UP, 4, 15, 0);
+    if (plus)
+        add_menu_item("New Game Plus", 5, 0, 1);
 
     /* Assembly (show_file_select_menu.asm:58-62): PRINT_MENU_ITEMS, then (US
      * only) ENABLE_WORD_WRAP = $FF, then SELECTION_MENU directly — no
@@ -420,12 +432,76 @@ static void fm_copy_dialog_build(void) {
     uint16_t row = 1;
     for (int i = 0; i < SAVE_COUNT; i++) {
         if (save_files_present[i]) continue;
-        char label[3] = { (char)('1' + i), ':', '\0' };  /* CHAR::ONE + slot, CHAR::COLON */
+        char label[] = "File 1";
+            label[5] = (char)('1' + i);  /* CHAR::ONE + slot, CHAR::COLON */
         add_menu_item(label, (uint16_t)(i + 1), 0, row);
         if (empty != 1) row++;
     }
 
     print_menu_items();
+}
+
+/* ---- New Game Plus (port extra, see game/difficulty.h) ----
+ * Offered by a slot whose story is over. It asks what to keep and which empty
+ * slot to use. Like any new game, it is first saved when the player saves. */
+
+/* More steps of FileMenuPhase. They are here because a change to a type in
+ * mode_stack.h makes every older save state refuse to load. */
+enum {
+    FM_PLUS_KEEP_RESULT = FM_START + 1, /* what to keep -> which slot */
+    FM_PLUS_SLOT_RESULT,                /* the empty slot -> begin, FM_START */
+    FM_PLUS_FULL_RESULT,                /* no empty slot, back to the submenu */
+};
+
+static void fm_plus_keep_build(void) {
+    create_window(WINDOW_FILE_SELECT_DELETE);
+    set_instant_printing();
+    set_focus_text_cursor(0, 0);
+    print_string("What do you want to keep?");
+    add_menu_item("Levels and items", PLUS_LEVELS | PLUS_ITEMS, 0, 1);
+    add_menu_item("Only levels", PLUS_LEVELS, 0, 2);
+    add_menu_item("Only items", PLUS_ITEMS, 0, 3);
+    print_menu_items();
+}
+
+/* False: there is no empty slot, and the window says so. */
+static bool fm_plus_slot_build(void) {
+    int empty = 0;
+    for (int i = 0; i < SAVE_COUNT; i++)
+        empty += !save_files_present[i];
+    create_window(empty == 0 ? WINDOW_FILE_SELECT_DELETE :
+                  empty == 1 ? WINDOW_FILE_SELECT_COPY_1 : WINDOW_FILE_SELECT_COPY_2);
+    set_instant_printing();
+    set_focus_text_cursor(0, 0);
+    if (!empty) {
+        print_string("There is no empty file.");
+        set_focus_text_cursor(0, 1);
+        print_string("Delete one to make room.");
+        add_menu_item("OK", 1, 0, 3);
+    } else {
+        print_string("Start where?");
+        uint16_t row = 1;
+        for (int i = 0; i < SAVE_COUNT; i++) {
+            if (save_files_present[i]) continue;
+            char label[] = "File 1";
+            label[5] = (char)('1' + i);
+            add_menu_item(label, (uint16_t)(i + 1), 0, row++);
+        }
+    }
+    print_menu_items();
+    return empty != 0;
+}
+
+static void begin_new_game(void);
+
+/* From the finished game in play into empty slot `slot` (1-based). */
+static void fm_plus_begin(unsigned kept, uint16_t slot) {
+    const PlusParty *party = plus_pack(kept);
+    current_save_slot = (uint8_t)slot;
+    load_game(slot - 1);
+    plus_names(party);
+    begin_new_game();
+    plus_unpack(party);
 }
 
 /*
@@ -1822,6 +1898,105 @@ static int ng_max_len(int i) {
  * while X <= 179 (LDA #180; CLC; SBC X; BRANCHGTS). */
 #define NGN_CONFIRM_FRAMES 180
 
+/* NGN_FINALIZE: initialise the new game (synchronous). New Game Plus starts here
+ * too, with the names it brings along already in place. */
+static void begin_new_game(void) {
+    /* Clear map entities after animation (assembly line 498) */
+    clear_map_entities();
+
+    /* Initialize character stats from INITIAL_STATS (asm/data/initial_stats.asm).
+     * Assembly: file_select_menu_loop.asm lines 501-576.
+     * For each character:
+     *   1. RESET_CHAR_LEVEL_ONE(char_id, level, 0) — sets base stats and levels up
+     *   2. GAIN_EXP if initial EXP > 0
+     *   3. Copy max HP/PP → current (sync after level-ups)
+     *   4. Clear items and set from INITIAL_STATS */
+
+    /* Initialize all 4 characters from INITIAL_STATS ROM data.
+     * Per-entry layout: coords(4), money(2), level(2), EXP(2), items(10) = 20 bytes. */
+    for (int c = 0; c < 4; c++) {
+        const uint8_t *entry = initial_stats_data + c * INITIAL_STATS_ENTRY_SIZE;
+        uint16_t level = read_u16_le(entry + 6);
+        uint16_t exp = read_u16_le(entry + 8);
+
+        reset_char_level_one(c + 1, level, 0);
+        if (exp > 0) gain_exp(0, c + 1, exp);
+
+        memset(party_characters[c].items, ITEM_NONE, sizeof(party_characters[c].items));
+        for (int j = 0; j < 10; j++) {
+            uint8_t item = entry[10 + j];
+            if (item != 0) party_characters[c].items[j] = item;
+        }
+        /* file_select_menu_loop.asm:577-579 */
+        party_characters[c].hp_pp_window_options = 0x0400;
+    }
+
+    /* Sync current HP/PP = max for all characters (assembly lines 538-555) */
+    for (int i = 0; i < 4; i++) {
+        party_characters[i].current_hp = party_characters[i].max_hp;
+        party_characters[i].current_hp_target = party_characters[i].max_hp;
+        party_characters[i].current_pp = party_characters[i].max_pp;
+        party_characters[i].current_pp_target = party_characters[i].max_pp;
+    }
+
+    /* Ness's starting money from INITIAL_STATS[0] */
+    game_state.money_carried = read_u16_le(initial_stats_data + 4);
+    /* The party stays empty: the prologue script (MSG_EVT0_PROLOGUE_METEORITE_FALL)
+     * adds Ness. */
+
+    /* Set starting position from INITIAL_STATS[0]::coords × 8
+       (file_select_menu_loop.asm lines 593-603 → PLACE_LEADER_AT_POSITION) */
+    {
+        uint16_t start_x = read_u16_le(initial_stats_data + 0);
+        uint16_t start_y = read_u16_le(initial_stats_data + 2);
+        place_leader_at_position(start_x * 8, start_y * 8);
+    }
+
+    /* Assembly lines 604-612: Prepend "PSI " to favourite_thing.
+       The naming screen fills favourite_thing+4 onward; we set the prefix here. */
+    game_state.favourite_thing[0] = 0x80; /* CHAR::P */
+    game_state.favourite_thing[1] = redux_pk_names() ? 0x80 : 0x83; /* CHAR::S_ (P in Redux) */
+    game_state.favourite_thing[2] = redux_pk_names() ? 0x7B : 0x79; /* CHAR::I (K in Redux) */
+    game_state.favourite_thing[3] = 0x50; /* CHAR::SPACE */
+
+    /* Assembly lines 613-641 (US retail): from index 4,
+       turn the first NUL before the last byte into a space, so a 6-letter
+       thing name gets a trailing space at [10] and [11] stays the terminator. */
+    for (size_t k = 4; k < sizeof(game_state.favourite_thing) - 1; k++) {
+        if (game_state.favourite_thing[k] == 0) {
+            game_state.favourite_thing[k] = 0x50; /* CHAR::SPACE */
+            break;
+        }
+    }
+
+    /* Assembly line 644-645: unknownC3 = 1 */
+    game_state.unknownC3 = 1;
+
+    /* Assembly lines 647-650: Save leader position as respawn point */
+    ow.respawn_x = game_state.leader_x_coord;
+    ow.respawn_y = game_state.leader_y_coord;
+
+    /* Assembly line 651: clear any pending NPC/door interactions */
+    reset_queued_interactions();
+
+    if (ancient_cave_active) {
+        ancient_cave_begin();
+    } else {
+        /* Assembly lines 652-654: Move leader to prologue/meteorite scene location */
+        place_leader_at_position(2112, 1768);
+
+        /* Assembly lines 655-656: Freeze entities and queue prologue text.
+         * MSG_EVT0_PROLOGUE_METEORITE_FALL = $C5E70B */
+        freeze_and_queue_text_interaction(MSG_EVT0_PROLOGUE_METEORITE_FALL);
+
+        /* Assembly lines 657-659: Disable monster spawns for prologue */
+        event_flag_set(EVENT_FLAG_MONSTER_OFF);
+
+        /* Assembly lines 660-661: only objects appear until the prologue is over */
+        ow.show_npc_flag = 1;
+    }
+}
+
 /* A WINDOW_TICK_WITHOUT_INSTANT_PRINTING presented as its own frame (RAND, window
  * render, entities advance): the naming steps' window-show beats. */
 static StepResult ngn_present_window_tick(void) {
@@ -2117,102 +2292,7 @@ StepResult mode_step_new_game_naming(ModeState *ms) {
         break; /* NGN_FINALIZE reached: run the synchronous finalize, then POP */
     }
 
-    /* ---- NGN_FINALIZE: initialise the new game (synchronous) ---------------- */
-
-    /* Clear map entities after animation (assembly line 498) */
-    clear_map_entities();
-
-    /* Initialize character stats from INITIAL_STATS (asm/data/initial_stats.asm).
-     * Assembly: file_select_menu_loop.asm lines 501-576.
-     * For each character:
-     *   1. RESET_CHAR_LEVEL_ONE(char_id, level, 0) — sets base stats and levels up
-     *   2. GAIN_EXP if initial EXP > 0
-     *   3. Copy max HP/PP → current (sync after level-ups)
-     *   4. Clear items and set from INITIAL_STATS */
-
-    /* Initialize all 4 characters from INITIAL_STATS ROM data.
-     * Per-entry layout: coords(4), money(2), level(2), EXP(2), items(10) = 20 bytes. */
-    for (int c = 0; c < 4; c++) {
-        const uint8_t *entry = initial_stats_data + c * INITIAL_STATS_ENTRY_SIZE;
-        uint16_t level = read_u16_le(entry + 6);
-        uint16_t exp = read_u16_le(entry + 8);
-
-        reset_char_level_one(c + 1, level, 0);
-        if (exp > 0) gain_exp(0, c + 1, exp);
-
-        memset(party_characters[c].items, ITEM_NONE, sizeof(party_characters[c].items));
-        for (int j = 0; j < 10; j++) {
-            uint8_t item = entry[10 + j];
-            if (item != 0) party_characters[c].items[j] = item;
-        }
-        /* file_select_menu_loop.asm:577-579 */
-        party_characters[c].hp_pp_window_options = 0x0400;
-    }
-
-    /* Sync current HP/PP = max for all characters (assembly lines 538-555) */
-    for (int i = 0; i < 4; i++) {
-        party_characters[i].current_hp = party_characters[i].max_hp;
-        party_characters[i].current_hp_target = party_characters[i].max_hp;
-        party_characters[i].current_pp = party_characters[i].max_pp;
-        party_characters[i].current_pp_target = party_characters[i].max_pp;
-    }
-
-    /* Ness's starting money from INITIAL_STATS[0] */
-    game_state.money_carried = read_u16_le(initial_stats_data + 4);
-    /* The party stays empty: the prologue script (MSG_EVT0_PROLOGUE_METEORITE_FALL)
-     * adds Ness. */
-
-    /* Set starting position from INITIAL_STATS[0]::coords × 8
-       (file_select_menu_loop.asm lines 593-603 → PLACE_LEADER_AT_POSITION) */
-    {
-        uint16_t start_x = read_u16_le(initial_stats_data + 0);
-        uint16_t start_y = read_u16_le(initial_stats_data + 2);
-        place_leader_at_position(start_x * 8, start_y * 8);
-    }
-
-    /* Assembly lines 604-612: Prepend "PSI " to favourite_thing.
-       The naming screen fills favourite_thing+4 onward; we set the prefix here. */
-    game_state.favourite_thing[0] = 0x80; /* CHAR::P */
-    game_state.favourite_thing[1] = redux_pk_names() ? 0x80 : 0x83; /* CHAR::S_ (P in Redux) */
-    game_state.favourite_thing[2] = redux_pk_names() ? 0x7B : 0x79; /* CHAR::I (K in Redux) */
-    game_state.favourite_thing[3] = 0x50; /* CHAR::SPACE */
-
-    /* Assembly lines 613-641 (US retail): from index 4,
-       turn the first NUL before the last byte into a space, so a 6-letter
-       thing name gets a trailing space at [10] and [11] stays the terminator. */
-    for (size_t k = 4; k < sizeof(game_state.favourite_thing) - 1; k++) {
-        if (game_state.favourite_thing[k] == 0) {
-            game_state.favourite_thing[k] = 0x50; /* CHAR::SPACE */
-            break;
-        }
-    }
-
-    /* Assembly line 644-645: unknownC3 = 1 */
-    game_state.unknownC3 = 1;
-
-    /* Assembly lines 647-650: Save leader position as respawn point */
-    ow.respawn_x = game_state.leader_x_coord;
-    ow.respawn_y = game_state.leader_y_coord;
-
-    /* Assembly line 651: clear any pending NPC/door interactions */
-    reset_queued_interactions();
-
-    if (ancient_cave_active) {
-        ancient_cave_begin();
-    } else {
-        /* Assembly lines 652-654: Move leader to prologue/meteorite scene location */
-        place_leader_at_position(2112, 1768);
-
-        /* Assembly lines 655-656: Freeze entities and queue prologue text.
-         * MSG_EVT0_PROLOGUE_METEORITE_FALL = $C5E70B */
-        freeze_and_queue_text_interaction(MSG_EVT0_PROLOGUE_METEORITE_FALL);
-
-        /* Assembly lines 657-659: Disable monster spawns for prologue */
-        event_flag_set(EVENT_FLAG_MONSTER_OFF);
-
-        /* Assembly lines 660-661: only objects appear until the prologue is over */
-        ow.show_npc_flag = 1;
-    }
+    begin_new_game();
 
     /* NOTE: No save here. The assembly does NOT call SAVE_GAME_SLOT after
      * naming/initialization. The first real save happens later when the
@@ -2340,7 +2420,7 @@ StepResult mode_step_file_menu(ModeState *ms) {
             if (owed)
                 return battle_wait_push_frames(&g_mode_push_init, BW_TICK_PRESENT, owed);
         }
-        switch ((FileMenuPhase)st->phase) {
+        switch (st->phase) {
         case FM_FADEIN_WAIT:
             /* FILE_SELECT_MENU's @WAIT_FADE (file_select_menu.asm:262-265), after
              * the slot list and CORRUPTION_CHECK: a bare busy loop on
@@ -2492,6 +2572,10 @@ StepResult mode_step_file_menu(ModeState *ms) {
                 st->phase = FM_SETUP_TS;
                 continue;
 
+            case 5: /* New Game Plus */
+                fm_plus_keep_build();
+                return fm_push_selection(st, FM_PLUS_KEEP_RESULT, 1);
+
             default:
                 st->phase = FM_SELECT;
                 continue;
@@ -2534,6 +2618,39 @@ StepResult mode_step_file_menu(ModeState *ms) {
                 close_all_windows();
                 st->phase = FM_SELECT;
             }
+            continue;
+        }
+
+        case FM_PLUS_KEEP_RESULT: {
+            uint16_t kept = fm_take_result(st);
+            dt.enable_word_wrap = 0;
+            close_focus_window();
+            if (kept == 0) {
+                st->phase = FM_SUBMENU;
+                continue;
+            }
+            /* `selected` is free until the slot list comes back */
+            st->selected = kept;
+            return fm_push_selection(st, fm_plus_slot_build() ? FM_PLUS_SLOT_RESULT : FM_PLUS_FULL_RESULT, 1);
+        }
+
+        case FM_PLUS_FULL_RESULT:
+            (void)fm_take_result(st);
+            close_focus_window();
+            st->phase = FM_SUBMENU;
+            continue;
+
+        case FM_PLUS_SLOT_RESULT: {
+            uint16_t slot = fm_take_result(st);
+            if (slot == 0) {
+                close_focus_window();
+                st->phase = FM_SUBMENU;
+                continue;
+            }
+            fm_plus_begin(st->selected, slot);
+            clear_unpresented_ticks();
+            close_all_windows();
+            st->phase = FM_START;
             continue;
         }
 

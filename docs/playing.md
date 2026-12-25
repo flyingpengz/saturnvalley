@@ -34,6 +34,28 @@ updates** in **F1 > More** to stop it. Copies built from the source don't check.
 The saves are `earthbound.srm` and `redux.srm`. Windows versions up to 0.6.1, and
 copies built from the source, keep `earthbound.srm` in the folder they start from.
 
+## New Game Plus
+
+Once you have finished the story, choose your file on the file select screen and then
+**New Game Plus**. It starts the story again in an empty file, so your finished file
+stays as it is. If all three are taken, delete one first or export your save.
+
+You choose what to keep:
+
+- **Levels and items**: enemies are almost as strong as your party from the start.
+- **Only levels**: you buy your gear again, and enemies start about half as strong.
+- **Only items**: you start at level 1 with your best gear.
+
+Enemies are stronger the whole way through and give more EXP. After finishing New Game
+Plus you can start over again, and the late enemies get a little stronger each time.
+Your names, favorite food and favorite thing come along. What you wear stays on, and
+the rest of your goods wait at Escargo Express, up to 32 of them. Money, story items,
+Teleport and Starstorm don't come along. A plus sign after Ness's name marks the file.
+
+The game knows you finished when you see the credits, or when you save after them. If
+you finished before 0.9.3 and never saved afterwards, beat the last battle once more.
+RetroAchievements are paused in New Game Plus. It is not in the Ancient Cave.
+
 ## Save backups
 
 Each time you save in the game, the save before it goes into a `backups` folder
@@ -355,13 +377,17 @@ choose. Effects can be combined, and each game remembers its own.
 - **Miniature** blurs the top and bottom while you walk, so towns look like models.
   It waits while text, a menu or a battle is on screen.
 
-**F1 > Enhancements** has optional conveniences. Run button, Run speed, Context action and
+**F1 > Enhancements** has optional extras. Run button, Run speed, Context action and
 Start pauses are in **F1 > Controls**. All but Start pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
 MaternalBound Redux leaves out Run button and Context action, because it has its
 own: hold Y (keyboard V), or Left Shift or the left trigger, to run, and A talks and checks.
 
+- **Hard mode** gives enemies 40% more HP, 20% more offense and 15% more defense and
+  speed, and half the money. EXP stays the same. It starts with the next battle, and you
+  can turn it on or off whenever you like. The last battle and
+  [Boss rush](#boss-rush) stay as they are.
 - **Run button** defaults to Off. Choose Hold or Toggle in F1 > Controls.
   Use Left Shift or the left trigger. Toggle keeps you running
   until the next press. The game remembers the setting between sessions.
