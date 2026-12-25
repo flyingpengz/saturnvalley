@@ -183,6 +183,9 @@ PadStyle bindings_pad_style(SDL_GameController *pad) {
             break;
         }
     }
+    /* Sony makes only PlayStation pads */
+    if (SDL_GameControllerGetVendor(pad) == 0x054c)
+        return PADSTYLE_PLAYSTATION;
     return PADSTYLE_XBOX;
 }
 
