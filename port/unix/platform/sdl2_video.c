@@ -700,33 +700,33 @@ void platform_video_screen_changed(void) {
     last_h = h;
 }
 
-/* The Scaling setting, with Auto settled for an ow x oh window: exact pixels
+/* The Scaling setting, with Auto settled for an out_w x out_h window: exact pixels
  * when the borders would hardly show, else sharp */
-static int scaling_mode(int ow, int oh) {
+static int scaling_mode(int out_w, int out_h) {
     int mode = settings_get(SETTING_SCALING);
     if (mode != SCALING_AUTO)
         return mode;
-    float s = fminf((float)ow / EB_VIEWPORT_WIDTH, (float)oh / EB_VIEWPORT_HEIGHT);
+    float s = fminf((float)out_w / EB_VIEWPORT_WIDTH, (float)out_h / EB_VIEWPORT_HEIGHT);
     return s >= 1 && s <= floorf(s) * 1.02f ? SCALING_INTEGER : SCALING_SHARP_BILINEAR;
 }
 
-/* Output rectangle for the frame in an ow x oh window (see the comment at
+/* Output rectangle for the frame in an out_w x out_h window (see the comment at
  * prescale_tex). */
-static SDL_Rect output_rect(int ow, int oh) {
-    float sx = (float)ow / EB_VIEWPORT_WIDTH;
-    float sy = (float)oh / EB_VIEWPORT_HEIGHT;
+static SDL_Rect output_rect(int out_w, int out_h) {
+    float sx = (float)out_w / EB_VIEWPORT_WIDTH;
+    float sy = (float)out_h / EB_VIEWPORT_HEIGHT;
     float s = sx < sy ? sx : sy;
     float smax = sx < sy ? sy : sx;
-    if (scaling_mode(ow, oh) == SCALING_INTEGER) {
+    if (scaling_mode(out_w, out_h) == SCALING_INTEGER) {
         int k = (int)s;
         if (k < 1) k = 1;
         s = (float)k;
     } else if (smax <= s * FILL_ASPECT_TOLERANCE) {
-        return (SDL_Rect){0, 0, ow, oh};
+        return (SDL_Rect){0, 0, out_w, out_h};
     }
     int w = (int)lroundf(EB_VIEWPORT_WIDTH * s);
     int h = (int)lroundf(EB_VIEWPORT_HEIGHT * s);
-    return (SDL_Rect){(ow - w) / 2, (oh - h) / 2, w, h};
+    return (SDL_Rect){(out_w - w) / 2, (out_h - h) / 2, w, h};
 }
 
 /* The frame in a screen effect's colours. Those can fall between the ones a
@@ -768,16 +768,16 @@ static void draw_game(void) {
 #ifdef __ANDROID__
     send_held_resize();
 #endif
-    int ow = 0, oh = 0;
-    if (SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0)
+    int out_w = 0, out_h = 0;
+    if (SDL_GetRendererOutputSize(renderer, &out_w, &out_h) != 0 || out_w <= 0 || out_h <= 0)
         return;
-    SDL_Rect dst = output_rect(ow, oh);
+    SDL_Rect dst = output_rect(out_w, out_h);
 
     /* Integer and nearest scaling: one nearest-neighbour copy. The smoothed
      * composite still goes through the prescale target (at the nearest
      * whole-number factor), as it needs a render target to draw into. */
     const bool effects = effects_active() && create_colour_table();
-    bool direct = scaling_mode(ow, oh) != SCALING_SHARP_BILINEAR && !effects;
+    bool direct = scaling_mode(out_w, out_h) != SCALING_SHARP_BILINEAR && !effects;
     picture_colours = effects ? effects_colours(pixel_to_argb) : pixel_to_argb;
 
     float need = fmaxf((float)dst.w / EB_VIEWPORT_WIDTH, (float)dst.h / EB_VIEWPORT_HEIGHT);
@@ -835,13 +835,13 @@ static void draw_game(void) {
 bool platform_video_pointer_to_game(int wx, int wy, int *gx, int *gy) {
     if (platform_headless || !window || !renderer)
         return false;
-    int ww = 0, wh = 0, ow = 0, oh = 0;
+    int ww = 0, wh = 0, out_w = 0, out_h = 0;
     SDL_GetWindowSize(window, &ww, &wh);
-    if (ww <= 0 || wh <= 0 || SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0)
+    if (ww <= 0 || wh <= 0 || SDL_GetRendererOutputSize(renderer, &out_w, &out_h) != 0 || out_w <= 0 || out_h <= 0)
         return false;
-    float px = (float)wx * ow / ww;
-    float py = (float)wy * oh / wh;
-    SDL_Rect dst = output_rect(ow, oh);
+    float px = (float)wx * out_w / ww;
+    float py = (float)wy * out_h / wh;
+    SDL_Rect dst = output_rect(out_w, out_h);
     if (dst.w <= 0 || dst.h <= 0 || px < dst.x || py < dst.y ||
         px >= dst.x + dst.w || py >= dst.y + dst.h)
         return false;

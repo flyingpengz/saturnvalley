@@ -722,15 +722,15 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         const float width = 154*u;
         ImVec2 pen = l.at(88, 57);
         label(shown.title, 88, 39, 16, contrast ? ink : gold, 0);
-        for (const char *line = shown.text; *line;) {
-            const char *end = SDL_strchr(line, '\n');
-            if (!end) end = line + SDL_strlen(line);
-            const bool named = *line == '*';
-            line += named;
-            dl->AddText(ImGui::GetFont(), 16*u, pen, ink, line, end, width);
-            if (named && !contrast) dl->AddText(ImGui::GetFont(), 16*u, pen, gold, line, SDL_strchr(line, ':') + 1);
-            pen.y += ImGui::GetFont()->CalcTextSizeA(16*u, FLT_MAX, width, line, end).y + 3*u;
-            line = *end ? end + 1 : end;
+        for (const char *at = shown.text; *at;) {
+            const char *end = SDL_strchr(at, '\n');
+            if (!end) end = at + SDL_strlen(at);
+            const bool named = *at == '*';
+            at += named;
+            dl->AddText(ImGui::GetFont(), 16*u, pen, ink, at, end, width);
+            if (named && !contrast) dl->AddText(ImGui::GetFont(), 16*u, pen, gold, at, SDL_strchr(at, ':') + 1);
+            pen.y += ImGui::GetFont()->CalcTextSizeA(16*u, FLT_MAX, width, at, end).y + 3*u;
+            at = *end ? end + 1 : end;
         }
         if (guide_pages() > 1) {
             char number[16];
@@ -1467,8 +1467,8 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     cue = 1;
                     continue;
                 }
-                MuseumEnemy e;
-                if (page == PAGE_SPRITES && confirm && museum_marked_enemy(&e) &&
+                MuseumEnemy marked;
+                if (page == PAGE_SPRITES && confirm && museum_marked_enemy(&marked) &&
                     (!click || (spot >= 0 && spot < viewer_count()))) {
                     page = PAGE_ENEMY;
                     row = 0;

@@ -123,11 +123,26 @@ def check_plus(job):
     assert len(stats) == len(ENEMIES) and all(plus == 1 for *_, plus in stats), where
 
     # Load it again: it is marked with a plus sign, and its enemies are as tough
-    log, again = play(game, data, [*LOAD[:1], "wait 15", "press DOWN", "wait 5", "press A", "wait 60", "text",
-                                   "press A", "wait 120", "until idle 1000", *show_enemies()])
+    log, again = play(
+        game,
+        data,
+        [
+            *LOAD[:1],
+            "wait 15",
+            "press DOWN",
+            "wait 5",
+            "press A",
+            "wait 60",
+            "text",
+            "press A",
+            "wait 120",
+            "until idle 1000",
+            *show_enemies(),
+        ],
+    )
     assert re.search(r"2: Ness\+", log) and enemies(log) == stats, (where, log[-1500:])
     assert again == data, f"{where}: loading wrote to the save"
-    return kept, dict((i, s) for i, s, _ in stats)
+    return kept, {i: s for i, s, _ in stats}
 
 
 def check_menu(game):
@@ -155,7 +170,10 @@ def check_hard(game):
         if enemy in (161, 34):
             assert was == now, f"{game}: {enemy} should not change"
             continue
-        assert now["hp"] == -(-was["hp"] * 140 // 100) and now["offense"] == -(-was["offense"] * 120 // 100), (game, enemy)
+        assert now["hp"] == -(-was["hp"] * 140 // 100) and now["offense"] == -(-was["offense"] * 120 // 100), (
+            game,
+            enemy,
+        )
         assert now["money"] == (was["money"] + 1) // 2 and now["exp"] == was["exp"], (game, enemy)
     return normal
 

@@ -381,7 +381,7 @@ static int fm_submenu_build(void) {
     const uint16_t height = plus ? 6 : 4;
     if (w->height != height) {
         w->height = height;
-        w = create_window(WINDOW_FILE_SELECT_MENU); /* again, for its text to fit */
+        create_window(WINDOW_FILE_SELECT_MENU); /* again, for its text to fit */
     }
 
     /* Horizontal layout matching assembly (C1F07E): all at text_y=0 */
