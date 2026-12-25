@@ -1,5 +1,7 @@
 # Change clothes and check the present in Tracy's room.
-65 LEFT
+55 LEFT
+8 UP
+10 LEFT
 press A
 wait 36
 until idle 2500 advance

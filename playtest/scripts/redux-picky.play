@@ -359,6 +359,7 @@ state menu
 press B
 until idle 550 advance
 state mapped
+wait 180
 # Pins the resident Ness talks to at the end.
 rng 47615 38557
 wait 5
