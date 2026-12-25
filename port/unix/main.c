@@ -11,8 +11,10 @@
 #include "platform/sdl2_backups.h"
 #include "platform/sdl2_update.h"
 #include "platform/sdl2_achievements.h"
+#include "platform/sdl2_boss_rush.h"
 #include "platform/sdl2_enemy_book.h"
 #include "platform/sdl2_randomizer.h"
+#include "game/boss_rush.h"
 #include "platform/sdl2_redux.h"
 #include "platform/sdl2_audio.h"
 #include "platform/sdl2_crash.h"
@@ -211,6 +213,7 @@ int main(int argc, char *argv[]) {
     const char *video_path = NULL, *audio_path = NULL;
     bool no_mods = false;
     const char *random_code = NULL; /* --random: play a randomizer adventure */
+    int rush_course = 0;            /* --boss-rush: play this course */
     const char *mods_path = NULL; /* --mods: asset override folders (default: mods in the pref dir) */
 
     for (int i = 1; i < argc; i++) {
@@ -233,6 +236,8 @@ int main(int argc, char *argv[]) {
             }
         } else if (strcmp(argv[i], "--random") == 0 && i + 1 < argc) {
             random_code = argv[++i];
+        } else if (strcmp(argv[i], "--boss-rush") == 0 && i + 1 < argc) {
+            rush_course = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--pack") == 0 && i + 1 < argc) {
             pack_path = argv[++i];
         } else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
@@ -301,7 +306,7 @@ int main(int argc, char *argv[]) {
                 verbose_level++;
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--random CODE] [--profile-info] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
+            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--random CODE] [--boss-rush 1-5] [--profile-info] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
                     argv[0]);
             return 1;
         }
@@ -331,16 +336,28 @@ int main(int argc, char *argv[]) {
         random_code = route;
         resumed = true;
     }
-    /* Change game and Setup & Repair leave the adventure */
+    bool rush_redux = false;
+    if (route && !custom_paths && boss_rush_parse(route, &rush_redux)) {
+        rush_course = boss_rush_parse(route, &rush_redux);
+        variant = rush_redux ? GAME_REDUX : GAME_EARTHBOUND;
+        resumed = true;
+    }
+    if (rush_course && (!boss_rush_course(rush_course) || random_code)) {
+        fprintf(stderr, "--boss-rush needs a course from 1 to %d, and no --random\n", BOSS_RUSH_COURSES);
+        return 1;
+    }
+    /* Change game and Setup & Repair leave the adventure or the rush */
     const char *leaving[] = {SDL_getenv("SATURNVALLEY_SELECT_ONCE"), SDL_getenv("SATURNVALLEY_SETUP_ONCE")};
     for (size_t i = 0; interactive && i < SDL_arraysize(leaving); i++)
         if (leaving[i] && !strcmp(leaving[i], "1"))
-            random_code = NULL;
-    if (random_code) {
+            random_code = NULL, rush_course = 0;
+    if (rush_course) {
+        explicit_game = true;
+    } else if (random_code) {
         variant = random.redux ? GAME_REDUX : GAME_EARTHBOUND;
         explicit_game = true;
     } else if (resumed)
-        variant = !strcmp(route, "redux") || (strcmp(route, "earthbound") && random.redux) ? GAME_REDUX : GAME_EARTHBOUND;
+        variant = !strcmp(route, "redux") || rush_redux || (strcmp(route, "earthbound") && random.redux) ? GAME_REDUX : GAME_EARTHBOUND;
     else if (!explicit_game && startup == START_REDUX) {
         if (profile_redux_ready()) variant = GAME_REDUX;
         else startup = START_ASK;
@@ -361,6 +378,8 @@ int main(int argc, char *argv[]) {
     }
     if (random_code && !randomizer_begin(random_code))
         return startup_failed("SaturnValley could not create the folder for this adventure's saves.", profile.dir);
+    if (rush_course)
+        boss_rush_begin(rush_course);
     if (profile_info) {
         printf("settings=%s\npack=%s\nmods=%s\nsave=%s\nstates=%s\nsnapshots=%s\n",
                profile.settings, profile.pack, profile.mods, profile.save, profile.states, profile.snapshots);
@@ -531,8 +550,8 @@ int main(int argc, char *argv[]) {
             GameVariant choice = variant;
             if (!menu_choose_game(audio_ready, !custom_paths, &choice))
                 return 0;
-            if (menu_random_code()) {
-                if (SDL_setenv("SATURNVALLEY_ACTIVE", menu_random_code(), 1))
+            if (menu_route()) {
+                if (SDL_setenv("SATURNVALLEY_ACTIVE", menu_route(), 1))
                     return 1;
                 return restart_game(argv);
             }
@@ -557,7 +576,7 @@ int main(int argc, char *argv[]) {
 
 #ifdef EB_RUNTIME_ASSETS
     if (!platform_headless)
-        achievements_init(pack_path ? pack_path : profile.pack, variant == GAME_EARTHBOUND && !random_code);
+        achievements_init(pack_path ? pack_path : profile.pack, variant == GAME_EARTHBOUND && !random_code && !rush_course);
 #endif
 
     while (!platform_input_quit_requested()) {

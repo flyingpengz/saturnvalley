@@ -14,6 +14,7 @@
  */
 #include "game/cheats.h"
 #include "game/battle.h"
+#include "game/boss_rush.h"
 #include "core/lost_frame_check.h"
 #include "game/battle_internal.h"
 #include "game/game_state.h"
@@ -4211,7 +4212,8 @@ static void btl_begin(BattleRoutineState *st) {
  * sprite/BG loads, battler-table init, battle music. The force_blank/
  * blank_screen one-shot vblank yields stay inline (documented deferral,
  * matching door.c's sequential-frame helpers). */
-static void btl_reinit_scene(BattleRoutineState *st) {
+/* preview: only to look at, with whatever music the caller plays */
+static void btl_reinit_scene(BattleRoutineState *st, bool preview) {
     bt.mirror_enemy = 0;
     st->run_attempt = 0;
     bt.battle_item_used = 0;
@@ -4282,7 +4284,7 @@ static void btl_reinit_scene(BattleRoutineState *st) {
         redux_clear_roller_flags();
 
     /* Play battle music based on first enemy */
-    if (enemy_config_table) {
+    if (enemy_config_table && !preview) {
         uint8_t music_id = enemy_config_table[bt.enemies_in_battle_ids[0]].music;
         change_music(music_id);
     }
@@ -5092,7 +5094,7 @@ static StepResult btl_push_dead_check(BattleRoutineState *st, uint8_t next) {
 
 /* reinit_battle (lines 134-480) */
 static EB_NOINLINE bool btl_step_reinit(BattleRoutineState *st, StepResult *out) {
-    btl_reinit_scene(st);
+    btl_reinit_scene(st, false);
     if (ow.battle_mode != 0) {
         st->phase = BTL_PREP;  /* goto check_buzz_buzz */
         return false;
@@ -5730,6 +5732,11 @@ static EB_NOINLINE bool btl_step_victory(BattleRoutineState *st, StepResult *out
     bt.letterbox_effect_ending = 1;
     bt.enable_background_darkening = 1;
 
+    if (boss_rush_active) { /* set levels, and nothing to keep */
+        st->post_battle_exit = 1;
+        st->phase = BTL_TURN_CONT;
+        return false;
+    }
     btl_victory_money_exp();
 
     /* Display victory message with EXP amount */
@@ -7171,52 +7178,73 @@ static StepResult scripted_battle_lost(void) {
     return STEP_RESULT_POP(1);
 }
 
+/* Fill bt.enemies_in_battle_ids[] with a battle group's enemies. */
+static void load_battle_group(uint16_t group) {
+    bt.current_battle_group = group;
+
+    /* Parse BTL_ENTRY_PTR_TABLE + ENEMY_BATTLE_GROUPS_TABLE to populate
+     * bt.enemies_in_battle_ids[] (port of init_scripted.asm lines 12-48).
+     *
+     * BTL_ENTRY_PTR_TABLE: 8 bytes per entry, first 3 bytes = 24-bit ROM
+     * pointer into ENEMY_BATTLE_GROUPS_TABLE.
+     * Groups table format: count(1), enemy_id(2), repeated, terminated by 0xFF. */
+    bt.enemies_in_battle = 0;
+    {
+        static const uint8_t *ptr_table = NULL;
+        static const uint8_t *groups_table = NULL;
+        if (!ptr_table)
+            ptr_table = ASSET_DATA(ASSET_DATA_BTL_ENTRY_PTR_TABLE_BIN);
+        if (!groups_table)
+            groups_table = ASSET_DATA(ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN);
+        if (ptr_table && groups_table) {
+            /* Read 24-bit pointer from table entry (little-endian) */
+            uint32_t entry_off = (uint32_t)group * 8;
+            uint32_t rom_ptr = (uint32_t)ptr_table[entry_off]
+                             | ((uint32_t)ptr_table[entry_off + 1] << 8)
+                             | ((uint32_t)ptr_table[entry_off + 2] << 16);
+            /* Convert ROM address to offset within groups table.
+             * ROM address of ENEMY_BATTLE_GROUPS_TABLE = $D0D52D. */
+            uint32_t groups_offset = rom_ptr - 0xD0D52D;
+            const uint8_t *ptr = groups_table + groups_offset;
+
+            while (1) {
+                uint8_t count = *ptr;
+                if (count == 0xFF)
+                    break;
+                uint16_t enemy_id = (uint16_t)ptr[1] | ((uint16_t)ptr[2] << 8);
+                for (uint8_t i = 0; i < count; i++) {
+                    if (bt.enemies_in_battle < MAX_ENEMY_BATTLER_SLOTS)
+                        bt.enemies_in_battle_ids[bt.enemies_in_battle++] = enemy_id;
+                }
+                ptr += 3;
+            }
+        }
+    }
+}
+
+void battle_show_scene(uint16_t group) {
+    BattleRoutineState st = {0};
+
+    initialize_battle_ui_state();
+    ow.battle_mode = 0xFFFF;
+    if (group) {
+        load_battle_group(group);
+        btl_begin(&st);
+    } else {
+        bt.current_battle_group = 0;
+        bt.enemies_in_battle = 0;
+        st.bg_id = BATTLEBG_FILE_SELECT;
+    }
+    btl_reinit_scene(&st, true);
+}
+
 StepResult mode_step_battle_scripted(ModeState *state) {
     BattleScriptedState *st = &state->battle_scripted;
 
     for (;;) {
         switch (st->phase) {
         case BS_ENTER:
-            bt.current_battle_group = st->battle_group;
-
-            /* Parse BTL_ENTRY_PTR_TABLE + ENEMY_BATTLE_GROUPS_TABLE to populate
-             * bt.enemies_in_battle_ids[] (port of init_scripted.asm lines 12-48).
-             *
-             * BTL_ENTRY_PTR_TABLE: 8 bytes per entry, first 3 bytes = 24-bit ROM
-             * pointer into ENEMY_BATTLE_GROUPS_TABLE.
-             * Groups table format: count(1), enemy_id(2), repeated, terminated by 0xFF. */
-            bt.enemies_in_battle = 0;
-            {
-                static const uint8_t *ptr_table = NULL;
-                static const uint8_t *groups_table = NULL;
-                if (!ptr_table)
-                    ptr_table = ASSET_DATA(ASSET_DATA_BTL_ENTRY_PTR_TABLE_BIN);
-                if (!groups_table)
-                    groups_table = ASSET_DATA(ASSET_DATA_ENEMY_BATTLE_GROUPS_TABLE_BIN);
-                if (ptr_table && groups_table) {
-                    /* Read 24-bit pointer from table entry (little-endian) */
-                    uint32_t entry_off = (uint32_t)st->battle_group * 8;
-                    uint32_t rom_ptr = (uint32_t)ptr_table[entry_off]
-                                     | ((uint32_t)ptr_table[entry_off + 1] << 8)
-                                     | ((uint32_t)ptr_table[entry_off + 2] << 16);
-                    /* Convert ROM address to offset within groups table.
-                     * ROM address of ENEMY_BATTLE_GROUPS_TABLE = $D0D52D. */
-                    uint32_t groups_offset = rom_ptr - 0xD0D52D;
-                    const uint8_t *ptr = groups_table + groups_offset;
-
-                    while (1) {
-                        uint8_t count = *ptr;
-                        if (count == 0xFF)
-                            break;
-                        uint16_t enemy_id = (uint16_t)ptr[1] | ((uint16_t)ptr[2] << 8);
-                        for (uint8_t i = 0; i < count; i++) {
-                            if (bt.enemies_in_battle < MAX_ENEMY_BATTLER_SLOTS)
-                                bt.enemies_in_battle_ids[bt.enemies_in_battle++] = enemy_id;
-                        }
-                        ptr += 3;
-                    }
-                }
-            }
+            load_battle_group(st->battle_group);
 
             /* Set battle mode to active */
             ow.battle_mode = 0xFFFF;
@@ -7251,6 +7279,8 @@ StepResult mode_step_battle_scripted(ModeState *state) {
             bt.party_members_alive_overworld = 1;
             ow.battle_mode = 0;
             redux_bicycle_update();
+            if (boss_rush_active)
+                return STEP_RESULT_POP(result); /* no map to go back to */
 
             /* Post-battle handling */
             if (ow.psi_teleport_destination != 0) {

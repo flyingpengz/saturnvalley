@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = Path(os.environ.get("EB_BIN") or ROOT / "port/unix/build/isolated/earthbound.exe")
-EARTHBOUND, REDUX, COMPARE, RANDOM, MUSEUM, OPTIONS, QUIT, UPDATE = range(8)
+EARTHBOUND, REDUX, EXTRA, COMPARE, MUSEUM, OPTIONS, QUIT, UPDATE = range(8)
 SIZES = ["256 224", "800 448", "768 672", "1280 720", "1920 1080", "2340 1080", "1080 1920"]
 # No change and Random come before the characters, which are in alphabetical order
 CHARACTERS = {path.stem for path in (ROOT / "third_party/eb-randomizer/sprites").iterdir()}
@@ -34,16 +34,25 @@ def pad(kind, confirm, back):
     """Every pad family: d-pad, stick, confirm and back by label."""
     return [
         ([f"vpad {kind}", "wait 5", *tap("dpright")], "main", REDUX),
+        (tap("dpright"), "main", EXTRA),
+        (tap(confirm), "extra", 0),
+        (tap("dpright"), "extra", 1),
+        (tap(confirm), "rush", 1),
+        ([*tap("dpup"), *tap("dpup")], "rush", 6),
+        (tap(confirm), "extra", 1),
+        (tap("dpdown"), "extra", 2),
+        (tap(confirm), "main", EXTRA),
+        (tap("dpleft"), "main", REDUX),
         (tap("dpdown"), "main", MUSEUM),
-        ([*tap("dpleft"), *tap("dpleft")], "main", COMPARE),
+        (tap("dpleft"), "main", COMPARE),
         (tap(confirm), "compare", 0),
         (tap("dpdown"), "compare", 0),
         (tap(back), "main", COMPARE),
         (tap(confirm), "compare", 0),
         (tap(confirm), "main", COMPARE),
-        (tap("dpdown"), "main", EARTHBOUND),
-        (tap("dpup"), "main", COMPARE),
-        (tap("dpright"), "main", RANDOM),
+        (tap("dpup"), "main", EARTHBOUND),
+        (tap("dpdown"), "main", COMPARE),
+        ([*tap("dpup"), *tap("dpright"), *tap("dpright"), *tap(confirm)], "extra", 0),
         (tap(confirm), "random", 0),
         ([*tap("dpdown"), *tap(confirm)], "random-code", 0),
         ([*tap("dpup"), *tap("dpright"), *tap("dpdown"), *tap(confirm)], "random-code", 2),
@@ -53,15 +62,17 @@ def pad(kind, confirm, back):
         ([*tap("dpdown"), *tap("dpdown"), *tap(confirm)], "random-guide", 0),
         ([*tap("rightshoulder"), "guide"], "guide", "0,1"),
         ([*tap(back), *tap("dpup"), *tap("dpup")], "random", 1),
-        (tap(back), "main", RANDOM),
-        (tap("dpright"), "main", MUSEUM),
+        (tap(back), "extra", 0),
+        (tap(back), "main", EXTRA),
+        ([*tap("dpleft"), *tap("dpdown")], "main", MUSEUM),
         (["vpad leftx 30000", "wait 5", "vpad leftx 0", "wait 3"], "main", OPTIONS),
         (tap(confirm), "options", 0),
         (["vpad lefty 30000", "wait 5", "vpad lefty 0", "wait 3"], "options", 1),
         (tap(back), "main", OPTIONS),
         (tap(back), "main", QUIT),
-        (tap("dpup"), "main", REDUX),
-        (tap("dpdown"), "main", MUSEUM),
+        (tap("dpup"), "main", EXTRA),
+        (tap("dpdown"), "main", OPTIONS),
+        (tap("dpleft"), "main", MUSEUM),
         (tap(confirm), "museum", 0),
         (tap(confirm), "sprites", 0),
         (tap("dpright"), "sprites", 1),
@@ -85,18 +96,25 @@ def pointer(width, height):
         return f"{width // 2 + (x - 128) * small} {height // 2 + (y - 112) * small}"
 
     return [
-        ([f"size {width} {height}", "wait 3", f"mouse {at(190, 90)}", "wait 3"], "main", REDUX),
-        ([f"mouse {at(66, 90)}", "wait 3"], "main", EARTHBOUND),
-        ([f"mouse {at(128, 90)}", "wait 3"], "main", EARTHBOUND),  # the gap keeps the choice
-        ([f"mouse {at(229, 154)}", "wait 3"], "main", QUIT),
-        ([f"click {at(192, 154)}", "wait 3"], "options", 0),
+        ([f"size {width} {height}", "wait 3", f"mouse {at(128, 90)}", "wait 3"], "main", REDUX),
+        ([f"mouse {at(210, 90)}", "wait 3"], "main", EXTRA),
+        ([f"mouse {at(46, 90)}", "wait 3"], "main", EARTHBOUND),
+        ([f"mouse {at(87, 90)}", "wait 3"], "main", EARTHBOUND),  # the gap keeps the choice
+        ([f"mouse {at(215, 154)}", "wait 3"], "main", QUIT),
+        ([f"click {at(157, 154)}", "wait 3"], "options", 0),
         ([f"mouse {at(120, 107)}", "wait 3"], "options", 2),
         ([f"click {at(120, 71)}", "wait 3"], "options", 0),
         ([f"click {at(120, 161)}", "wait 3"], "main", OPTIONS),
-        ([f"click {at(37, 154)}", "wait 3"], "compare", 0),
+        ([f"click {at(41, 154)}", "wait 3"], "compare", 0),
         ([f"click {at(128, 100)}", "wait 3"], "compare", 0),  # only Back closes it
         ([f"click {at(128, 202)}", "wait 3"], "main", COMPARE),
-        ([f"click {at(147, 154)}", "wait 3"], "museum", 0),
+        ([f"click {at(210, 90)}", "wait 3"], "extra", 0),
+        ([f"click {at(190, 100)}", "wait 3"], "rush", 1),
+        ([f"mouse {at(128, 123)}", "wait 3"], "rush", 4),
+        ([f"click {at(128, 54)}", "wait 3"], "rush", 0),  # no other game without native Redux
+        ([f"click {at(128, 160)}", "wait 3"], "extra", 1),
+        ([f"click {at(128, 164)}", "wait 3"], "main", EXTRA),
+        ([f"click {at(99, 154)}", "wait 3"], "museum", 0),
         ([f"click {museum(128, 62)}", "wait 3"], "sprites", 0),
         ([f"mouse {museum(83, 90)}", "wait 3"], "sprites", 8),
         ([f"click {museum(210, 100)}", "wait 3"], "sprites", 8),  # the big picture does nothing
@@ -107,7 +125,7 @@ def pointer(width, height):
         ([f"click {museum(100, 86)}", "wait 3"], "music", 1),
         ([f"click {museum(128, 209)}", "wait 3"], "museum", 6),
         ([f"click {museum(128, 168)}", "wait 3"], "main", MUSEUM),
-        ([f"click {at(92, 154)}", "wait 3"], "random", 0),
+        ([f"click {at(210, 90)}", "wait 3", f"click {at(66, 100)}", "wait 3"], "random", 0),
         ([f"click {at(128, 54)}", "wait 3"], "random-new", 0),
         (["styles"], "styles", "220202000000000,0,earthbound"),
         ([f"click {at(40, 63)}", "wait 3"], "random-new", 1),  # Items
@@ -131,12 +149,15 @@ def pointer(width, height):
         ([f"click {at(32, 100)}", "wait 3"], "random-code", 0),  # the letter itself changes nothing
         (["random"], "random", "Z 0         ,none"),
         ([f"click {at(166, 154)}", "wait 3"], "random", 1),
-        ([f"click {at(128, 91)}", "wait 3"], "main", RANDOM),
+        ([f"click {at(128, 91)}", "wait 3"], "extra", 0),
     ]
 
 
 def key(name):
     return [f"key {name}", "wait 3"]
+
+
+EXTRAS = [*key("Right") * 2, *key("Return")]  # opens Extra Modes
 
 
 # Codes of the original game, seeds 0 to 5, last played first
@@ -155,23 +176,22 @@ CASES = {
         ([], "main", EARTHBOUND),
         (key("Left"), "main", EARTHBOUND),
         (key("Right"), "main", REDUX),
-        (key("Right"), "main", REDUX),
         (key("Down"), "main", MUSEUM),
         (key("Up"), "main", REDUX),
-        (key("Left"), "main", EARTHBOUND),
+        (key("Right"), "main", EXTRA),
+        (key("Right"), "main", EXTRA),
+        (key("Down"), "main", OPTIONS),
+        (key("Up"), "main", EXTRA),
+        (key("Left") * 2, "main", EARTHBOUND),
         (key("Down"), "main", COMPARE),
         (key("Left"), "main", COMPARE),
         (key("Return"), "compare", 0),
         (key("Escape"), "main", COMPARE),
         (key("Down"), "main", EARTHBOUND),
         (key("Up"), "main", COMPARE),
-        (key("Right"), "main", RANDOM),
-        (key("Up"), "main", EARTHBOUND),
-        ([*key("Down"), *key("Right"), *key("Right")], "main", MUSEUM),
-        (key("Right"), "main", OPTIONS),
+        (key("Right") * 3, "main", QUIT),
         (key("Right"), "main", QUIT),
-        (key("Right"), "main", QUIT),
-        (key("Up"), "main", REDUX),
+        (key("Up"), "main", EXTRA),
         (key("Escape"), "main", QUIT),
         (key("Left"), "main", OPTIONS),
         (key("Return"), "options", 0),
@@ -180,6 +200,27 @@ CASES = {
         (key("Return"), "main", OPTIONS),
         (key("Space"), "options", 0),
         (key("Escape"), "main", OPTIONS),
+    ],
+    # Two cards and Back; then the game, five courses and Back
+    "rush": [
+        ([*EXTRAS], "extra", 0),
+        (key("Left"), "extra", 0),
+        (key("Up"), "extra", 2),
+        (key("Right"), "extra", 2),
+        (key("Down"), "extra", 0),
+        (key("Escape"), "main", EXTRA),
+        ([*key("Return"), *key("Right"), *key("Return")], "rush", 1),
+        (key("Down") * 4, "rush", 5),
+        (key("Down"), "rush", 6),
+        (key("Return"), "extra", 1),
+        ([*key("Return"), *key("Up"), *key("Return")], "rush", 0),
+        (["rush"], "times", "earthbound,0,0,0,0,0"),  # no other game without native Redux
+        (key("Escape"), "extra", 1),
+    ],
+    "rush-redux": [
+        ([*EXTRAS, *key("Right"), *key("Return"), "rush"], "times", "earthbound,0,754,0,0,90000"),
+        ([*key("Up"), *key("Right"), "rush"], "times", "redux,1200,0,0,0,0"),
+        ([*key("Return"), "rush"], "times", "earthbound,0,754,0,0,90000"),
     ],
     "museum": [
         ([*key("Right"), *key("Down"), *key("Return")], "museum", 0),
@@ -222,7 +263,7 @@ CASES = {
         ([*key("Up"), *key("Return")], "main", MUSEUM),
     ],
     "random": [
-        ([*key("Down"), *key("Right"), *key("Return")], "random", 0),
+        ([*EXTRAS, *key("Return")], "random", 0),
         (key("Up"), "random", 3),  # the guide, under Back; no adventures yet
         (key("Return"), "random-guide", 0),
         (["guide"], "guide", "0,0"),
@@ -293,11 +334,11 @@ CASES = {
         (key("Right"), "random-code", 0),
         (key("Left"), "random-code", 13),
         (key("Return"), "random", 1),
-        (key("Escape"), "main", RANDOM),
+        (key("Escape"), "extra", 0),
     ],
     # With Redux the game can be changed, and its codes are fine too
     "random-redux": [
-        ([*key("Down"), *key("Right"), *key("Return"), *key("Return")], "random-new", 0),
+        ([*EXTRAS, *key("Return"), *key("Return")], "random-new", 0),
         ([*key("Return"), *key("Return"), "styles"], "styles", "220202000000000,0,redux"),
         ([*key("Left"), "styles"], "styles", "220202000000000,0,earthbound"),
         ([*key("Escape"), *key("Escape")], "random", 0),
@@ -306,7 +347,7 @@ CASES = {
     ],
     # One of the four can look like any of the characters that come with the game
     "characters": [
-        ([*key("Down"), *key("Right"), *key("Return"), *key("Return"), *key("Up") * 6], "random-new", 3),
+        ([*EXTRAS, *key("Return"), *key("Return"), *key("Up") * 6], "random-new", 3),
         ([*key("Return"), *key("Up"), *key("Right")], "random-new", 13),  # opens with Enter only
         (key("Return"), "random-party", 0),
         (key("Up"), "random-party", 4),
@@ -336,7 +377,7 @@ CASES = {
     ],
     # Six adventures: four in view, the last one played on top
     "random-saved": [
-        ([*key("Down"), *key("Right"), *key("Return")], "random", 2),
+        ([*EXTRAS, *key("Return")], "random", 2),
         (["random"], "random", f"            ,{ADVENTURES[0]}"),
         (key("Down") * 3, "random", 5),
         (key("Down"), "random", 5),
@@ -362,9 +403,9 @@ CASES = {
         ),
         ([*key("Up"), *key("Up"), *key("Up")], "random", 7),
         (key("Up"), "random", 6),
-        (key("Return"), "main", RANDOM),
+        (key("Return"), "extra", 0),
     ],
-    # A new version adds a row under the bar
+    # A new version adds a row under the others
     "update": [
         (["wait 30", *key("Down")], "main", COMPARE),
         (key("Down"), "main", UPDATE),
@@ -373,7 +414,7 @@ CASES = {
         (key("Up"), "main", COMPARE),
         (key("Up"), "main", EARTHBOUND),
         (["size 768 672", "wait 3", f"mouse {3 * 128} {3 * 195}", "wait 3"], "main", UPDATE),
-        ([f"mouse {3 * 229} {3 * 154}", "wait 3"], "main", QUIT),
+        ([f"mouse {3 * 215} {3 * 154}", "wait 3"], "main", QUIT),
         (key("Down"), "main", UPDATE),
         (key("Escape"), "main", QUIT),
         ([*key("Left"), *key("Return")], "options", 0),
@@ -387,7 +428,7 @@ CASES = {
 
 
 if sys.platform != "linux":
-    del CASES["random-saved"], CASES["characters"]  # these need a data folder of their own
+    del CASES["random-saved"], CASES["characters"], CASES["rush-redux"]  # these need a data folder of their own
 
 
 def forget_setup():
@@ -444,6 +485,12 @@ def run(name, lines, folder):
     if sys.platform == "linux":
         env["XDG_DATA_HOME"] = str(folder / f"{name}-data")
         data_folder(folder / f"{name}-data", ADVENTURES if name == "random-saved" else [])
+        if name == "rush-redux":
+            info = subprocess.check_output([EXE, "--profile-info"], env=env, text=True)  # noqa: S603
+            pack = Path(dict(line.split("=", 1) for line in info.splitlines())["pack"])
+            times = pack.parents[1] / "Launcher/boss-rush.txt"
+            times.parent.mkdir(parents=True, exist_ok=True)
+            times.write_text("earthbound 2 754\nnonsense\nredux 1 1200\nearthbound 9 5\nearthbound 5 90000\n")
     if name.startswith("update"):
         reply = folder / "reply.json"
         reply.write_text('{"tag_name": "v99.0.0"}')

@@ -13,6 +13,7 @@ extern "C" {
 #include "sdl2_settings.h"
 #include "sdl2_profile.h"
 #include "sdl2_randomizer.h"
+#include "sdl2_boss_rush.h"
 #include "sdl2_mods.h"
 #include "sdl2_bindings.h"
 #include "sdl2_input.h"
@@ -22,6 +23,7 @@ extern "C" {
 #include "core/viewport.h"
 #include "game/text.h"
 #include "game/audio.h"
+#include "game/boss_rush.h"
 #include "game/cheats.h"
 #include "music_generated.h"
 #include "sdl2_audio.h"
@@ -52,6 +54,10 @@ static bool menu_open;
 static bool restart_requested;
 
 bool menu_restart_requested(void) { return restart_requested; }
+void menu_leave_game(void) {
+    restart_requested = !platform_headless && SDL_setenv("SATURNVALLEY_SELECT_ONCE", "1", 1) == 0;
+    platform_request_quit();
+}
 static bool focus_on_open;
 static bool close_requested; /* the pad's Back on the menu itself */
 /* The pointer is in use in the menu: false once a pad button or stick is used
@@ -2324,8 +2330,10 @@ static void draw_menu(void) {
         } else if (seeing_achievements) {
             draw_achievements();
         } else {
-            if (on("Saves"))
+            if (on("Saves") && !boss_rush_active)
                 draw_states();
+            if (on("Saves") && boss_rush_active)
+                ImGui::TextWrapped("A boss rush is played in one sitting, so there is nothing to save. Your own games are safe.");
             if (on("More"))
                 restart_button(true);
             if (on("Controls"))
@@ -2349,10 +2357,10 @@ static void draw_menu(void) {
                 money_row();
                 give_row();
             }
-            if (on("Saves") && backups_enabled())
+            if (on("Saves") && backups_enabled() && !boss_rush_active)
                 backups_row();
             /* An adventure's save belongs to its code */
-            if (on("Saves") && backups_enabled() && !randomizer_active())
+            if (on("Saves") && backups_enabled() && !randomizer_active() && !boss_rush_active)
                 transfer_rows();
             if (on("More")) {
                 achievements_row();

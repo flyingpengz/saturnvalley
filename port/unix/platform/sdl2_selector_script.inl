@@ -3,6 +3,7 @@
 //   wait N | key NAME | mouse X Y | click X Y | vpad KIND|remove|CONTROL [VALUE]
 //   touch X Y | drag X Y | lift X Y (a finger) | wheel N | copy TEXT (to the clipboard) | size W H | set KEY VALUE (this run only)
 //   shot FILE.bmp | state | top (first row in view) | song | random (the letters typed, the first adventure) |
+//   rush (the boss rush page's game and best times, in frames) |
 //   styles (of a new adventure: one digit for each kind, 0 to 3, the cave, 0 to 3, and its game) | quit
 // EB_SELECTOR_REDUX=missing|preview|native shows that card without the pack.
 // Used by tests/check_selector.py.
@@ -97,8 +98,15 @@ bool selector_script_step(int row, int page) {
             fflush(stdout);
             continue;
         }
+        if (!SDL_strcmp(cmd, "rush")) {
+            printf("SELECTOR times %s", rush.redux ? "redux" : "earthbound");
+            for (uint32_t best : rush.best) printf(",%u", (unsigned)best);
+            printf("\n");
+            fflush(stdout);
+            continue;
+        }
         if (!SDL_strcmp(cmd, "state")) {
-            static const char *const pages[] = {"main", "options", "compare", "random", "random-new", "random-code", "random-party", "random-guide",
+            static const char *const pages[] = {"main", "options", "compare", "extra", "rush", "random", "random-new", "random-code", "random-party", "random-guide",
                                                 "museum", "sprites", "music", "enemy"};
             printf("SELECTOR %s row=%d\n", pages[page], row);
             fflush(stdout);

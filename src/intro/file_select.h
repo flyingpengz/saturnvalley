@@ -11,6 +11,10 @@ typedef union ModeState ModeState;
  * then STEP_PUSHes GAME_MODE_FILE_MENU (phase FM_SELECT) to run the cascade. */
 void file_menu_setup(void);
 
+/* A game with the default names and settings, for play without a file menu
+ * (game/boss_rush.c). The party and their characters are the caller's. */
+void new_game_defaults(void);
+
 /* Regression guard (savestate cold-load): the file-select asset pointers live
  * outside any savestate section, so a restore into the file-select/naming flow
  * must re-resolve them on demand rather than dereferencing NULL (the meteorite-
