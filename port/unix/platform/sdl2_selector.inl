@@ -1329,8 +1329,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     page = PAGE_SPRITES;
                     row = 0;
                     cue = 2;
-                } else if (click && museum_turn_page(row == ENEMY_NEXT ? 1 : -1)) {
-                    cue = 3;
+                } else if (click) {
+                    if (museum_turn_page(row == ENEMY_NEXT ? 1 : -1)) cue = 3;
+                    if (prompt == PROMPT_TAP) row = ENEMY_BACK; /* a finger doesn't stay on the arrow */
                 } else if (museum_turn_page(slide ? slide : move ? move : turn_page)) {
                     cue = 3;
                 }
