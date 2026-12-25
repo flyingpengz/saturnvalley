@@ -349,6 +349,17 @@ CASES = {
         (["random"], "random", f"            ,{ADVENTURES[1]}"),
         (["wheel -5", "wait 3", "random"], "random", f"            ,{ADVENTURES[2]}"),
         (["wheel 5", "wait 3", "random"], "random", f"            ,{ADVENTURES[0]}"),
+        # A finger does the same, and picks nothing on the way
+        (
+            ["touch 300 250", "drag 300 150", "wait 30", "lift 300 150", "wait 3", "random"],
+            "random",
+            f"            ,{ADVENTURES[2]}",
+        ),
+        (
+            ["touch 300 150", "drag 300 250", "wait 30", "lift 300 250", "wait 3", "random"],
+            "random",
+            f"            ,{ADVENTURES[0]}",
+        ),
         ([*key("Up"), *key("Up"), *key("Up")], "random", 7),
         (key("Up"), "random", 6),
         (key("Return"), "main", RANDOM),
