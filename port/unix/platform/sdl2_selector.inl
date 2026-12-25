@@ -1252,13 +1252,13 @@ void museum_scroll(int rows) {
 /* A finger on a page that scrolls or turns. What it touches is only picked
  * when it lifts, because until then it may be the start of a swipe. */
 struct Swipe {
-    bool down, moved;
-    SelectorPage page;
-    float x, y;       /* where it came down, in window pixels */
-    float from, at;   /* the list's first row then and now, between rows too */
-    float speed;      /* rows a second; the list rolls on after a flick */
-    float last_y;
-    Uint32 last;      /* when it last moved */
+    bool down = false, moved = false;
+    SelectorPage page = PAGE_MAIN;
+    float x = 0, y = 0;       /* where it came down, in window pixels */
+    float from = 0, at = 0;   /* the list's first row then and now, between rows too */
+    float speed = 0;      /* rows a second; the list rolls on after a flick */
+    float last_y = 0;
+    Uint32 last = 0;      /* when it last moved */
 } swipe;
 
 bool swipe_page(SelectorPage page) {
@@ -1282,7 +1282,7 @@ void swipe_to(SelectorPage page, float at) {
 /* Takes a touch on such a page. True: it was a tap, and e is now a click. */
 bool swipe_event(SDL_Event *e, SelectorPage page, bool *turned) {
     enum { SLACK = 6 /* grid units a tap may wander */, TURN = 24 /* and a swipe has to cross */ };
-    int *const top = swipe_top(page);
+    const int *const top = swipe_top(page);
     if (e->type == SDL_MOUSEBUTTONDOWN) {
         const bool rolling = swipe.speed != 0; /* a touch only stops it */
         swipe = {true, rolling, page, (float)e->button.x, (float)e->button.y, 0, 0, 0, (float)e->button.y, SDL_GetTicks()};
@@ -1330,7 +1330,7 @@ void rush_follow(SelectorPage page, int row) {
 /* Once a frame, seconds since the last: lets a flicked list roll to a stop */
 void swipe_roll(SelectorPage page, float seconds) {
     if (swipe.down || !swipe.speed) return;
-    int *const top = swipe.page == page ? swipe_top(page) : nullptr;
+    const int *const top = swipe.page == page ? swipe_top(page) : nullptr;
     if (!top || *top != (int)SDL_lroundf(swipe.at) || SDL_fabsf(swipe.speed) < 2) {
         swipe.speed = 0; /* it came to rest, or something else moved it */
         return;
