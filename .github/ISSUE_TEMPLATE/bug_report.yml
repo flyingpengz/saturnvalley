@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in SaturnValley doesn't work as it should
+body:
+  - type: markdown
+    attributes:
+      value: Please don't attach your ROM or game data. For Android, use the [Android page](https://github.com/flyingpengz/saturnvalley-android/issues) instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It is in F1 > More.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, Mac, Linux, Steam Deck]
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options: [EarthBound, MaternalBound Redux, Randomizer, Boss rush, Main menu or setup]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Where you were, what you did, and what you expected instead. A screenshot helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Save file or crash log
+      description: >-
+        Optional. Export your save in F1 > Saves. If the game closed by itself, add crash-log.txt from
+        the settings folder. GitHub only takes some file types, so put them in a ZIP first.

@@ -11,6 +11,7 @@ GUIDE = r"""SATURNVALLEY   /   Windows x64
 
 1. Extract the entire ZIP to a writable folder.
 2. Double-click SaturnValley.exe.
+   If Windows says it protected your PC, click More info, then Run anyway.
 3. Select your own unmodified US EarthBound ROM (.sfc or .smc) when
    prompted. Leave the ROM where it is. First setup takes about a minute.
    Leave the other files in place.
