@@ -6,6 +6,7 @@
 #include "sdl2_menu.h"
 #include <sys/stat.h>
 #include <ctime>
+#include <utility>
 extern "C" void platform_savestate_set_path(const char *prefix);
 
 extern "C" {
