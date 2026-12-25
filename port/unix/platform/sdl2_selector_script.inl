@@ -1,8 +1,8 @@
 // QA builds only (SV_ISOLATED_TEST): EB_SELECTOR_SCRIPT names a file that
 // drives the game selector through real SDL events. One command per line:
 //   wait N | key NAME | mouse X Y | click X Y | vpad KIND|remove|CONTROL [VALUE]
-//   wheel N | copy TEXT (to the clipboard) | size W H | set KEY VALUE (this run only)
-//   shot FILE.bmp | state | song | random (the letters typed, the first adventure) |
+//   touch X Y | drag X Y | lift X Y (a finger) | wheel N | copy TEXT (to the clipboard) | size W H | set KEY VALUE (this run only)
+//   shot FILE.bmp | state | top (first row in view) | song | random (the letters typed, the first adventure) |
 //   rush (the boss rush page's game, tab, marked boss, and best frames:medal of the tab) |
 //   styles (of a new adventure: one digit for each kind, 0 to 3, the cave, 0 to 3, and its game) | quit
 // EB_SELECTOR_REDUX=missing|preview|native shows that card without the pack.
@@ -45,6 +45,24 @@ void selector_script_pointer(int x, int y, bool click) {
     }
 }
 
+// A finger comes as a mouse of its own
+void selector_script_finger(Uint32 type, int x, int y) {
+    SDL_Event e = {};
+    e.type = type;
+    if (type == SDL_MOUSEMOTION) {
+        e.motion.which = SDL_TOUCH_MOUSEID;
+        e.motion.x = x;
+        e.motion.y = y;
+        e.motion.xrel = 1;
+    } else {
+        e.button.which = SDL_TOUCH_MOUSEID;
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.x = x;
+        e.button.y = y;
+    }
+    SDL_PushEvent(&e);
+}
+
 // Runs commands up to the next one that needs a frame. False: quit.
 bool selector_script_step(int row, int page) {
     if (selector_wait > 0 && --selector_wait > 0) return true;
@@ -60,6 +78,11 @@ bool selector_script_step(int row, int page) {
         }
         if (!SDL_strcmp(cmd, "random")) { /* the letters typed, and the first adventure in view */
             printf("SELECTOR random %s,%s\n", randoms.typed, randoms.count ? randoms.saved[randoms.top] : "none");
+            fflush(stdout);
+            continue;
+        }
+        if (!SDL_strcmp(cmd, "top")) {
+            printf("SELECTOR top %d\n", museum.top);
             fflush(stdout);
             continue;
         }
@@ -100,6 +123,9 @@ bool selector_script_step(int row, int page) {
         else if (!SDL_strcmp(cmd, "shot")) SDL_strlcpy(selector_shot, a, sizeof(selector_shot));
         else if (!SDL_strcmp(cmd, "mouse")) selector_script_pointer(SDL_atoi(a), b, false);
         else if (!SDL_strcmp(cmd, "click")) selector_script_pointer(SDL_atoi(a), b, true);
+        else if (!SDL_strcmp(cmd, "touch")) selector_script_finger(SDL_MOUSEBUTTONDOWN, SDL_atoi(a), b);
+        else if (!SDL_strcmp(cmd, "drag")) selector_script_finger(SDL_MOUSEMOTION, SDL_atoi(a), b);
+        else if (!SDL_strcmp(cmd, "lift")) selector_script_finger(SDL_MOUSEBUTTONUP, SDL_atoi(a), b);
         else if (!SDL_strcmp(cmd, "wheel")) {
             SDL_Event e = {};
             e.type = SDL_MOUSEWHEEL;

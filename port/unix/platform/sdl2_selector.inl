@@ -103,6 +103,9 @@ int viewer_count() {
     return museum.kind == MUSEUM_CHARACTERS ? PICK_FIRST + characters_count() : museum_count(museum.kind);
 }
 
+/* The buttons under an enemy's page, for the mouse and touch */
+enum { ENEMY_BEFORE, ENEMY_NEXT, ENEMY_BACK, ENEMY_ROWS };
+
 struct SelectorLayout {
     int rows;
     SelectorPage page;
@@ -112,7 +115,7 @@ struct SelectorLayout {
                page == PAGE_EXTRA ? (int)EXTRA_ROWS : page == PAGE_RUSH ? (int)RUSH_ROWS : page == PAGE_RUSH_ONE ? (int)ONE_ROWS :
                page == PAGE_RANDOM_GUIDE ? (int)GUIDE_ROWS : random_page(page) ? random_rows(page) :
                page == PAGE_MUSEUM ? MUSEUM_ROW_GAME + 1 + museum.both : page == PAGE_SPRITES ? museum_columns() * museum_lines() + 1 :
-               page == PAGE_MUSIC ? SONG_ROWS + 1 : page == PAGE_ENEMY ? 1 : ROW_QUIT + 1 + (update_available() != nullptr);
+               page == PAGE_MUSIC ? SONG_ROWS + 1 : page == PAGE_ENEMY ? (int)ENEMY_ROWS : ROW_QUIT + 1 + (update_available() != nullptr);
         scale = SDL_min(w / 256.f, h / 224.f);
         if (scale >= 1) scale = SDL_floorf(scale);
         /* The Museum is a step smaller where the window has room to spare */
@@ -146,6 +149,7 @@ struct SelectorLayout {
             return {18 + row % museum_columns() * w, 46 + row / museum_columns() * h, w, h};
         }
         if (page == PAGE_MUSIC && row < SONG_ROWS) return {38, 46 + 16 * row, 174, 16};
+        if (page == PAGE_ENEMY && row < ENEMY_BACK) return {row == ENEMY_NEXT ? 164 : 56, 200, 36, 20};
         if (page == PAGE_SPRITES || page == PAGE_MUSIC || page == PAGE_ENEMY) return {104, 200, 48, 20};
         switch (row) {
         case ROW_EARTHBOUND: case ROW_REDUX: case ROW_EXTRA: return {8 + 82 * row, 52, 76, 84};
@@ -844,9 +848,14 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         char text[64];
         if (e.beaten == 1) SDL_strlcpy(text, "Beaten once", sizeof(text));
         else SDL_snprintf(text, sizeof(text), "Beaten %d times", e.beaten);
-        label(text, 66, 160, 16, ink);
-        SDL_snprintf(text, sizeof(text), e.weak[0] ? "Weak to %s" : "No weak spot", e.weak);
-        label(text, 66, 174, 16, quiet);
+        char weak[64];
+        SDL_snprintf(weak, sizeof(weak), e.weak[0] ? "Weak to %s" : "No weak spot", e.weak);
+        /* Too many for one line: the last one goes below */
+        char *last = text_width(weak, 16) > 104 ? SDL_strrchr(weak, ' ') : nullptr;
+        if (last) *last++ = 0;
+        label(text, 66, last ? 157 : 160, 16, ink);
+        label(weak, 66, last ? 169 : 174, 16, quiet);
+        if (last) label(last, 66, 181, 16, quiet);
         const struct { const char *name; int value; } stats[] = {
             {"HP", e.hp}, {"PP", e.pp}, {"Offense", e.offense}, {"Defense", e.defense}, {"Speed", e.speed},
             {"Guts", e.guts}, {"Luck", e.luck}, {"Experience", e.exp}, {"Money", e.money},
@@ -1005,6 +1014,13 @@ void selector_draw(int row, bool remember, SelectorPage page, bool rejected, boo
         const SDL_Rect r = l.item(l.rows-1);
         highlight(r, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
         label("Back", r.x + r.w/2.f, r.y+2, 16, row == l.rows-1 || contrast ? picked : ink);
+        for (int i = ENEMY_BEFORE; page == PAGE_ENEMY && i <= ENEMY_NEXT; ++i) {
+            const SDL_Rect a = l.item(i);
+            const float x = a.x + a.w/2.f, y = a.y + a.h/2.f, tip = i == ENEMY_NEXT ? 4 : -4;
+            highlight(a, 0, contrast ? IM_COL32_WHITE : IM_COL32(18,12,46,215));
+            dl->AddTriangleFilled(l.at(x+tip,y), l.at(x-tip,y-tip*1.5f), l.at(x-tip,y+tip*1.5f),
+                                  row == i || contrast ? picked : ink);
+        }
     } else if (prompt == PROMPT_CLICK || prompt == PROMPT_TAP) {
         label(prompt == PROMPT_TAP ? "Tap to select" : "Click to select", 128, foot, 16, IM_COL32_WHITE);
     } else {
@@ -1232,6 +1248,96 @@ bool rush_open_bosses(bool audible, bool audio_ready) {
 void museum_scroll(int rows) {
     museum.top = SDL_clamp(museum.top + rows, 0, SDL_max(0, museum_rows() - museum_view()));
 }
+
+/* A finger on a page that scrolls or turns. What it touches is only picked
+ * when it lifts, because until then it may be the start of a swipe. */
+struct Swipe {
+    bool down, moved;
+    SelectorPage page;
+    float x, y;       /* where it came down, in window pixels */
+    float from, at;   /* the list's first row then and now, between rows too */
+    float speed;      /* rows a second; the list rolls on after a flick */
+    float last_y;
+    Uint32 last;      /* when it last moved */
+} swipe;
+
+bool swipe_page(SelectorPage page) {
+    return page == PAGE_SPRITES || page == PAGE_MUSIC || page == PAGE_ENEMY || page == PAGE_RANDOM ||
+           page == PAGE_RUSH_ONE;
+}
+
+/* The first row in view of a list that a finger can move */
+int *swipe_top(SelectorPage page) {
+    return page == PAGE_RANDOM ? &randoms.top : page == PAGE_RUSH_ONE ? &rush.top : page == PAGE_ENEMY ? nullptr : &museum.top;
+}
+
+void swipe_to(SelectorPage page, float at) {
+    const int rows = page == PAGE_RANDOM ? randoms.count - random_view() : page == PAGE_RUSH_ONE ? BOSS_RUSH_BOSSES - ONE_VIEW :
+                     museum_rows() - museum_view();
+    swipe.at = SDL_clamp(at, 0.f, (float)SDL_max(0, rows));
+    if (swipe.at != at) swipe.speed = 0;
+    *swipe_top(page) = (int)SDL_lroundf(swipe.at);
+}
+
+/* Takes a touch on such a page. True: it was a tap, and e is now a click. */
+bool swipe_event(SDL_Event *e, SelectorPage page, bool *turned) {
+    enum { SLACK = 6 /* grid units a tap may wander */, TURN = 24 /* and a swipe has to cross */ };
+    int *const top = swipe_top(page);
+    if (e->type == SDL_MOUSEBUTTONDOWN) {
+        const bool rolling = swipe.speed != 0; /* a touch only stops it */
+        swipe = {true, rolling, page, (float)e->button.x, (float)e->button.y, 0, 0, 0, (float)e->button.y, SDL_GetTicks()};
+        if (top) swipe.from = swipe.at = (float)*top;
+        return false;
+    }
+    if (!swipe.down) return false;
+    if (swipe.page != page) { /* a button or key left the page meanwhile */
+        swipe.down = false;
+        return false;
+    }
+    int w, h;
+    SDL_GetWindowSize(menu_window, &w, &h);
+    const SelectorLayout l(w, h, page);
+    const Uint32 now = SDL_GetTicks();
+    if (e->type == SDL_MOUSEMOTION) {
+        const float dx = (e->motion.x - swipe.x) / l.scale, dy = (e->motion.y - swipe.y) / l.scale;
+        if (dx*dx + dy*dy > SLACK*SLACK) swipe.moved = true;
+        if (!swipe.moved || !top) return false;
+        const float row = l.item(page == PAGE_RANDOM ? RANDOM_SAVED : 0).h;
+        const float speed = (swipe.last_y - e->motion.y) / l.scale / row * 1000 / SDL_max(1u, now - swipe.last);
+        swipe.speed += (speed - swipe.speed) * .5f;
+        swipe.last_y = e->motion.y;
+        swipe.last = now;
+        swipe_to(page, swipe.from - dy/row);
+        return false;
+    }
+    swipe.down = false;
+    if (now - swipe.last > 80) swipe.speed = 0;
+    if (!swipe.moved) {
+        e->type = SDL_MOUSEBUTTONDOWN;
+        return true;
+    }
+    const float dx = (e->button.x - swipe.x) / l.scale, dy = (e->button.y - swipe.y) / l.scale;
+    if (page == PAGE_ENEMY && SDL_fabsf(dx) >= TURN && SDL_fabsf(dx) > SDL_fabsf(dy))
+        *turned = museum_turn_page(dx < 0 ? 1 : -1);
+    return false;
+}
+
+/* The marked boss is the one on the marked row, also when the list moves under it */
+void rush_follow(SelectorPage page, int row) {
+    if (page == PAGE_RUSH_ONE && row < ONE_VIEW) rush.boss = rush.top + row;
+}
+
+/* Once a frame, seconds since the last: lets a flicked list roll to a stop */
+void swipe_roll(SelectorPage page, float seconds) {
+    if (swipe.down || !swipe.speed) return;
+    int *const top = swipe.page == page ? swipe_top(page) : nullptr;
+    if (!top || *top != (int)SDL_lroundf(swipe.at) || SDL_fabsf(swipe.speed) < 2) {
+        swipe.speed = 0; /* it came to rest, or something else moved it */
+        return;
+    }
+    swipe_to(page, swipe.at + swipe.speed*seconds);
+    swipe.speed *= SDL_expf(-2.5f*seconds);
+}
 } // namespace
 
 const char *menu_route(void) {
@@ -1317,6 +1423,16 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 (e.type == SDL_CONTROLLERAXISMOTION && !input_menu_stick() &&
                  e.caxis.axis <= SDL_CONTROLLER_AXIS_LEFTY))
                 hold_move = hold_slide = 0;
+            const bool touch = (e.type == SDL_MOUSEMOTION && e.motion.which == SDL_TOUCH_MOUSEID) ||
+                               ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) && e.button.which == SDL_TOUCH_MOUSEID);
+            if (touch && swipe_page(page)) {
+                bool turned = false;
+                prompt = PROMPT_TAP;
+                const bool tap = swipe_event(&e, page, &turned);
+                if (turned) cue = 3;
+                rush_follow(page, row);
+                if (!tap) continue;
+            }
             if (e.type == SDL_MOUSEWHEEL && page == PAGE_ENEMY && e.wheel.y) {
                 if (museum_turn_page(e.wheel.y > 0 ? -1 : 1)) cue = 3;
             } else if (e.type == SDL_MOUSEWHEEL && viewer && e.wheel.y) {
@@ -1325,7 +1441,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 randoms.top = SDL_clamp(randoms.top - e.wheel.y, 0, randoms.count - random_view());
             } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RUSH_ONE) {
                 rush.top = SDL_clamp(rush.top - e.wheel.y, 0, BOSS_RUSH_BOSSES - ONE_VIEW);
-                if (row < ONE_VIEW) rush.boss = rush.top + row;
+                rush_follow(page, row);
             } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM_GUIDE && e.wheel.y) {
                 if (guide_turn(e.wheel.y > 0 ? -1 : 1)) cue = 3;
             } else if (e.type == SDL_MOUSEWHEEL && page == PAGE_RANDOM_CODE && e.wheel.y && row < CODE_LETTERS) {
@@ -1438,6 +1554,9 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                     page = PAGE_SPRITES;
                     row = 0;
                     cue = 2;
+                } else if (click) {
+                    if (museum_turn_page(row == ENEMY_NEXT ? 1 : -1)) cue = 3;
+                    if (prompt == PROMPT_TAP) row = ENEMY_BACK; /* a finger doesn't stay on the arrow */
                 } else if (museum_turn_page(slide ? slide : move ? move : turn_page)) {
                     cue = 3;
                 }
@@ -1471,7 +1590,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
                 if (page == PAGE_SPRITES && confirm && museum_marked_enemy(&marked) &&
                     (!click || (spot >= 0 && spot < viewer_count()))) {
                     page = PAGE_ENEMY;
-                    row = 0;
+                    row = ENEMY_BACK;
                     cue = 1;
                     continue;
                 }
@@ -1822,6 +1941,8 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         float t = (now-start)*.001f;
         heat += (((page == PAGE_MAIN && row == ROW_REDUX) || (page >= PAGE_MUSEUM && museum.redux) ||
                   (page == PAGE_RANDOM_NEW && randoms.next.redux) || ((page == PAGE_RUSH || page == PAGE_RUSH_ONE) && rush.run.redux) ? 1.f : 0.f) - heat) * SDL_min(1.f, (t-last)*8);
+        swipe_roll(page, SDL_min(.1f, t-last));
+        rush_follow(page, row);
         last = t;
         float fade = launching ? SDL_min(1.f,(now-selected)/250.f) : SDL_max(0.f,1.f-t*4);
         bool still = settings_get(SETTING_REDUCE_SELECTOR_MOTION);

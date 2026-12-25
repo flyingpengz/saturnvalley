@@ -124,6 +124,13 @@ def pointer(width, height):
             "times",
             "earthbound,3,5,0:0,0:0,0:0,0:0,0:0",
         ),
+        # A finger moves the list too, and starts no fight on the way
+        (
+            [f"touch {at(70, 150)}", f"drag {at(70, 102)}", "wait 30", f"lift {at(70, 102)}", "wait 3", "rush"],
+            "times",
+            "earthbound,3,8,0:0,0:0,0:0,0:0,0:0",
+        ),
+        (["wait 1"], "rush-one", 3),
         ([f"click {at(128, 188)}", "wait 3"], "rush", 5),
         ([f"click {at(202, 161)}", "wait 3"], "extra", 1),
         ([f"click {at(128, 164)}", "wait 3"], "main", EXTRA),
@@ -416,6 +423,17 @@ CASES = {
         (["random"], "random", f"            ,{ADVENTURES[1]}"),
         (["wheel -5", "wait 3", "random"], "random", f"            ,{ADVENTURES[2]}"),
         (["wheel 5", "wait 3", "random"], "random", f"            ,{ADVENTURES[0]}"),
+        # A finger does the same, and picks nothing on the way
+        (
+            ["touch 300 250", "drag 300 150", "wait 30", "lift 300 150", "wait 3", "random"],
+            "random",
+            f"            ,{ADVENTURES[2]}",
+        ),
+        (
+            ["touch 300 150", "drag 300 250", "wait 30", "lift 300 250", "wait 3", "random"],
+            "random",
+            f"            ,{ADVENTURES[0]}",
+        ),
         ([*key("Up"), *key("Up"), *key("Up")], "random", 7),
         (key("Up"), "random", 6),
         (key("Return"), "extra", 0),
