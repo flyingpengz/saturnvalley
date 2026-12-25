@@ -13,6 +13,7 @@
 #include "core/mode_stack.h"
 #include "data/assets.h"
 #include "entity/buffer_layout.h"
+#include "game/boss_rush.h"
 #include "game/game_state.h"
 #include "game/inventory.h"
 #include "game/position_buffer.h"
@@ -290,7 +291,7 @@ static int snapshot(jint *out, bool playing) {
     /* Redux's own run is held, like the Hold option */
     out[3] = settings_used(SETTING_RUN_BUTTON) ? settings_get(SETTING_RUN_BUTTON) : 1;
     out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held || redux_running() ? 2 : 0) |
-             (menu_is_open() ? 4 : 0);
+             (menu_is_open() ? 4 : 0) | (boss_rush_active ? 64 : 0);
     int count = PARTY_START;
     if (!playing) {
         out[4] = 16;
