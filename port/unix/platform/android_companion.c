@@ -317,6 +317,8 @@ static int snapshot(jint *out, bool playing) {
     }
     if (g_mode_stack.depth == 1) out[4] |= 8;
     if (party_can_use_psi()) out[4] |= 32;
+    for (int i = 0; i < g_mode_stack.depth; i++)
+        if (g_mode_stack.mode[i] == GAME_MODE_BATTLE) out[4] |= 64;
     if (!has_map) {
         out[0] = -1;
         return count;

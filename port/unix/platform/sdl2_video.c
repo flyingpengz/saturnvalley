@@ -515,6 +515,44 @@ static void apply_cheats(void) {
     cheat_exp_multiplier = 1 << settings_get(SETTING_CHEAT_EXP);
 }
 
+#ifdef __ANDROID__
+/* Android reports a new screen size on its own thread, and SDL's renderer then
+ * works on its render target right there. In the middle of a frame that left
+ * the picture upside down, or black once the other thread had the GL context.
+ * Hold such an event back and send it again from the game's thread. */
+static SDL_threadID game_thread;
+static SDL_atomic_t resize_waiting;
+
+static int SDLCALL hold_resize(void *unused, SDL_Event *event) {
+    (void)unused;
+    if (event->type != SDL_WINDOWEVENT || SDL_ThreadID() == game_thread ||
+        (event->window.event != SDL_WINDOWEVENT_SIZE_CHANGED &&
+         event->window.event != SDL_WINDOWEVENT_DISPLAY_CHANGED))
+        return 1;
+    SDL_AtomicSet(&resize_waiting, 1);
+    return 0;
+}
+
+static void keep_resizes_on_game_thread(void) {
+    SDL_Event waiting[64];
+    game_thread = SDL_ThreadID();
+    /* Setting a filter empties the queue */
+    int count = SDL_PeepEvents(waiting, SDL_arraysize(waiting), SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
+    SDL_SetEventFilter(hold_resize, NULL);
+    if (count > 0)
+        SDL_PeepEvents(waiting, count, SDL_ADDEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
+}
+
+static void send_held_resize(void) {
+    if (!SDL_AtomicSet(&resize_waiting, 0))
+        return;
+    SDL_Event event = {.window = {.type = SDL_WINDOWEVENT, .windowID = SDL_GetWindowID(window),
+                                  .event = SDL_WINDOWEVENT_SIZE_CHANGED}};
+    SDL_GetWindowSize(window, &event.window.data1, &event.window.data2);
+    SDL_PushEvent(&event);
+}
+#endif
+
 bool platform_video_init(void) {
     const char *env = getenv("EB_SMOOTH_CAMERA");
     if (env && env[0] && strcmp(env, "0") != 0)
@@ -575,6 +613,9 @@ bool platform_video_init(void) {
     if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
 #endif
     if (!renderer) return false;
+#ifdef __ANDROID__
+    keep_resizes_on_game_thread();
+#endif
 
     /* VSync (setting) — use runtime call for reliable driver support */
     SDL_RenderSetVSync(renderer, settings_get(SETTING_VSYNC) ? 1 : 0);
@@ -721,6 +762,9 @@ void platform_video_scale_mode(SDL_Texture *which, SDL_ScaleMode mode) {
 /* Draw the frame to the window: nearest-neighbour into prescale_tex at the
  * whole-number factor prescale_n, then one linear pass to the output rect. */
 static void draw_game(void) {
+#ifdef __ANDROID__
+    send_held_resize();
+#endif
     int ow = 0, oh = 0;
     if (SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0)
         return;
