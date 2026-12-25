@@ -47,8 +47,10 @@ first time you start. No ROM is included.
   Ness and his friends can look like any of hundreds of other characters.
 - **New Game Plus and hard mode.** Start over with your levels, your items or both
   against stronger enemies, or make any game harder.
-- **Museum.** Browse the characters, objects and battle art of both games, and
-  play their music.
+- **Boss rush.** Fight the bosses of either game back to back against the clock,
+  or practice one of them.
+- **Museum.** Browse the characters, objects and battle art of both games, fill the
+  enemy book by beating its enemies, and play the music.
 - **Optional extras.** A run button, faster text, fast-forward, one-button talk
   and check, and no more reminder calls from Dad.
 - **Cheats.** Infinite HP and PP, walk through walls, no wild enemies, extra EXP,
@@ -73,7 +75,7 @@ You need your own **EarthBound (USA)** ROM, unmodified, as a `.sfc` or `.smc` fi
 
 ### Windows
 
-1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.2/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
+1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.3/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
 2. Open `SaturnValley.exe` and select your ROM. Setup takes a few minutes, once.
 3. Pick a game and play. Press **F1** at any time for settings.
 
@@ -81,14 +83,14 @@ Upgrading from an older version? Read [how to keep your saves](docs/playing.md#u
 
 ### Mac
 
-1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.2/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.2/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
+1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.3/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.3/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
 2. Drag SaturnValley to Applications and open it. macOS blocks it the first time. Click **Done**.
 3. Open **System Settings > Privacy & Security** and click **Open Anyway** next to SaturnValley. You only do this once.
 4. Select your ROM, pick a game and play. Settings are **Fn+F1** on most Mac keyboards.
 
 ### Linux
 
-1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.2/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
+1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/download/v0.9.3/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
 2. Allow it to run: right-click it, then **Properties > Permissions**, or use `chmod +x`.
 3. Open it, select your ROM, pick a game and play.
 
