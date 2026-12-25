@@ -3,9 +3,9 @@
 
 /* The release this source makes. Change it before packaging one: the packaging
  * scripts read it, and the game compares it with the latest release on GitHub. */
-#define SV_VERSION "0.9.9"
+#define SV_VERSION "1.0.0"
 
 /* What the release is called, for players */
-#define SV_VERSION_NAME "1.0 test"
+#define SV_VERSION_NAME "1.0.0"
 
 #endif
