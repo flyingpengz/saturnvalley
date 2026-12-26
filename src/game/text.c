@@ -2101,6 +2101,12 @@ StepResult mode_step_status_menu(ModeState *ms) {
     }
 }
 
+/* The party member an overworld PSI is used on, 0 for none. Teleport's result is
+ * its destination, up to 14, which must not be taken for a party member. */
+static uint8_t psi_menu_target(const PsiMenuState *st) {
+    return st->psi_category == PSI_CAT_OTHER ? 0 : st->action_result & 0xFF;
+}
+
 /* GAME_MODE_PSI_MENU step — run-to-completion port of overworld_psi_menu()
  * (asm/text/menu/overworld_psi_menu.asm, 571 lines). See PsiMenuState in
  * mode_stack.h. The teleport destination menu and targeting are
@@ -2438,7 +2444,7 @@ StepResult mode_step_psi_menu(ModeState *ms) {
             }
 
             /* Single target (@AFTER_CHAR_SELECT0, lines 504-559) */
-            uint8_t target_id = st->action_result & 0xFF;
+            uint8_t target_id = psi_menu_target(st);
             if (target_id > 0)
                 battle_init_player_stats(target_id, &bt.battlers_table[1]);
 
@@ -2491,7 +2497,7 @@ StepResult mode_step_psi_menu(ModeState *ms) {
 
         case PS_EXEC_DONE: {
             /* Copy afflictions back (assembly lines 529-559) */
-            uint8_t target_id = st->action_result & 0xFF;
+            uint8_t target_id = psi_menu_target(st);
             if (target_id > 0) {
                 for (int g = 0; g < AFFLICTION_GROUP_COUNT; g++) {
                     party_characters[target_id - 1].afflictions[g] =

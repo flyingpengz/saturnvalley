@@ -2375,6 +2375,17 @@ void update_battle_screen_effects(void) {
         ppu.bg_vofs[2] = bt.screen_effect_vertical_offset;
     }
 
+    /* The original's screen ends where the text layer wraps around; a wide one
+     * would show the windows cut off, with the rest on the other side. */
+    if (bt.battle_mode_flag) {
+        int text_layer = (loaded_bg_data_layer1.bitdepth & 0xFF) == 2 ? 0 : 2;
+        uint8_t *fill = &ppu.bg_viewport_fill[text_layer];
+        if (bt.screen_effect_horizontal_offset && *fill == BG_VIEWPORT_CENTER)
+            *fill = BG_VIEWPORT_SLIDE;
+        else if (!bt.screen_effect_horizontal_offset && *fill == BG_VIEWPORT_SLIDE)
+            *fill = BG_VIEWPORT_CENTER;
+    }
+
     /* -- Minimum wait frame countdown -- */
     if (bt.screen_effect_minimum_wait_frames) {
         bt.screen_effect_minimum_wait_frames--;

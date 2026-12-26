@@ -295,7 +295,7 @@ typedef struct {
  *   Cast tile GFX (32 KB) composes directly in ppu.vram — no ert.buffer.
  *   Credits init decomps: ~10 KB transient at 0x0000 (immediate VRAM upload)
  *   BUF_CREDITS_PALETTE  0x0E00  Special cast palette data (256 B)
- *   BUF_CREDITS_TILEMAP  0x0F00  Cast name scroll workspace (128 B)
+ *   BUF_CREDITS_TILEMAP  0x0F00  Cast name scroll workspace (256 B)
  *
  * INTRO/TITLE SCREEN (logo_screen.c, title_screen.c, gas_station.c)
  *   GFX and arrangements decompress directly to ppu.vram — no ert.buffer

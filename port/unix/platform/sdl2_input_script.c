@@ -1437,6 +1437,12 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             egroup_override = v1;
             printf("EGROUP %d n=%d\n", v1, egroup_apply());
         }
+    } else if (strcmp(cmd, "effect") == 0) {
+        /* A battle animation or screen effect, as a battle text would start it. */
+        if (nv != 1 || !bt.battle_mode_flag)
+            script_error("usage, in a battle: effect N%s", "");
+        else
+            apply_psi_battle_effect((uint16_t)v1);
     } else if (strcmp(cmd, "heal") == 0) {
         for (int i = 0; i < TOTAL_PARTY_COUNT; i++) {
             CharStruct *c = &party_characters[i];

@@ -62,6 +62,21 @@ typedef enum BGViewportMode : uint8_t {
                              * plain FILL without side gutters */
 } BGViewportMode;
 
+/* Two more modes. They only last while an effect plays, and are kept out of the
+ * enum because its text is part of the savestate fingerprint: adding them there
+ * would refuse every older savestate, although the layout is the same.
+ *
+ * SLIDE: like CENTER, but what scrolls out of the SNES picture carries on into the
+ * gutter instead of coming back in on the other side (the battle windows while the
+ * screen sways). For a 256-px layer that scrolls less than half its width.
+ *
+ * SPOT: a 256-px picture around one enemy (the battle PSI animation layer, single
+ * target). SLIDE in frames that leave the picture's own left and right edge empty,
+ * so no copy shows in the gutters; SEAM in the others. The renderer decides each
+ * frame. */
+#define BG_VIEWPORT_SLIDE ((BGViewportMode)7)
+#define BG_VIEWPORT_SPOT  ((BGViewportMode)8)
+
 typedef struct {
     /* Memory */
     uint8_t vram[VRAM_SIZE];        /* 64KB VRAM */

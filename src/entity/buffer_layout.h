@@ -272,8 +272,8 @@ static inline uint8_t *buf_decomp_scratch(void) {
 #define BUF_CREDITS_LAYER2_SIZE  0x2000
 #define BUF_CREDITS_PALETTE      0x0E00  /* CAST_NAMES_PALETTE, 8 × 32 B (decomp 0x100) */
 #define BUF_CREDITS_PALETTE_SIZE 0x0100
-#define BUF_CREDITS_TILEMAP      0x0F00  /* Cast name tilemap: 2 rows × 32 words */
-#define BUF_CREDITS_TILEMAP_SIZE 0x0080
+#define BUF_CREDITS_TILEMAP      0x0F00  /* Cast name tilemap: 2 rows, 32 words apart; long names run past the second */
+#define BUF_CREDITS_TILEMAP_SIZE 0x0100
 /* Offsets into the cast VRAM image (ending.c cast_vram[]), not ert.buffer. */
 #define BUF_CREDITS_GFX_1        0x0200
 #define BUF_CREDITS_GFX_2        0x0600

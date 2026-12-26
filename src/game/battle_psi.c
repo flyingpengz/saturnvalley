@@ -937,8 +937,10 @@ void show_psi_animation(uint16_t anim_id) {
      * end), is a 256-px full-screen picture. load_battle_bg left it on FILL,
      * whose tilemap wrap puts the band's opposite edge in the gutters during
      * Flash's half-screen wipes; SEAM continues the band's own edge there
-     * and keeps the wrap for patterns and flashes. */
-    ppu.bg_viewport_fill[is_2bpp ? 1 : 0] = BG_VIEWPORT_SEAM;
+     * and keeps the wrap for patterns and flashes. An animation around one
+     * enemy must not show again a screen width away: SPOT. */
+    bool one_enemy = target_type == PSI_TARGET_SINGLE || target_type == PSI_TARGET_RANDOM;
+    ppu.bg_viewport_fill[is_2bpp ? 1 : 0] = one_enemy ? BG_VIEWPORT_SPOT : BG_VIEWPORT_SEAM;
 
     /* @SETUP_ANIMATION_STATE: JSL WAIT_UNTIL_NEXT_FRAME, a bare wait (no
      * battle-effects update) for the VRAM upload. The GFX are already in
@@ -1007,7 +1009,7 @@ void show_psi_animation(uint16_t anim_id) {
     bt.psi_animation_x_offset = 0;
     bt.psi_animation_y_offset = 0;
 
-    if (target_type == PSI_TARGET_SINGLE || target_type == PSI_TARGET_RANDOM) {
+    if (one_enemy) {
         /* Single target: center animation on the target enemy */
         bt.psi_animation_x_offset = (int16_t)(128 - tgt->sprite_x);
         bt.psi_animation_y_offset = (int16_t)(144 - tgt->sprite_y);

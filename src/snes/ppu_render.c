@@ -2070,6 +2070,19 @@ static bool __attribute__((noinline)) bg_seam_wraps(int bg_index, int bpp)
             inner += gbs_key(&s, c - 1, y) != gbs_key(&s, c, y);
     return seam * pairs <= 2 * inner + 8 * pairs;
 }
+
+/* BG_VIEWPORT_SPOT: is the picture's first and last column empty this frame? */
+static bool __attribute__((noinline)) bg_spot_isolated(int bg_index, int bpp)
+{
+    if (bpp == 0 || ((ppu.bgmode >> (4 + bg_index)) & 1)) return false;
+    GutterBgSampler s;
+    gbs_init(&s, bg_index, bpp, ppu.sprite_y_offset ? 0 : 1);
+    int first = -(int)ppu.bg_hofs[bg_index] & (SNES_WIDTH - 1);
+    for (int y = 0; y < SNES_HEIGHT; y++)
+        if (gbs_key(&s, first, y) || gbs_key(&s, first + SNES_WIDTH - 1, y))
+            return false;
+    return true;
+}
 #endif
 #endif
 
@@ -2681,14 +2694,19 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
     obj_frame_wide = wide_mode;
 
     /* Per-layer viewport mode for this frame: BG_VIEWPORT_SEAM resolves to
-     * FILL or CONTINUE (see bg_seam_wraps). */
+     * FILL or CONTINUE (see bg_seam_wraps), and BG_VIEWPORT_SPOT to one of
+     * those or itself. */
     BGViewportMode vp_mode[4];
     for (int bg = 0; bg < 4; bg++) {
         vp_mode[bg] = ppu.bg_viewport_fill[bg];
-        if (vp_mode[bg] != BG_VIEWPORT_SEAM) continue;
+        bool spot = vp_mode[bg] == BG_VIEWPORT_SPOT;
+        if (vp_mode[bg] != BG_VIEWPORT_SEAM && !spot) continue;
         vp_mode[bg] = BG_VIEWPORT_FILL;
 #if EB_VIEWPORT_MAX_PAD_LEFT > 0
-        if (EB_VIEWPORT_PAD_LEFT > 0 && wide_mode && (layers_needed & (1 << bg)) &&
+        if (spot && EB_VIEWPORT_PAD_LEFT > 0 && wide_mode && (layers_needed & (1 << bg)) &&
+            bg_spot_isolated(bg, bg_bpp[bg]))
+            vp_mode[bg] = BG_VIEWPORT_SPOT;
+        else if (EB_VIEWPORT_PAD_LEFT > 0 && wide_mode && (layers_needed & (1 << bg)) &&
             !bg_seam_wraps(bg, bg_bpp[bg]))
             vp_mode[bg] = BG_VIEWPORT_CONTINUE;
 #endif
@@ -3152,6 +3170,7 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
                 if (EB_VIEWPORT_PAD_TOP > 0 &&
                     (unsigned)(bg_scanline - (ppu.sprite_y_offset ? 0 : 1)) >= SNES_HEIGHT &&
                     vp_mode[bg] != BG_VIEWPORT_CLAMP &&
+                    vp_mode[bg] != BG_VIEWPORT_SPOT &&
                     (ppu.sprite_y_offset ||
                      vp_mode[bg] != BG_VIEWPORT_TALL)) {
 #if EB_VIEWPORT_MAX_PAD_TOP > 0
@@ -3235,6 +3254,30 @@ void PPU_HOT_FUNC(ppu_render_frame_ex)(int ctx_id, int y_start, int y_end,
                 int i_hi = temp_ctx.emit_hi - src_start;
                 if (i_lo < 0) i_lo = 0;
                 if (i_hi > count) i_hi = count;
+
+#if EB_VIEWPORT_MAX_PAD_LEFT > 0
+                /* SLIDE: put the columns that wrapped around back on the side
+                 * they left. The merge below then finds them empty. */
+                if (pad > 0 && (vp_mode[bg] == BG_VIEWPORT_SLIDE || vp_mode[bg] == BG_VIEWPORT_SPOT)) {
+                    int slide = (int8_t)(ppu.bg_hofs[bg] & 0xFF);
+                    int from = slide > 0 ? SNES_WIDTH - slide : 0;
+                    int to = slide > 0 ? SNES_WIDTH : -slide;
+                    int back = slide > 0 ? -SNES_WIDTH : SNES_WIDTH;
+                    for (int sx = from; sx < to; sx++) {
+                        uint32_t t = temp_main[sx];
+                        uint8_t gp = GP_LM_GP(t);
+                        int dx = pad + sx + back;
+                        temp_main[sx] = 0;
+                        if (gp == 0 || dx < 0 || dx >= EB_VIEWPORT_WIDTH) continue;
+                        if ((eff_tm_line[dx] & layer_bit) && gp > GP_LM_GP(best_bg[dx]))
+                            best_bg[dx] = t;
+                        if (need_sub && (eff_ts_line[dx] & layer_bit) && gp > sub_bg_gp[dx]) {
+                            sub_bg_gp[dx] = gp;
+                            sub_bg_color[dx] = temp_sub_color[sx];
+                        }
+                    }
+                }
+#endif
 
                 if (no_layer_windows && !need_sub && ctx.main_on) {
                     /* No windows: eff_tm_line is uniformly base_tm, so the
