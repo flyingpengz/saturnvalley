@@ -938,9 +938,11 @@ void show_psi_animation(uint16_t anim_id) {
      * whose tilemap wrap puts the band's opposite edge in the gutters during
      * Flash's half-screen wipes; SEAM continues the band's own edge there
      * and keeps the wrap for patterns and flashes. An animation around one
-     * enemy must not show again a screen width away: SPOT. */
+     * enemy or one row (PK Fire) must not show again a screen width away:
+     * SPOT. Those for all enemies are patterns that fill the wide view. */
     bool one_enemy = target_type == PSI_TARGET_SINGLE || target_type == PSI_TARGET_RANDOM;
-    ppu.bg_viewport_fill[is_2bpp ? 1 : 0] = one_enemy ? BG_VIEWPORT_SPOT : BG_VIEWPORT_SEAM;
+    ppu.bg_viewport_fill[is_2bpp ? 1 : 0] =
+        one_enemy || target_type == PSI_TARGET_ROW ? BG_VIEWPORT_SPOT : BG_VIEWPORT_SEAM;
 
     /* @SETUP_ANIMATION_STATE: JSL WAIT_UNTIL_NEXT_FRAME, a bare wait (no
      * battle-effects update) for the VRAM upload. The GFX are already in

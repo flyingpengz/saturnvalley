@@ -70,8 +70,8 @@ typedef enum BGViewportMode : uint8_t {
  * gutter instead of coming back in on the other side (the battle windows while the
  * screen sways). For a 256-px layer that scrolls less than half its width.
  *
- * SPOT: a 256-px picture around one enemy (the battle PSI animation layer, single
- * target). SLIDE in frames that leave the picture's own left and right edge empty,
+ * SPOT: a 256-px picture around one enemy or one row (the battle PSI animation
+ * layer). SLIDE in frames that leave the picture's own left and right edge empty,
  * so no copy shows in the gutters; SEAM in the others. The renderer decides each
  * frame. */
 #define BG_VIEWPORT_SLIDE ((BGViewportMode)7)
