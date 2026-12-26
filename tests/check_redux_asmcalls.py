@@ -485,8 +485,10 @@ def check_views(folder, save):
             return image.convert("RGB")
 
     for label in [name for name, _, _ in scenes] + ["wave", "loop", "pulse"]:
-        narrow = frame(label, 256)
-        wide = frame(label, 400).crop((72, 0, 328, 224))
+        # Above the coast the wide view has woods where the original has a flat colour.
+        top = 32 if label in ("coast", "wave", "loop") else 0
+        narrow = frame(label, 256).crop((0, top, 256, 224))
+        wide = frame(label, 400).crop((72, top, 328, 224))
         assert narrow.getbbox() and narrow.tobytes() == wide.tobytes(), label
     # Isolate the water, away from Ness. Four frames at 19 ticks each.
     water = (0, 32, 112, 112)

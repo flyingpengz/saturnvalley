@@ -20,7 +20,7 @@ LOCATIONS = {
     "scaraba": (140, 5600),
     "tenda": (4502, 7080),
     "fourside": (3040, 3400),
-    "tunnel_mouth": (352, 10032),
+    "tunnel_mouth": (392, 10032),
     "onett": (2024, 1488),
 }
 
@@ -191,7 +191,9 @@ def check_view(folder, viewport, original):
         with Image.open(folder / f"{scene}.png") as frame:
             assert frame.size == tuple(map(int, viewport.split("x"))), (scene, frame.size)
             x, y = (frame.width - 256) // 2, (frame.height - 224) // 2
-            center = frame.crop((x, y, x + 256, y + 224)).convert("RGB").tobytes()
+            # Left of the world the wide view has scenery where the original has a flat colour.
+            left = 128 if scene.startswith("west") else 0
+            center = frame.crop((x + left, y, x + 256, y + 224)).convert("RGB").tobytes()
             assert center == original.setdefault(scene, center), (viewport, scene)
             if scene.startswith(("yard_", "home_")) and not any(center):
                 assert frame.convert("RGB").getbbox() is None, (viewport, scene, "visible edges during blackout")

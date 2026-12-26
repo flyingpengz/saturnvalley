@@ -36,6 +36,7 @@
 #include "include/constants.h"
 #include "game/audio.h"
 #include "game/fade.h"
+#include "game/edge_scenery.h"
 #include "game/text.h"
 #include <stdio.h>
 
@@ -1275,21 +1276,20 @@ static int collect_gutter_overrides(ActiveGutterOverride *out,
     return n;
 }
 
-/* Continue the west edges beyond the original picture, drawing only
- * terrain already present in this pack. World block coordinates keep the
- * pattern stationary as the camera scrolls. The authored strips below
- * take precedence, including the half trees beside the Tenda entrance. */
-static uint16_t west_edge_block(int16_t tx, int16_t ty) {
+/* The wide view reaches past the end of an area where the original never looked,
+ * and block 0 shows there as a flat strip beside cut-off land and trees. This is
+ * the block of the piece of scenery in edge_scenery.h at world tile (tx, ty), or 0.
+ * It lives in the code, not in the asset pack, so packs built before it get it too.
+ * Only for tiles outside the loaded area, so the map itself never changes. */
+static uint16_t edge_scenery_block(int16_t tx, int16_t ty) {
     int bx = tx >> 2, by = ty >> 2;
-    if (ml.loaded_tileset_combo == 18 && bx >= 28 && bx < 32 && by >= 122 && by < 152) {
-        /* Scaraba: repeat the three-block palm and wall pattern. */
-        return get_block_id(32 + (bx - 26) % 3, by);
-    }
-    if (ml.loaded_tileset_combo == 6 && bx >= 131 && bx < 135 && by >= 216 && by < 232) {
-        /* Tenda: continue the grass with paired rows of trees. */
-        if ((bx == 133 || bx == 134) && (by % 6 == 0 || by % 6 == 1))
-            return get_block_id(136 + bx - 133, 217 + by % 6);
-        return get_block_id(136, 216);
+    for (size_t i = 0; i < sizeof(edge_scenery) / sizeof(edge_scenery[0]); i++) {
+        const EdgeScenery *e = &edge_scenery[i];
+        if (e->tileset_combo != ml.loaded_tileset_combo) continue;
+        int x = bx - e->x, y = by - e->y;
+        if (x < 0 || y < 0 || x >= e->width || y >= e->height) continue;
+        uint16_t block = edge_scenery_blocks[e->first + y * e->width + x];
+        if (block) return block;
     }
     return 0;
 }
@@ -1444,11 +1444,11 @@ static void fill_tilemap_rows(int16_t view_x_tile, int16_t view_y_tile,
              * render their real block; everything else keeps block 0. */
             uint16_t block_id = visible_block_id(world_tx, world_ty);
 
-            if (!block_id && world_tx < band_x0 && EB_VIEWPORT_WIDTH > SNES_WIDTH &&
+            if (!block_id && EB_VIEWPORT_WIDTH > SNES_WIDTH &&
                 !tile_in_loaded_area(world_tx, world_ty))
-                block_id = west_edge_block(world_tx, world_ty);
+                block_id = edge_scenery_block(world_tx, world_ty);
 
-            if (gutter_count && !tile_in_loaded_area(world_tx, world_ty)) {
+            if (!block_id && gutter_count && !tile_in_loaded_area(world_tx, world_ty)) {
                 for (int g = 0; g < gutter_count; g++) {
                     const ActiveGutterOverride *a = &gutter[g];
                     if (world_tx < a->x0 || world_tx > a->x1 ||
