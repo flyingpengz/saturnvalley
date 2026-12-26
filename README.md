@@ -1,167 +1,195 @@
-# SaturnValley
+<h1 align="center">SaturnValley</h1>
 
-**EarthBound and MaternalBound Redux, running natively on your PC.**
+<p align="center">
+  <b>EarthBound, rebuilt to run natively on Windows, Mac, Linux and Android.</b><br>
+  In widescreen, with controller support, rewind, mods, a randomizer and a second game built in.
+</p>
 
-![SaturnValley's main menu, where you choose EarthBound or MaternalBound Redux](docs/images/main-menu.png)
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#two-games">Two games</a> ·
+  <a href="#what-it-adds">What it adds</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="docs/playing.md">Player guide</a> ·
+  <a href="#known-issues">Known issues</a>
+</p>
 
-SaturnValley is a native port of EarthBound, the 1995 Super Nintendo RPG. The
-game code has been decompiled and rewritten in C, so it runs as a normal program
-instead of inside an emulator. That makes room for widescreen, mods and other
-modern extras, while the game itself still plays like the original.
+![Ness and his friends in Saturn Valley, in widescreen](docs/images/saturn-valley.png)
 
-You bring your own copy of EarthBound. SaturnValley builds both games from it the
-first time you start. No ROM is included.
+SaturnValley is a fan-made port of EarthBound, the 1995 Super Nintendo RPG. The game's code
+has been rewritten in C, so it runs like any other program on your computer instead of
+inside an emulator. That makes room for things the Super Nintendo couldn't do.
 
-*This is an unofficial fan project. It is not affiliated with or endorsed by Nintendo.*
+Anything that changes how the game plays starts switched off, so your first adventure is
+the one from 1995, in widescreen.
 
-## Screenshots
+**You need your own copy of EarthBound.** No ROM is included. SaturnValley builds the game
+from yours the first time you start it.
 
-| EarthBound | MaternalBound Redux |
+*SaturnValley is unofficial. It is not affiliated with or endorsed by Nintendo.*
+
+## Download
+
+| System | File | Needs |
+| --- | --- | --- |
+| **Windows** | [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Windows-x64.zip) | 64-bit Windows |
+| **Mac, Apple silicon** | [SaturnValley-Mac-AppleSilicon.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-AppleSilicon.zip) | M1 or later, macOS 11 or later |
+| **Mac, Intel** | [SaturnValley-Mac-Intel.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-Intel.zip) | macOS 11 or later |
+| **Linux, Steam Deck** | [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Linux-x86_64.AppImage) | A 64-bit system from 2022 or later, such as Ubuntu 22.04 |
+| **Android** | [saturnvalley-android](https://github.com/flyingpengz/saturnvalley-android) | See its own page |
+
+You also need an unmodified **EarthBound (USA)** ROM, as a `.sfc` or `.smc` file.
+
+### Start playing
+
+1. **Open SaturnValley.** Your system may warn you the first time, because it doesn't
+   know who made the app:
+   - **Windows:** extract the whole ZIP to a new folder and open `SaturnValley.exe`. If
+     Windows says it protected your PC, click **More info**, then **Run anyway**.
+   - **Mac:** drag the app to Applications, open it and click **Done**. Then go to
+     **System Settings > Privacy & Security** and click **Open Anyway**.
+   - **Linux:** right-click the file and allow it to run under **Properties >
+     Permissions**, or use `chmod +x`. For a Steam Deck, see
+     [how to add it to Game Mode](docs/playing.md#linux-and-steam-deck).
+2. **Select your ROM.** Setup takes a few minutes and only happens once.
+3. **Pick a game.** Press **F1** while you play to change any setting. On most Mac
+   keyboards that is **Fn+F1**.
+
+Coming from an older version? Read [how to keep your saves](docs/playing.md#upgrading) first.
+
+## Two games
+
+![The main menu, with EarthBound, Redux and Extra Modes](docs/images/main-menu.png)
+
+SaturnValley builds both games from the same ROM. Each has its own saves, settings and mods.
+
+### EarthBound
+
+The original adventure, with its own script, art and music.
+
+| Scaraba | Thunder and Storm |
 | :-: | :-: |
-| ![Ness and his friends in Twoson, in widescreen](docs/images/earthbound-twoson.png) | ![The party in Summers in MaternalBound Redux](docs/images/redux-summers.png) |
-| ![An EarthBound battle in widescreen](docs/images/earthbound-battle.png) | ![A MaternalBound Redux battle, with Ness standing behind his HP box](docs/images/redux-battle.png) |
-| **Museum** | **Cheats** |
-| ![The Museum's page of party sprites](docs/images/museum.png) | ![The Cheats tab in the F1 menu](docs/images/cheats.png) |
+| ![Ness and his friends at the market in Scaraba](docs/images/earthbound-scaraba.png) | ![Ness uses PSI Rockin on Thunder and Storm](docs/images/earthbound-battle.png) |
 
-## Features
+### MaternalBound Redux
 
-- **Two games in one.** Choose EarthBound or MaternalBound Redux from the main
-  menu. Each keeps its own saves, settings and mods.
-- **Widescreen.** Play in 16:9, 16:10, 18:10, 4:3, ultrawide or the original SNES
-  picture, with an optional smooth camera.
-- **Screen effects.** An old TV, arcade or handheld look, curved glass, color
-  looks and a miniature look. All are off by default.
-- **Keyboard, mouse and controller.** Rebind everything, and see button prompts
-  for Xbox, PlayStation, Switch or keyboard. Controllers rumble for big hits and
-  earthquakes.
-- **Save states.** Four slots and a quick save, alongside the game's own saves.
-- **Rewind.** Hold a button to go back through up to about 18 minutes of play.
-- **Achievements.** Earn them in original EarthBound with a free RetroAchievements account.
-- **Save backups.** Dated copies of your in-game saves, and a menu to go back to one.
-- **Moving saves.** Export your save and go on playing on another computer or on
-  [Android](https://github.com/flyingpengz/saturnvalley-android).
-- **Mods.** Drop a folder in, then turn mods on or off and set their order in the game.
-- **Randomizer.** Shuffle items, enemies, stats, looks, battle backgrounds and music
-  in either game, each as much as you like, and share a code so a friend can play
-  the same adventure. The **Ancient Cave** turns the whole map into one maze.
-  Ness and his friends can look like any of hundreds of other characters.
-- **New Game Plus and hard mode.** Start over with your levels, your items or both
-  against stronger enemies, or make any game harder.
-- **Boss rush.** Fight the bosses of either game back to back against the clock,
-  or practice one of them.
-- **Museum.** Browse the characters, objects and battle art of both games, fill the
-  enemy book by beating its enemies, and play the music.
-- **Optional extras.** A run button, faster text, fast-forward, one-button talk
-  and check, and no more reminder calls from Dad.
-- **Cheats.** Infinite HP and PP, walk through walls, no wild enemies, extra EXP,
-  money and any item. All are off by default.
-- **Comfort settings.** Reduce flashing, mute or pause in the background, pause with
-  Start and keep the music on during fast-forward.
+[MaternalBound Redux](https://github.com/ShadowOne333/MaternalBound-Redux) is a fan-made
+overhaul of EarthBound led by ShadowOne333. It has a rewritten script that is closer to
+Mother 2, new and restored art, running, party members who show up in battle, and a long
+list of bug fixes. There is nothing extra to download or patch.
 
-## MaternalBound Redux
+| Fourside | Carbon Dog |
+| :-: | :-: |
+| ![The party in Fourside in MaternalBound Redux](docs/images/redux-fourside.png) | ![Ness stands behind his HP box in a Redux battle with Carbon Dog](docs/images/redux-battle.png) |
 
-[MaternalBound Redux](https://github.com/ShadowOne333/MaternalBound-Redux) is a
-fan-made overhaul of EarthBound led by ShadowOne333. It has a rewritten script,
-new and restored art, running, party members shown in battle, and a long list
-of bug fixes.
+## What it adds
 
-SaturnValley runs it natively, next to the original game. Setup prepares it for
-you, so there is nothing else to download or patch. If you enjoy it, please visit
-the [original project](https://github.com/ShadowOne333/MaternalBound-Redux).
+### See more of the world
 
-## Quick start
+<p align="center">
+  <img src="docs/images/original-view.png" height="240" alt="Threed's circus tent in the original Super Nintendo view">
+  <img src="docs/images/earthbound-threed.png" height="240" alt="The same spot in 16:9 widescreen, with more of the town in view">
+  <br>
+  <i>The same spot in the original view and in 16:9.</i>
+</p>
 
-You need your own **EarthBound (USA)** ROM, unmodified, as a `.sfc` or `.smc` file.
+- **Widescreen** in 16:9, 16:10, 18:10 or ultrawide. 4:3 and the original picture are there too.
+- **Smooth camera**, if you want softer scrolling.
+- **Screen effects** that look like an old TV, an arcade screen or a handheld, plus color
+  looks and a miniature look.
+- **Reduce flashing** softens sudden full-screen flashes.
 
-### Windows
+### Play it your way
 
-1. Download [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Windows-x64.zip) and extract all of it to a new folder.
-2. Open `SaturnValley.exe`. If Windows says it protected your PC, click **More info**, then **Run anyway**. It says that about new apps from makers it doesn't know.
-3. Select your ROM. Setup takes a few minutes, once.
-4. Pick a game and play. Press **F1** at any time for settings.
+- **Keyboard, mouse and controllers.** Change any button. The game shows the right button
+  pictures for Xbox, PlayStation, Switch or keyboard, and controllers rumble.
+- **Rewind.** Hold a button to go back, through up to about 18 minutes of play.
+- **Save states and backups.** Four slots, a quick save, and dated copies of your in-game saves.
+- **Take your save with you** to another computer or to Android.
+- **Small helpers.** A run button, faster text, fast-forward, one button to talk and check,
+  and no more reminder calls from Dad.
+- **Cheats**, for when you just want to look around.
 
-Upgrading from an older version? Read [how to keep your saves](docs/playing.md#upgrading) first.
+| Settings, on F1 | The old TV look |
+| :-: | :-: |
+| ![The settings menu open over Twoson](docs/images/settings.png) | ![Onett on a curved old TV screen](docs/images/old-tv.jpg) |
 
-### Mac
+### Play it again
 
-1. Download the ZIP for your Mac: [Apple silicon](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-AppleSilicon.zip) (M1 and later) or [Intel](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-Intel.zip). It needs macOS 11 or later.
-2. Drag SaturnValley to Applications and open it. macOS blocks it the first time. Click **Done**.
-3. Open **System Settings > Privacy & Security** and click **Open Anyway** next to SaturnValley. You only do this once.
-4. Select your ROM, pick a game and play. Settings are **Fn+F1** on most Mac keyboards.
+- **Randomizer.** Shuffle items, enemies, stats, looks and music in either game, and share
+  a code so a friend gets the same adventure. **Ancient Cave** turns the whole map into one
+  maze. Ness and his friends can also look like any of 481 other characters.
+- **Boss rush.** Fight the bosses back to back against the clock, or practice just one.
+- **New Game Plus and hard mode.** Start over with your levels, your items or both, or make
+  any game harder.
 
-### Linux
+| Mr. Saturn leads a randomizer party | A boss rush |
+| :-: | :-: |
+| ![Mr. Saturn, Tenda, Bubble Monkey and Flying Man walk through Onett](docs/images/characters.png) | ![The Kraken waits as the first boss of eight](docs/images/boss-rush.png) |
 
-1. Download [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Linux-x86_64.AppImage). It needs a 64-bit PC with a system from 2022 or later, such as Ubuntu 22.04.
-2. Allow it to run: right-click it, then **Properties > Permissions**, or use `chmod +x`.
-3. Open it, select your ROM, pick a game and play.
+### Collect everything
 
-On a Steam Deck, see [how to add it to Game Mode](docs/playing.md#linux-and-steam-deck).
+<img src="docs/images/enemy-book.png" width="400" align="right" alt="The enemy book, with some enemies still in shadow">
 
-### Android
+- **Museum.** Browse the characters, objects and battle art of both games, and play the music.
+- **Enemy book.** Beat an enemy to see its stats, weak spots and what it drops.
+- **Achievements** in original EarthBound, with a free
+  [RetroAchievements](https://retroachievements.org) account.
+- **Mods.** Drop a folder in, then turn it on in the game. To make your own, see the
+  [modding guide](docs/modding.md).
 
-The Android version has its own page:
-[saturnvalley-android](https://github.com/flyingpengz/saturnvalley-android).
+<br clear="right">
 
 ## Controls
+
+These are EarthBound's defaults. Change them in **F1 > Controls > Change buttons**.
 
 | | Keyboard | Controller |
 | --- | --- | --- |
 | Move | Arrow keys or WASD | D-pad or left stick |
-| Confirm, talk, commands | X | A |
+| Confirm, open commands | X | A |
 | Cancel | Z | B |
+| Talk or check | Q | L |
 | Town map | C | X |
-| Quick check or talk | Q | L |
 | Pause | Enter | Start |
 | Fast-forward | Tab | Right trigger |
-| Rewind | Hold R | Hold right stick (press) |
-| Settings | F1 | Left stick (press), Guide, or Back + Start |
-| Screenshot | F12 | Choose in **F1 > Controls > Change buttons** |
+| Rewind | Hold R | Press and hold the right stick |
+| Settings | F1 | Press the left stick, Guide, or Back + Start |
+| Fullscreen | F11 | |
+| Screenshot | F12 | Pick a button for it |
 
-These are EarthBound's defaults. The Switch 2 Pro Controller has been tested over
-USB and Bluetooth. Xbox, PlayStation and other Switch controllers are supported,
-but have only been tested with simulated ones.
-
-The [player guide](docs/playing.md) covers every control, setting and cheat.
-To make a mod, see the [modding guide](docs/modding.md).
+The [player guide](docs/playing.md) explains every control, setting, mode and cheat.
 
 ## Known issues
 
-- Neither game has been played from start to finish by hand yet. The story has been
-  checked in separate scenes. Save often, and keep more than one save.
-- Nobody has tried SaturnValley on a real Intel Mac or Steam Deck yet.
-- Save states may not work after an update. Save in the game before upgrading.
-- A Switch 2 controller only works with one program at a time. If yours isn't
-  found, close Steam or start SaturnValley through Steam.
-
-## Roadmap
-
-- [x] EarthBound on Windows
-- [x] MaternalBound Redux
-- [x] Main menu, Museum and Cheats
-- [x] Mac and Linux
-- [x] Randomizer
-- [ ] Full playthroughs of both games
+- **Nobody has played either game from start to finish yet.** The story was checked scene
+  by scene. Save often, and keep more than one save.
+- **Save states may not load after an update.** Save in the game before you upgrade.
+- **Some systems need testers.** Nobody has tried a real Intel Mac or Steam Deck. The
+  Switch 2 Pro Controller works over USB and Bluetooth, but other controllers have only
+  been tested with simulated ones.
+- **A Switch 2 controller works with one program at a time.** If yours isn't found, close
+  Steam or start SaturnValley through Steam.
 
 ## Report a bug
 
-[Open an issue](https://github.com/flyingpengz/saturnvalley/issues/new/choose) and include:
+[Open an issue](https://github.com/flyingpengz/saturnvalley/issues/new/choose) and tell us:
 
 - your SaturnValley version, and which game you were playing
 - where you were and what happened
-- a screenshot, and your save file if you can share it
-- if the game closed by itself, `crash-log.txt` from the settings folder
-  ([where to find it](docs/playing.md#if-the-game-crashes))
+- anything that shows it: a screenshot, your save file, or `crash-log.txt` if the game
+  closed by itself ([where to find it](docs/playing.md#if-the-game-crashes))
 
 Please don't attach your ROM or game data.
 
-## Building from source
+## Build it yourself
 
-See the [build guide](docs/building.md).
+You don't need a ROM to build SaturnValley, only to play it. See the
+[build guide](docs/building.md).
 
 ## Credits and thanks
 
-SaturnValley exists because of the people below. A huge thank you to all of them
-for sharing their work.
+SaturnValley exists because of the people below. Thank you all for sharing your work.
 
 **The game**
 
