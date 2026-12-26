@@ -70,7 +70,7 @@ uint16_t lookup_playable_char_sprite(uint16_t char_id, uint16_t mode) {
 /* Status constants: use enums from battle.h (StatusGroup, Status0, Status1) */
 
 /* ---- Redux running (run_patch.ccs, run_stamina_mechanic.ccs, four_frames_run.ccs) ----
- * Holding Y runs until the stamina is gone, then the party sweats and only walks
+ * Holding Y (or switching it on, see qol_redux_run) runs until the stamina is gone, then the party sweats and only walks
  * for 8 seconds. The two bytes work as upstream's $3250 and $3251: `frames` counts
  * 64 frames down (running) or up (resting), its top bit allowing recovery;
  * `seconds` holds the stamina, its top bit meaning the party can run. */
@@ -90,7 +90,9 @@ void redux_stamina_reset(void) {
 }
 
 bool redux_running(void) {
-    return (redux_stamina.seconds & 0x80) && (core.pad1_held & PAD_Y) && redux_menus();
+    const bool wanted = qol_redux_run == REDUX_RUN_HOLD ? core.pad1_held & PAD_Y
+                      : qol_redux_run == REDUX_RUN_ON && (core.pad1_held & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT));
+    return wanted && (redux_stamina.seconds & 0x80) && redux_menus();
 }
 
 void redux_stamina_update(void) {

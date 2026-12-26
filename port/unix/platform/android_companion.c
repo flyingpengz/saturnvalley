@@ -288,9 +288,9 @@ static void send_art(JNIEnv *env, jobject game, jclass cls, const jint *values, 
  * money carried and in the bank. Each party row contains five letters, HP, max
  * HP, PP, max PP, the level and which of the four it is. */
 static int snapshot(jint *out, bool playing) {
-    /* Redux's own run is held, like the Hold option */
-    out[3] = settings_used(SETTING_RUN_BUTTON) ? settings_get(SETTING_RUN_BUTTON) : 1;
-    out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held || redux_running() ? 2 : 0) |
+    /* Redux's own run has no Off */
+    out[3] = settings_used(SETTING_RUN_BUTTON) ? settings_get(SETTING_RUN_BUTTON) : 1 + settings_get(SETTING_REDUX_RUN);
+    out[4] = (game_is_fast_forward() ? 1 : 0) | (qol_run_held || qol_redux_run == REDUX_RUN_ON || redux_running() ? 2 : 0) |
              (menu_is_open() ? 4 : 0) | (boss_rush_active ? 64 : 0);
     int count = PARTY_START;
     if (!playing) {

@@ -396,14 +396,15 @@ choose. Effects can be combined, and each game remembers its own.
 Start pauses are in **F1 > Controls**. All but Start pauses are off by default, which plays like the original. Changes apply immediately and
 persist under `[gameplay]` in `settings.ini`.
 
-MaternalBound Redux leaves out Run button and Context action, because it has its
-own: hold Y (keyboard V), or Left Shift or the left trigger, to run, and A talks and checks.
+MaternalBound Redux has a run of its own, on Y (keyboard V), Left Shift or the left
+trigger. There, Run button can't be turned off and starts on Hold. Context action is
+left out, because A already talks and checks.
 
 - **Hard mode** gives enemies 40% more HP, 20% more offense and 15% more defense and
   speed, and half the money. EXP stays the same. It starts with the next battle, and you
   can turn it on or off whenever you like. The last battle stays as it is, and
   [Boss rush](#boss-rush) has a tab of its own for it.
-- **Run button** defaults to Off. Choose Hold or Toggle in F1 > Controls.
+- **Run button** defaults to Off in EarthBound. Choose Hold or Toggle in F1 > Controls.
   Use Left Shift or the left trigger. Toggle keeps you running
   until the next press. The game remembers the setting between sessions.
 - **Run speed**, in F1 > Controls, sets how fast running is, from 1.25x to 3x walking speed.

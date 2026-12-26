@@ -39,6 +39,7 @@ typedef enum {
     SETTING_GLYPHS,          /* enum GlyphStyle: which buttons prompts show */
     SETTING_RUMBLE,          /* 0=off..3=strong: big hits and earthquakes */
     SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
+    SETTING_REDUX_RUN,       /* Redux only: 0 hold, 1 toggle its own run */
     SETTING_RUN_SPEED,       /* 0 normal, then settings_run_percent() */
     SETTING_HARD_MODE,       /* bool: tougher enemies and less money (game/difficulty.h) */
     SETTING_ENDLESS_RUN,     /* bool QOL, Redux only: running uses no stamina */

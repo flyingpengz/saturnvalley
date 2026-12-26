@@ -20,6 +20,7 @@ static const char *const touch_opacity_choices[] = {"Faint", "Normal", "Solid"};
 static const char *const exp_choices[] = {"Normal", "2x", "4x", "8x"};
 static const char *const rumble_choices[] = {"Off", "Light", "Medium", "Strong"};
 static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
+static const char *const redux_run_choices[] = {"Hold", "Toggle"};
 static const char *const run_speed_choices[] = {"Normal", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x"};
 /* Auto is -1, before the choices older settings files number from 0 */
 static const char *const scaling_choices[] = {
@@ -109,6 +110,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                         "Feel big hits and earthquakes, on devices and controllers that can rumble."},
     [SETTING_RUN_BUTTON] = {"gameplay.run_button", "Run button", "Controls", SETTING_ENUM, 0, 0, 2, run_choices,
                             "Hold Run to move faster, or toggle running with each press."},
+    [SETTING_REDUX_RUN] = {"gameplay.redux_run", "Run button", "Controls", SETTING_ENUM, 0, 0, 1, redux_run_choices,
+                           "Hold Run to move faster, or toggle running with each press."},
     [SETTING_RUN_SPEED] = {"gameplay.run_speed", "Run speed", "Controls", SETTING_ENUM, 0, 0, 6, run_speed_choices,
                            "How fast running is next to walking. Normal is 2x in EarthBound and 1.5x in Redux."},
     [SETTING_HARD_MODE] = {"gameplay.hard_mode", "Hard mode", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
@@ -190,7 +193,7 @@ bool settings_used(SettingId id) {
     /* Redux has its own run, and A already talks and checks there. */
     if (redux_native && (id == SETTING_RUN_BUTTON || id == SETTING_CONTEXT_ACTION))
         return false;
-    if (!redux_native && (id == SETTING_ENDLESS_RUN || id == SETTING_HIDE_BARS || id == SETTING_ORIGINAL_TITLE))
+    if (!redux_native && (id == SETTING_REDUX_RUN || id == SETTING_ENDLESS_RUN || id == SETTING_HIDE_BARS || id == SETTING_ORIGINAL_TITLE))
         return false;
 #ifdef SV_ANDROID_MENU
     /* Android always waits for the display and pauses apps you leave itself. */

@@ -29,6 +29,12 @@ extern bool qol_skip_reminder_calls;
 /* A press while text types out prints the rest of the page at once. */
 extern bool qol_finish_text;
 
+/* Redux's own run: held on Y as in Redux, or switched on and off by each press.
+ * Switched on, the party runs while the d-pad is held, so nobody stands around
+ * in a running pose. */
+typedef enum { REDUX_RUN_HOLD, REDUX_RUN_OFF, REDUX_RUN_ON } ReduxRun;
+extern ReduxRun qol_redux_run;
+
 /* Redux's Y button run uses no stamina. */
 extern bool qol_endless_run;
 

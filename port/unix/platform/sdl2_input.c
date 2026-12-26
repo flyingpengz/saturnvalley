@@ -635,6 +635,17 @@ void platform_input_poll(void) {
         running = !running;
     run_down = run;
     qol_run_held = mode == 2 ? running : mode == 1 && run;
+
+    /* Redux's own run, which is Y whichever button holds it */
+    static bool redux_down;
+    const bool redux_run = (pad_state & PAD_Y) != 0;
+    if (!settings_get(SETTING_REDUX_RUN))
+        qol_redux_run = REDUX_RUN_HOLD;
+    else if (qol_redux_run == REDUX_RUN_HOLD)
+        qol_redux_run = REDUX_RUN_OFF;
+    else if (((redux_run && !redux_down) || (aux & AUX_TOGGLE_RUN)) && !was_in_menu)
+        qol_redux_run = qol_redux_run == REDUX_RUN_ON ? REDUX_RUN_OFF : REDUX_RUN_ON;
+    redux_down = redux_run;
 }
 
 /* ---- Scripted controller tests ----
