@@ -7,6 +7,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <utime.h>
 #include "game/game_state.h"
 #include "platform/platform.h"
@@ -98,7 +101,30 @@ static void start(const char *dir) {
     platform_save_set_path(profile.save);
 }
 
-int main(void) {
+/* Run by itself, because the game saves nothing more after it. A link that leads
+ * to itself is there and can't be opened, like a file that another program holds. */
+static int test_unreadable(void) {
+#ifndef _WIN32
+    platform_headless = true; /* no message box */
+    start("u");
+    put("u/kept.srm", 7, time(NULL));
+    assert(symlink("earthbound.srm", profile.save) == 0);
+    unsigned char byte;
+    assert(platform_save_read(&byte, 0, 1) == 0);
+    assert(!platform_save_write(image, 0, sizeof(image)));
+    /* It can be read again: still nothing is written over it in this run */
+    assert(rename("u/kept.srm", profile.save) == 0);
+    assert(platform_save_read(&byte, 0, 1) == 1);
+    assert(!platform_save_write(image, 0, 1) && level_of(profile.save) == 7);
+#endif
+    puts("A save that can't be read is left alone");
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "unreadable"))
+        return test_unreadable();
+
     assert(update_is_newer("v0.10.0", "0.9.9") && update_is_newer("1.0.0", "v0.9.9"));
     assert(!update_is_newer("0.6.1", "0.6.1") && !update_is_newer("0.6.0", "0.6.1"));
     assert(!update_is_newer("", "0.6.1") && !update_is_newer("0.7", "0.6.1") && !update_is_newer("0.7.0-rc", "0.6.1"));

@@ -6,6 +6,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h> /* MoveFileExA */
+#endif
 
 #include "sdl2_profile.h"
 
@@ -242,12 +246,17 @@ static void save(void) {
         fprintf(f, "%s=%d\n", dot + 1, values[i]);
     }
     bindings_save(f);
-    if (fclose(f) != 0) {
+    const bool failed = ferror(f) != 0;
+    if (fclose(f) != 0 || failed) {
         remove(tmp);
         return;
     }
-    remove(path); /* rename() does not replace on Windows */
+    /* In one step, so that a crash can't leave the player without settings */
+#ifdef _WIN32
+    MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);
+#else
     rename(tmp, path);
+#endif
 }
 
 static void load(void) {

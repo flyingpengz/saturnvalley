@@ -246,6 +246,7 @@ void crash_log_init(void) {
 
 #ifdef SV_ISOLATED_TEST
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 
 static int fill_stack(volatile int depth) {

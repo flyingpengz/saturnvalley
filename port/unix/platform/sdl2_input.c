@@ -420,6 +420,7 @@ static void run_pause(bool away) {
     platform_audio_set_paused(true);
     menu_set_paused(true);
     bool resume = false;
+    bool start_down = true; /* on a pad, where Start can be a trigger too */
     while (!(away ? !window_away : resume) && !quit_requested) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -442,7 +443,12 @@ static void run_pause(bool away) {
             run_menu();
             menu_set_paused(true);
             platform_audio_set_paused(true);
+            start_down = true;
         }
+        const PadHeld held = pads_held();
+        const bool start_now = padin_held(&held, bindings_pad(ACT_START));
+        resume |= start_now && !start_down;
+        start_down = start_now;
         if (input_script_active()) { /* windowed scripted tests step while paused */
             uint16_t script_aux = 0;
             (void)input_script_next(&script_aux);

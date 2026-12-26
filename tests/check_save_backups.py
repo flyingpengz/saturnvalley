@@ -42,3 +42,4 @@ with tempfile.TemporaryDirectory(prefix="save-backups-") as tmp:
         check=True,
     )
     subprocess.run([test], cwd=work, check=True)  # noqa: S603
+    subprocess.run([test, "unreadable"], cwd=work, check=True)  # noqa: S603

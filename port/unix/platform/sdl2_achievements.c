@@ -256,6 +256,8 @@ static bool is_connection_error(int result) {
 /* cppcheck-suppress constParameterCallback */
 static void RC_CCONV game_loaded(int result, const char *message, rc_client_t *rc, void *data) {
     (void)data;
+    if (result == RC_ABORTED || state != ACHIEVEMENTS_LOADING)
+        return; /* the player signed out meanwhile */
     if (result != RC_OK) {
         plain_text(last_error, sizeof(last_error), message ? message : "Could not load the achievements.");
         SDL_Log("RetroAchievements: %s", last_error);

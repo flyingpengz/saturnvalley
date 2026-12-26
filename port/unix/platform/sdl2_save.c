@@ -15,7 +15,8 @@
 #include "platform/platform.h"
 #include "sdl2_backups.h"
 #include "sdl2_profile.h"
-#include <SDL_timer.h>
+#include <SDL.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,8 +40,37 @@ bool platform_save_init(void) {
     return true;
 }
 
+static bool locked; /* nothing more is written in this run */
+
+void save_lock(void) {
+    locked = true;
+}
+
+/* Another program can hold the file for a moment: a virus scanner or a cloud
+ * drive, mostly on Windows. A save that is there but can't be read must not
+ * pass for a missing one, because the game writes a new, empty save then. So
+ * wait for it, and if that does not help leave the file alone in this run. */
+static FILE *open_save(void) {
+    for (int tries = 0; ; tries++) {
+        FILE *f = fopen(save_file_path, "rb");
+        if (f || errno == ENOENT || locked)
+            return f;
+        if (tries == 40)
+            break;
+        SDL_Delay(50);
+    }
+    locked = true;
+    fprintf(stderr, "Could not read %s: %s\n", save_file_path, strerror(errno));
+    if (!platform_headless)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SaturnValley",
+                                 "Your save file is there, but it could not be read. Another program may be using it.\n\n"
+                                 "Your save has not changed. Close the game and start it again. "
+                                 "Until then, nothing you save is kept.", NULL);
+    return NULL;
+}
+
 size_t platform_save_read(void *dst, size_t offset, size_t size) {
-    FILE *f = fopen(save_file_path, "rb");
+    FILE *f = open_save();
     if (!f) return 0;
 
     if (fseek(f, (long)offset, SEEK_SET) != 0) {
@@ -112,9 +142,16 @@ bool save_replace_file(const char *path, const void *data, size_t size) {
      * Windows. MoveFileExW replaces it in one step, so there is no moment
      * with neither the old save nor the new one on disk. */
     wchar_t wtmp[1024], wdst[1024];
-    bool moved = MultiByteToWideChar(CP_UTF8, 0, tmp_path, -1, wtmp, 1024) > 0 &&
-                 MultiByteToWideChar(CP_UTF8, 0, path, -1, wdst, 1024) > 0 &&
-                 MoveFileExW(wtmp, wdst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    bool moved = false;
+    if (MultiByteToWideChar(CP_UTF8, 0, tmp_path, -1, wtmp, 1024) > 0 &&
+        MultiByteToWideChar(CP_UTF8, 0, path, -1, wdst, 1024) > 0) {
+        /* A virus scanner can hold either file for a moment */
+        for (int tries = 0; !moved && tries < 20; tries++) {
+            if (tries)
+                SDL_Delay(50);
+            moved = MoveFileExW(wtmp, wdst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        }
+    }
     if (!moved) {
         remove(tmp_path);
         return false;
@@ -178,12 +215,6 @@ bool save_uses_profile(void) {
     return strcmp(save_file_path, profile.save) == 0;
 }
 
-static bool locked; /* a backup was put back: this run's progress must not replace it */
-
-void save_lock(void) {
-    locked = true;
-}
-
 bool platform_save_write(const void *src, size_t offset, size_t size) {
     if (locked)
         return false;
@@ -193,13 +224,16 @@ bool platform_save_write(const void *src, size_t offset, size_t size) {
      * of the file -- callers always write a sub-range, never the whole
      * image in one call. */
     size_t existing = 0;
-    FILE *rf = fopen(save_file_path, "rb");
+    FILE *rf = open_save();
+    if (locked)
+        return false;
     if (rf) {
-        if (fseek(rf, 0, SEEK_END) == 0) {
-            long len = ftell(rf);
-            if (len > 0) existing = (size_t)len;
+        long len = fseek(rf, 0, SEEK_END) == 0 ? ftell(rf) : -1;
+        if (len < 0 || fseek(rf, 0, SEEK_SET) != 0) {
+            fclose(rf);
+            return false;
         }
-        fseek(rf, 0, SEEK_SET);
+        existing = (size_t)len;
     }
 
     size_t buf_size = existing > offset + size ? existing : offset + size;

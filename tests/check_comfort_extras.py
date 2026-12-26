@@ -81,6 +81,29 @@ def away(setting):
     ]
 
 
+def pause(button):
+    """Start pauses and resumes, also where it is a trigger. The trigger counts as let go at rest."""
+    down, up = (32767, -32768) if button.endswith("trigger") else (1, 0)
+    press = [f"vpad {button} {down}", "wait 5", f"vpad {button} {up}", "wait 5"]
+    return [
+        *ROOM,
+        "setting gameplay.start_pause 1",
+        f"bindpad start {button}",
+        "vpad add xbox",
+        "wait 5",
+        *press,
+        "state left",
+        "wait 60",
+        "state still",
+        *press,
+        "wait 30",
+        "state back",
+        "bindpad start start",
+        "vpad remove",
+        "state end",
+    ]
+
+
 CASES = {
     "text-plain": talk(False, 0),
     "text-off": talk(True, 0),
@@ -88,6 +111,8 @@ CASES = {
     "text-on": talk(True, 1),
     "away-off": away(0),
     "away-on": away(1),
+    "pause-button": pause("start"),
+    "pause-trigger": pause("lefttrigger"),
     "fast-off": fast_forward(0),
     "fast-on": fast_forward(1),
     "run-off": [*ROOM, *LAPS, "stamina", "state end"],
@@ -110,7 +135,7 @@ CASES = {
         "state end",
     ],
 }
-WINDOWED = ("away", "fast", "pages")
+WINDOWED = ("away", "pause", "fast", "pages")
 CRASHES = {
     "segv": r"SIGSEGV|bad memory access",
     "abort": "the game stopped itself",
@@ -233,6 +258,14 @@ def main():
         check(
             game, "goes on when back", frame(on, "back") > frame(on, "still") and "idle=yes" in on.split("STATE end")[1]
         )
+
+        for name in ("pause-button", "pause-trigger"):
+            trace = traces[game, name]
+            check(
+                game,
+                name,
+                frame(trace, "still") == frame(trace, "left") and frame(trace, "back") > frame(trace, "still"),
+            )
 
         quiet = [silence(folder, game, f"fast-{n}") for n in ("off", "on")]
         check(game, "fast-forward is silent, or not", quiet[0] > 0.95 and quiet[1] < 0.02, quiet)
