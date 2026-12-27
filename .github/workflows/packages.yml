@@ -52,6 +52,9 @@ jobs:
           "$file" --appimage-extract >/dev/null
           unzip -tq squashfs-root/usr/bin/characters.zip
           squashfs-root/AppRun --profile-info
+          # RecompLauncher runs it unpacked, with a folder for everything it writes
+          test -s squashfs-root/recomplauncher.json
+          env -u APPIMAGE RECOMPLAUNCHER=1 RECOMPLAUNCHER_DATA="$PWD/data" squashfs-root/AppRun --profile-info | grep "^save=$PWD/data/"
           SDL_VIDEODRIVER=dummy squashfs-root/AppRun --list-controllers
           # It should stay open at the setup screen until it is stopped
           status=0
@@ -74,7 +77,8 @@ jobs:
       - run: bash tools/build_mac.sh "$VERSION" # both apps, Apple silicon and Intel
       - name: Open the finished app
         run: |
-          mkdir check && ditto -x -k build/mac/SaturnValley-Mac-AppleSilicon.zip check
+          mkdir check && ditto -x -k build/mac/SaturnValley-Mac-AppleSilicon-arm64.zip check
+          test -s check/SaturnValley/recomplauncher.json
           app=check/SaturnValley/SaturnValley.app
           "$app/Contents/MacOS/SaturnValley" --profile-info
           "$app/Contents/MacOS/SaturnValley" --list-controllers

@@ -12,7 +12,7 @@ GUIDE = r"""SATURNVALLEY   /   Windows x64
 1. Extract the entire ZIP to a writable folder.
 2. Double-click SaturnValley.exe.
    If Windows says it protected your PC, click More info, then Run anyway.
-3. Select your own unmodified US EarthBound ROM (.sfc or .smc) when
+3. Select your own unmodified US EarthBound ROM (.sfc, .smc or .zip) when
    prompted. Leave the ROM where it is. First setup takes about a minute.
    Leave the other files in place.
 
@@ -53,6 +53,7 @@ def main():
     files = {
         "SaturnValley.exe": BUILD / "earthbound.exe",
         "saturnvalley-setup.exe": BUILD / "saturnvalley-setup.exe",
+        "recomplauncher.json": ROOT / "recomplauncher.json",
         "licenses/GPL-3.0.txt": ROOT / "LICENSE",
         "licenses/MaternalBound-Redux.txt": ROOT / "third_party/MaternalBound-Redux/LICENSE",
         "licenses/MaternalBound-Redux-credits.md": ROOT / "third_party/MaternalBound-Redux/README.md",
