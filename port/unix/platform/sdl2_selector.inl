@@ -1406,6 +1406,7 @@ bool menu_choose_game(bool audio_ready, bool allow_redux, GameVariant *choice) {
         const int shown = page == PAGE_SPRITES || page == PAGE_MUSIC || page == PAGE_ENEMY ? museum.pick[museum.kind] : row;
         if (selector_script_open() && !selector_script_step(shown, page)) return false;
 #endif
+        if (platform_input_quit_requested()) return false; /* told to stop from outside, as a launcher does */
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             input_handle_device_event(&e);
