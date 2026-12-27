@@ -37,8 +37,8 @@ from yours the first time you start it.
 | System | File | Needs |
 | --- | --- | --- |
 | **Windows** | [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Windows-x64.zip) | 64-bit Windows |
-| **Mac, Apple silicon** | [SaturnValley-Mac-AppleSilicon](https://github.com/flyingpengz/saturnvalley/releases/latest) | M1 or later, macOS 11 or later |
-| **Mac, Intel** | [SaturnValley-Mac-Intel](https://github.com/flyingpengz/saturnvalley/releases/latest) | macOS 11 or later |
+| **Mac, Apple silicon** | [SaturnValley-Mac-AppleSilicon-arm64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-AppleSilicon-arm64.zip) | M1 or later, macOS 11 or later |
+| **Mac, Intel** | [SaturnValley-Mac-Intel-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-Intel-x64.zip) | macOS 11 or later |
 | **Linux, Steam Deck** | [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Linux-x86_64.AppImage) | A 64-bit system from 2022 or later, such as Ubuntu 22.04 |
 | **Android** | [saturnvalley-android](https://github.com/flyingpengz/saturnvalley-android) | See its own page |
 
