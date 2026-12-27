@@ -6,12 +6,14 @@
  * A release asks GitHub for the latest version at most once a day, in the
  * background. It sends nothing about the player, downloads nothing else and
  * stays quiet when it gets no answer. Builds from the source and Android don't
- * ask. */
+ * ask, and neither does a game that RecompLauncher keeps up to date. */
 
 #include <stdbool.h>
 
 /* Load the shared state and ask if it is time to */
 void update_start(void);
+/* RecompLauncher started the game, and installs its updates */
+bool update_managed(void);
 /* This copy can check at all */
 bool update_supported(void);
 bool update_checks(void);

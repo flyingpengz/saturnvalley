@@ -3,11 +3,10 @@
 #ifdef EB_RUNTIME_ASSETS
 #include "data/asset_pack.h"
 #endif
+#include "sdl2_fs.h"
 #include <stdio.h>
 #include <string.h>
-#ifdef __ANDROID__
 #include <sys/stat.h>
-#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -30,7 +29,7 @@ bool profile_paths(GameProfile *out, GameVariant variant, const char *pref_dir) 
     snprintf(out->settings, sizeof(out->settings), "%ssettings.ini", pref_dir);
     snprintf(out->pack, sizeof(out->pack), "%sassets.svpack", pref_dir);
     snprintf(out->mods, sizeof(out->mods), "%smods", pref_dir);
-    /* EarthBound's stay in the working directory, except in a release
+    /* EarthBound's stay in the working directory, except in a release or with --data
      * (profile_init). */
     snprintf(out->save, sizeof(out->save), "%s%s", redux ? pref_dir : "",
              redux ? "redux.srm" : "earthbound.srm");
@@ -45,9 +44,56 @@ bool profile_paths(GameProfile *out, GameVariant variant, const char *pref_dir) 
 #define PROFILE_ORG "SaturnValley"
 #endif
 
+static const char *data_dir;
+
+void profile_set_data_dir(const char *dir) {
+    data_dir = dir;
+}
+
+const char *profile_data_dir(void) {
+    static char given[1024]; /* SDL_getenv() may reuse its memory */
+    if (!data_dir) {
+#ifdef _WIN32
+        /* The wide one, because a folder can have any letters in its name */
+        const wchar_t *env = _wgetenv(L"RECOMPLAUNCHER_DATA");
+        if (env && !WideCharToMultiByte(CP_UTF8, 0, env, -1, given, sizeof(given), NULL, NULL))
+            given[0] = '\0';
+#else
+        const char *env = SDL_getenv("RECOMPLAUNCHER_DATA");
+        SDL_strlcpy(given, env ? env : "", sizeof(given));
+#endif
+        data_dir = given;
+    }
+    return *data_dir ? data_dir : NULL;
+}
+
+/* The folder for one part of the game's files, made if it isn't there, with a
+ * separator at the end. Free it with SDL_free(). */
+static char *pref_dir(const char *app) {
+    const char *data = profile_data_dir();
+    if (!data)
+        return SDL_GetPrefPath(PROFILE_ORG, app);
+#ifdef _WIN32
+    const char *sep = "\\";
+#else
+    const char *sep = "/";
+#endif
+    char *dir = NULL;
+    if (SDL_asprintf(&dir, "%s%s%s", data, strchr("/\\", data[strlen(data) - 1]) ? "" : sep, app) < 0)
+        return NULL;
+    make_dir(data);
+    make_dir(dir);
+    struct stat info;
+    char *out = NULL;
+    if (stat(dir, &info) != 0 || !S_ISDIR(info.st_mode) || SDL_asprintf(&out, "%s%s", dir, sep) < 0)
+        out = NULL;
+    SDL_free(dir);
+    return out;
+}
+
 bool profile_locate(GameProfile *result, GameVariant variant) {
     const char *app = variant == GAME_REDUX ? "MaternalBoundRedux" : "SaturnValley";
-    char *dir = SDL_GetPrefPath(PROFILE_ORG, app);
+    char *dir = pref_dir(app);
 #ifdef __ANDROID__
     /* Every pref path is the app's private folder there. EarthBound has used
      * it directly since 0.3.0, so Redux gets a folder inside it. */
@@ -94,7 +140,7 @@ bool profile_packaged(void) {
 bool profile_init(GameVariant variant) {
     if (!profile_locate(&profile, variant))
         return false;
-    if (variant == GAME_EARTHBOUND && profile_packaged()) {
+    if (variant == GAME_EARTHBOUND && (profile_packaged() || profile_data_dir())) {
         /* profile_paths() left room for these names */
         size_t len = strlen(profile.dir);
         const struct { char *path; const char *name; } files[] = {
@@ -128,7 +174,7 @@ bool profile_redux_native(void) {
 
 /* The launch destination and update checks are shared. Never open the other game's INI. */
 bool profile_shared_path(const char *name, char *out, size_t size) {
-    char *dir = SDL_GetPrefPath(PROFILE_ORG, "Launcher");
+    char *dir = pref_dir("Launcher");
     if (!dir) return false;
     int n = snprintf(out, size, "%s%s", dir, name);
     SDL_free(dir);

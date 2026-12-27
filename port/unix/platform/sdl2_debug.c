@@ -8,6 +8,7 @@
 #include "snes/ppu.h"
 #include "game/window.h"
 #include "sdl2_fs.h"
+#include "sdl2_profile.h"
 
 static int debug_dump_counter = 0;
 
@@ -55,15 +56,26 @@ static void write_bmp(const char *path, const uint32_t *fb, int w, int h) {
     fclose(f);
 }
 
+/* The working directory, or the game's own folder when it was given one (--data) */
+static const char *dump_root(void) {
+    return profile_data_dir() ? profile.dir : "";
+}
+
+static void make_dump_dir(void) {
+    char dir[1100];
+    snprintf(dir, sizeof(dir), "%sdebug", dump_root());
+    make_dir(dir);
+}
+
 /* Dump PPU state to files in debug/ directory.
  * Called with the current framebuffer (from locked texture or local buffer). */
 void platform_debug_dump_ppu(const pixel_t *framebuffer) {
-    make_dir("debug");
+    make_dump_dir();
 
-    char path[256];
+    char path[1100];
 
     /* Screenshot — convert RGB565 framebuffer to RGB888 for BMP */
-    snprintf(path, sizeof(path), "debug/screenshot_%03d.bmp", debug_dump_counter);
+    snprintf(path, sizeof(path), "%sdebug/screenshot_%03d.bmp", dump_root(), debug_dump_counter);
     {
         static uint32_t screenshot_rgb888[EB_VIEWPORT_MAX_WIDTH * EB_VIEWPORT_MAX_HEIGHT];
         for (int i = 0; i < EB_VIEWPORT_WIDTH * EB_VIEWPORT_HEIGHT; i++)
@@ -73,13 +85,13 @@ void platform_debug_dump_ppu(const pixel_t *framebuffer) {
     printf("Debug: wrote %s\n", path);
 
     /* VRAM raw dump */
-    snprintf(path, sizeof(path), "debug/vram_%03d.bin", debug_dump_counter);
+    snprintf(path, sizeof(path), "%sdebug/vram_%03d.bin", dump_root(), debug_dump_counter);
     FILE *f = fopen(path, "wb");
     if (f) { fwrite(ppu.vram, 1, VRAM_SIZE, f); fclose(f); }
     printf("Debug: wrote %s\n", path);
 
     /* CGRAM dump (256 colors as text + binary) */
-    snprintf(path, sizeof(path), "debug/cgram_%03d.txt", debug_dump_counter);
+    snprintf(path, sizeof(path), "%sdebug/cgram_%03d.txt", dump_root(), debug_dump_counter);
     f = fopen(path, "w");
     if (f) {
         for (int i = 0; i < 256; i++) {
@@ -91,12 +103,12 @@ void platform_debug_dump_ppu(const pixel_t *framebuffer) {
     }
     printf("Debug: wrote %s\n", path);
 
-    snprintf(path, sizeof(path), "debug/cgram_%03d.bin", debug_dump_counter);
+    snprintf(path, sizeof(path), "%sdebug/cgram_%03d.bin", dump_root(), debug_dump_counter);
     f = fopen(path, "wb");
     if (f) { fwrite(ppu.cgram, 2, 256, f); fclose(f); }
 
     /* PPU registers */
-    snprintf(path, sizeof(path), "debug/ppu_regs_%03d.txt", debug_dump_counter);
+    snprintf(path, sizeof(path), "%sdebug/ppu_regs_%03d.txt", dump_root(), debug_dump_counter);
     f = fopen(path, "w");
     if (f) {
         fprintf(f, "INIDISP  = $%02X (brightness=%d, fblank=%d)\n",
@@ -137,7 +149,7 @@ void platform_debug_dump_ppu(const pixel_t *framebuffer) {
     printf("Debug: wrote %s\n", path);
 
     /* win.bg2_buffer dump (text layer software tilemap) */
-    snprintf(path, sizeof(path), "debug/bg2buf_%03d.bin", debug_dump_counter);
+    snprintf(path, sizeof(path), "%sdebug/bg2buf_%03d.bin", dump_root(), debug_dump_counter);
     f = fopen(path, "wb");
     if (f) { fwrite(win.bg2_buffer, 1, BG2_BUFFER_SIZE, f); fclose(f); }
     printf("Debug: wrote %s\n", path);
@@ -148,7 +160,7 @@ void platform_debug_dump_ppu(const pixel_t *framebuffer) {
 /* Render VRAM tiles as an image for visual inspection.
    Renders 4bpp tiles in a 16-tile-wide grid. */
 void platform_debug_dump_vram_image(void) {
-    make_dir("debug");
+    make_dump_dir();
 
     /* Render as 4bpp: 64KB / 32 bytes per tile = 2048 tiles
        Arrange as 32 columns x 64 rows = 2048 tiles
@@ -191,8 +203,8 @@ void platform_debug_dump_vram_image(void) {
         }
     }
 
-    char path[256];
-    snprintf(path, sizeof(path), "debug/vram_tiles_%03d.bmp", debug_dump_counter - 1);
+    char path[1100];
+    snprintf(path, sizeof(path), "%sdebug/vram_tiles_%03d.bmp", dump_root(), debug_dump_counter - 1);
     write_bmp(path, img, img_w, img_h);
     printf("Debug: wrote %s (4bpp tiles, %dx%d)\n", path, img_w, img_h);
 
@@ -228,7 +240,7 @@ void platform_debug_dump_vram_image(void) {
         }
     }
 
-    snprintf(path, sizeof(path), "debug/vram_2bpp_%03d.bmp", debug_dump_counter - 1);
+    snprintf(path, sizeof(path), "%sdebug/vram_2bpp_%03d.bmp", dump_root(), debug_dump_counter - 1);
     write_bmp(path, img2, img_w2, img_h2);
     printf("Debug: wrote %s (2bpp tiles, %dx%d)\n", path, img_w2, img_h2);
 }

@@ -72,7 +72,7 @@ static void setup_paint(HDC dc, SetupWindow *s) {
     const wchar_t *line = s->busy ? L"Keep this window open. Setup can take a few minutes." :
         s->error ? s->error : s->manual ? L"Choose your US EarthBound ROM to rebuild game data." :
         s->repair ? L"Missing or outdated data. Select your US EarthBound ROM." :
-        L"Choose an unmodified US EarthBound ROM (.sfc or .smc).";
+        L"Choose an unmodified US EarthBound ROM (.sfc, .smc or .zip).";
     int n = (int)wcslen(line);
     if (!s->busy && !s->error && t*3 < n) n = t*3;
     wchar_t typed[128];
@@ -100,12 +100,20 @@ static int SDLCALL setup_worker(void *arg) {
     return result;
 }
 
+/* A ROM's size, with or without a copier header, or a .zip small enough to hold just that */
+static bool rom_size_ok(const char *path, Sint64 size) {
+    size_t len = strlen(path);
+    if (len > 4 && !SDL_strcasecmp(path + len - 4, ".zip"))
+        return size > 0 && size <= 0x310000;
+    return size == 0x300000 || size == 0x300200;
+}
+
 static void setup_start(SetupWindow *s) {
     SDL_RWops *file = SDL_RWFromFile(s->rom, "rb");
     Sint64 size = file ? SDL_RWsize(file) : -1;
     if (file) SDL_RWclose(file);
-    if (size != 0x300000 && size != 0x300200) {
-        s->error = L"Choose an uncompressed US EarthBound .sfc or .smc file.";
+    if (!rom_size_ok(s->rom, size)) {
+        s->error = L"Choose a US EarthBound .sfc, .smc or .zip file.";
         return;
     }
     SDL_AtomicSet(&s->done, 0);

@@ -14,6 +14,7 @@ void crash_log_init(void) {}
 #include "game/battle.h"
 #include "game/game_state.h"
 #include "platform/platform.h"
+#include "sdl2_fs.h"
 #include "sdl2_mods.h"
 #include "sdl2_profile.h"
 #include "sdl2_randomizer.h"
@@ -238,7 +239,15 @@ static void catch_crashes(void) {
 #endif
 
 void crash_log_init(void) {
-    snprintf(log_path, sizeof(log_path), "%scrash-log.txt", profile.dir);
+    /* A launcher that gives the game a folder looks for *.log files in one place */
+    const char *data = profile_data_dir();
+    if (data) {
+        snprintf(log_path, sizeof(log_path), "%s/logs", data);
+        make_dir(log_path);
+        snprintf(log_path, sizeof(log_path), "%s/logs/crash.log", data);
+    } else {
+        snprintf(log_path, sizeof(log_path), "%scrash-log.txt", profile.dir);
+    }
     catch_crashes();
 }
 
