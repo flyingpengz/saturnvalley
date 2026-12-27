@@ -14,6 +14,10 @@
   <a href="#known-issues">Known issues</a>
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 ![Ness and his friends in Saturn Valley, in widescreen](docs/images/saturn-valley.png)
 
 SaturnValley is a fan-made port of EarthBound, the 1995 Super Nintendo RPG. The game's code
@@ -33,12 +37,12 @@ from yours the first time you start it.
 | System | File | Needs |
 | --- | --- | --- |
 | **Windows** | [SaturnValley-Windows-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Windows-x64.zip) | 64-bit Windows |
-| **Mac, Apple silicon** | [SaturnValley-Mac-AppleSilicon.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-AppleSilicon.zip) | M1 or later, macOS 11 or later |
-| **Mac, Intel** | [SaturnValley-Mac-Intel.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-Intel.zip) | macOS 11 or later |
+| **Mac, Apple silicon** | [SaturnValley-Mac-AppleSilicon-arm64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-AppleSilicon-arm64.zip) | M1 or later, macOS 11 or later |
+| **Mac, Intel** | [SaturnValley-Mac-Intel-x64.zip](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Mac-Intel-x64.zip) | macOS 11 or later |
 | **Linux, Steam Deck** | [SaturnValley-Linux-x86_64.AppImage](https://github.com/flyingpengz/saturnvalley/releases/latest/download/SaturnValley-Linux-x86_64.AppImage) | A 64-bit system from 2022 or later, such as Ubuntu 22.04 |
 | **Android** | [saturnvalley-android](https://github.com/flyingpengz/saturnvalley-android) | See its own page |
 
-You also need an unmodified **EarthBound (USA)** ROM, as a `.sfc` or `.smc` file.
+You also need an unmodified **EarthBound (USA)** ROM, as a `.sfc`, `.smc` or `.zip` file.
 
 ### Start playing
 
