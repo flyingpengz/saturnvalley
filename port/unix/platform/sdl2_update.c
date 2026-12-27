@@ -143,7 +143,14 @@ static int check_thread(void *unused) {
     return 0;
 }
 
+bool update_managed(void) {
+    const char *launcher = SDL_getenv("RECOMPLAUNCHER");
+    return launcher && !strcmp(launcher, "1");
+}
+
 bool update_supported(void) {
+    if (update_managed())
+        return false;
 #if defined(__ANDROID__)
     return false;
 #elif defined(SV_ISOLATED_TEST)

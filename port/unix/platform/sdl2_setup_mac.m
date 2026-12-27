@@ -34,7 +34,7 @@ static bool open_file(NSString *message, NSArray<NSString *> *extensions, char *
 
 bool setup_choose_rom(char *path, size_t capacity) {
     @autoreleasepool {
-        return open_file(@"Select your EarthBound (USA) ROM", @[ @"sfc", @"smc" ], path, capacity);
+        return open_file(@"Select your EarthBound (USA) ROM", @[ @"sfc", @"smc", @"zip" ], path, capacity);
     }
 }
 

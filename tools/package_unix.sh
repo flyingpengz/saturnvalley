@@ -211,7 +211,7 @@ package_linux() {
     cp "$work/type2-runtime/LICENSE" "$app/usr/share/licenses/saturnvalley/AppImage-runtime.txt"
     cp "$work/fuse-$LIBFUSE_VERSION/LGPL2.txt" "$app/usr/share/licenses/saturnvalley/libfuse.txt"
     cp "$work/squashfuse-$SQUASHFUSE_VERSION/LICENSE" "$app/usr/share/licenses/saturnvalley/squashfuse.txt"
-    cp "$package/saturnvalley.desktop" "$app/"
+    cp "$package/saturnvalley.desktop" "$root/recomplauncher.json" "$app/"
     "$work/venv/bin/python" "$package/make_icon.py" "$app/saturnvalley.png"
     ln -s saturnvalley.png "$app/.DirIcon"
     ln -s usr/bin/saturnvalley "$app/AppRun"
@@ -227,8 +227,8 @@ package_linux() {
 package_macos() {
     # Put together outside the source folder: iCloud keeps adding attributes to
     # files on the Desktop or in Documents, and codesign refuses those
-    local stage folder app name=AppleSilicon kind="Mac with Apple silicon"
-    [ "$arch" = arm64 ] || { name=Intel; kind="Mac with an Intel processor"; }
+    local stage folder app name=AppleSilicon-arm64 kind="Mac with Apple silicon"
+    [ "$arch" = arm64 ] || { name=Intel-x64; kind="Mac with an Intel processor"; }
     stage=$(mktemp -d)
     folder=$stage/SaturnValley
     app=$folder/SaturnValley.app
@@ -242,6 +242,7 @@ package_macos() {
     sed -e "s/@VERSION@/$version/" -e "s/@MACOS@/$MACOSX_DEPLOYMENT_TARGET/" "$package/Info.plist" >"$app/Contents/Info.plist"
     "$work/venv/bin/python" "$package/make_icon.py" "$app/Contents/Resources/SaturnValley.icns"
     sed "s/@KIND@/$kind/" "$package/start-here-mac.txt" >"$folder/START HERE.txt"
+    cp "$root/recomplauncher.json" "$folder/"
     # Not xattr -r, which macOS 27 no longer has
     find "$app" -exec xattr -c {} +
     # Apple silicon only runs signed code. "-" is a signature without an identity.

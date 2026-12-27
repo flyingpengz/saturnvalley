@@ -1849,6 +1849,10 @@ static void draw_backups(void) {
 
 /* The version, and a new one if there is one */
 static void update_rows(void) {
+    if (update_managed()) {
+        ImGui::TextDisabled("RecompLauncher keeps this up to date.");
+        return;
+    }
     if (!update_supported())
         return;
     const float width = ImGui::GetContentRegionAvail().x;

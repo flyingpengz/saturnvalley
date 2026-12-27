@@ -85,6 +85,15 @@ Before packaging a release, change `SV_VERSION` and
 `port/unix/platform/sdl2_version.h`. The game compares it with the latest release on
 GitHub to tell players about a new one, so tag the release `v` plus that number.
 
+## RecompLauncher
+
+`recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) how to set up and start
+the game. Both packaging scripts put it in every download. When a setting, a save file or
+an option it names changes, change it there too: `tests/test_recomplauncher.py` checks
+them. The format is described in
+[its guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md).
+Keep the ids in `games`: players' saves and play time belong to them.
+
 ## Package for Linux or macOS
 
     tools/package_unix.sh 0.6.0 out
@@ -113,6 +122,10 @@ side gutters), and `--viewport WxH` overrides it for one run. Any size works
 that is a multiple of 16 px beyond 256x224, up to 496x240.
 `-DEB_RUNTIME_VIEWPORT=OFF` fixes the size at compile time instead.
 - `--rom FILE` and `--pack FILE` choose the ROM and the game-data file.
+- `--data DIR` keeps everything the game writes in DIR: saves, settings, mods, game data
+  and logs. RecompLauncher sets the same thing with `RECOMPLAUNCHER_DATA`.
+- `--prepare --rom FILE` builds the data for both games without a window, prints
+  `progress 0.4 Text` lines and exits. When the data is up to date it only says so.
 - `--mods DIR` uses DIR for mod folders instead of `mods` in the settings folder.
 - `--headless --input FILE` plays a scripted input file without a window and
   saves screenshots, for automated testing (see `playtest/README.md`).

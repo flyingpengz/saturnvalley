@@ -21,6 +21,7 @@ import struct
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from typing import Annotated
 
@@ -43,6 +44,10 @@ class BuildPackError(Exception):
     """A failure to report to the player in one line (no traceback)."""
 
 
+class WrongRomError(BuildPackError):
+    """The file the player chose isn't the ROM. Another choice can fix it."""
+
+
 def resources_root() -> Path:
     """Where the repo files build-pack needs live: the frozen bundle, or the repo root."""
     if getattr(sys, "frozen", False):
@@ -50,18 +55,35 @@ def resources_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def _unzip_rom(rom_path: Path) -> bytes:
+    """Read the first .sfc or .smc of a ROM's size in a zip file."""
+    try:
+        with zipfile.ZipFile(rom_path) as archive:
+            for info in archive.infolist():
+                if info.filename.lower().endswith((".sfc", ".smc")) and info.file_size in (
+                    ROM_SIZE,
+                    ROM_SIZE + COPIER_HEADER,
+                ):
+                    return archive.read(info)
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError) as e:
+        raise WrongRomError(f"cannot read {rom_path.name}: {e}") from e
+    raise WrongRomError(f"{rom_path.name} has no EarthBound (USA) .sfc or .smc file in it")
+
+
 def load_rom(rom_path: Path, *, verify: bool = True) -> bytes:
-    """Read a ROM, drop a 512-byte copier header, and check it is the clean US ROM."""
+    """Read a ROM (or a zip with one in it), drop a 512-byte copier header, and check it is the clean US ROM."""
     try:
         rom = rom_path.read_bytes()
     except OSError as e:
         raise BuildPackError(f"cannot read ROM {rom_path}: {e.strerror}") from e
+    if rom.startswith(b"PK\x03\x04"):
+        rom = _unzip_rom(rom_path)
     if len(rom) == ROM_SIZE + COPIER_HEADER:
         rom = rom[COPIER_HEADER:]
     if verify:
         sha1 = hashlib.sha1(rom, usedforsecurity=False).hexdigest()
         if len(rom) != ROM_SIZE or sha1 != CLEAN_US_SHA1:
-            raise BuildPackError(
+            raise WrongRomError(
                 f"{rom_path.name} is not a clean EarthBound (USA) ROM "
                 f"(size {len(rom)}, SHA-1 {sha1}; expected {ROM_SIZE} bytes, SHA-1 {CLEAN_US_SHA1})"
             )
@@ -152,6 +174,11 @@ def _keep_preview(pack: Path) -> None:
             print(f"Kept a copy of the Redux preview: {backup}")
 
 
+def _step(text: str, fraction: float, progress: bool) -> None:
+    """Say what comes next. A launcher shows "progress 0.4 Text" lines while it waits."""
+    print(f"progress {fraction} {text}" if progress else f"{text}...", flush=True)
+
+
 def _run_quietly(log: io.TextIOBase, func, *args, **kwargs) -> None:
     """Run an ebtools step with its (very chatty) output sent to the log."""
     with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
@@ -177,13 +204,14 @@ def build_pack(
     resources: Path | None = None,
     keep_workspace: Annotated[bool, Parameter(help="Keep the temporary workspace (for debugging)")] = False,
     no_verify: Annotated[bool, Parameter(help="Skip the clean-ROM SHA-1 check")] = False,
+    progress: Annotated[bool, Parameter(help="Print progress lines a launcher can show")] = False,
 ) -> None:
     """Build the runtime asset pack for EB_RUNTIME_ASSETS builds from a ROM.
 
     Parameters
     ----------
     rom
-        EarthBound (USA) ROM (.sfc/.smc, with or without a 512-byte copier header).
+        EarthBound (USA) ROM (.sfc/.smc, with or without a 512-byte copier header, or zipped).
     out
         Pack file to write (written atomically).
     redux_out
@@ -205,7 +233,14 @@ def build_pack(
             redux_only,
             redux_patch if native_redux or redux_patch else None,
             native_redux,
+            progress,
         )
+    except WrongRomError as e:
+        print(f"error: {e}", file=sys.stderr)
+        if progress:
+            # "game" is this file's id in recomplauncher.json
+            print("wrong-input game That isn't an unmodified EarthBound (USA) ROM.", flush=True)
+        sys.exit(1)
     except BuildPackError as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(1)
@@ -221,6 +256,7 @@ def _build_pack(
     redux_only: bool = False,
     redux_patch: Path | None = None,
     native_redux: bool = False,
+    progress: bool = False,
 ) -> None:
     from ebtools.cli.extract import extract
     from ebtools.cli.pack_all import pack_all
@@ -274,12 +310,12 @@ def _build_pack(
 
         os.chdir(ws)
         with log_path.open("w", encoding="utf-8") as log:
-            print("Extracting assets from the ROM...", flush=True)
+            _step("Extracting assets from the ROM", 0.05, progress)
             _run_quietly(
                 log, extract, Path("earthbound.yml"), Path("earthbound.sfc"), commondata=Path("commondefs.yml")
             )
             print(f"  done ({time.monotonic() - t0:.1f}s)", flush=True)
-            print("Packing assets...", flush=True)
+            _step("Packing assets", 0.4, progress)
             _run_quietly(
                 log,
                 pack_all,
@@ -311,7 +347,7 @@ def _build_pack(
         size = write_pack(out, plan.ordered_paths(), files, asset_set_hash(asset_list), rom_sha1)
         print(f"Wrote {out} ({size} bytes, {len(plan.enum_entries)} entries) in {time.monotonic() - t0:.1f}s")
         if redux_out is not None:
-            print("Building MaternalBound Redux data...", flush=True)
+            _step("Building MaternalBound Redux data", 0.7, progress)
             if native_redux:
                 from ebtools.redux_pack import build_from_patch
 

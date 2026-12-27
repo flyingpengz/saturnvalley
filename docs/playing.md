@@ -34,6 +34,20 @@ updates** in **F1 > More** to stop it. Copies built from the source don't check.
 The saves are `earthbound.srm` and `redux.srm`. Windows versions up to 0.6.1, and
 copies built from the source, keep `earthbound.srm` in the folder they start from.
 
+With [RecompLauncher](#recomplauncher), or with `--data DIR`, all of it is in that one folder instead.
+
+## RecompLauncher
+
+[RecompLauncher](https://recomplauncher.com) can install SaturnValley, set it up from your
+ROM and update it. EarthBound and MaternalBound Redux each get their own page there, with
+the most used settings, and Play starts that game straight away. **F1 > More > Change game** still opens the
+main menu, with the Randomizer, Boss rush and the Museum.
+
+Everything SaturnValley writes then stays in `recompdata` in the game's own folder: saves,
+settings, mods, screenshots, and a copy of your ROM so that an update can build the game
+data again. Saves you made without the launcher stay where they are. To bring one along, use
+**F1 > Saves > Export save** in the old copy and **Import save** in the new one.
+
 ## New Game Plus
 
 Once you have finished the story, choose your file on the file select screen and then
@@ -86,7 +100,7 @@ folder.
 ## Setup and repair
 
 Choose **Select EarthBound ROM** to browse for your unmodified US .sfc or
-.smc file.
+.smc file, or a .zip with one in it.
 You can also drop the file onto the setup window.
 Keep the app open while it prepares the game locally. Setup runs automatically
 when required and skips future launches once the data is ready.
@@ -318,7 +332,7 @@ the unmodified US release (SHA-1 `D67A8EF36EF616BC39306AA1B486E1BD3047815A`).
 A copier header is fine.
 
 On Windows, launch `SaturnValley.exe` (`earthbound.exe` in a development build)
-and select your .sfc or .smc file in the first-launch dialog. Cancel to quit
+and select your .sfc, .smc or .zip file in the first-launch dialog. Cancel to quit
 without setting up the game. For automated setup, pass `--rom FILE`.
 On Linux and macOS the setup window asks for it. A ROM beside the executable is
 used without asking.
@@ -487,7 +501,7 @@ tabs, and once more closes the menu. L and R change the tab from anywhere.
 ## If the game crashes
 
 SaturnValley adds the details to `crash-log.txt` in the settings folder of the game
-you were playing. On Windows it also shows a message with the file's location.
+you were playing (`recompdata/logs/crash.log` with RecompLauncher). On Windows it also shows a message with the file's location.
 Please attach the file when you
 [report the problem](https://github.com/flyingpengz/saturnvalley/issues/new).
 

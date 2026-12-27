@@ -25,7 +25,7 @@ extern "C" {
 
 namespace {
 
-constexpr Sint64 ROM_SIZE = 0x300000, COPIER_HEADER = 0x200;
+constexpr Sint64 ROM_SIZE = 0x300000, COPIER_HEADER = 0x200, ZIP_MAX = 0x310000;
 const ImU32 GOLD = IM_COL32(255, 226, 134, 255);
 
 struct Job {
@@ -41,10 +41,12 @@ int SDLCALL worker(void *arg) {
     return ok;
 }
 
+bool has_ext(const std::string &name, const char *ext) {
+    return name.size() > 4 && !SDL_strcasecmp(name.c_str() + name.size() - 4, ext);
+}
+
 bool is_rom_name(const std::string &name) {
-    if (name.size() < 5) return false;
-    const char *ext = name.c_str() + name.size() - 4;
-    return !SDL_strcasecmp(ext, ".sfc") || !SDL_strcasecmp(ext, ".smc");
+    return has_ext(name, ".sfc") || has_ext(name, ".smc");
 }
 
 bool is_dir(const std::string &path) {
@@ -57,6 +59,7 @@ bool is_rom_size(const char *path) {
     if (!file) return false;
     const Sint64 size = SDL_RWsize(file);
     SDL_RWclose(file);
+    if (has_ext(path, ".zip")) return size > 0 && size <= ZIP_MAX;
     return size == ROM_SIZE || size == ROM_SIZE + COPIER_HEADER;
 }
 
@@ -170,7 +173,7 @@ private:
 
     void start(const std::string &rom) {
         if (!is_rom_size(rom.c_str())) {
-            error = "That isn't an EarthBound .sfc or .smc file.";
+            error = "That isn't an EarthBound .sfc, .smc or .zip file.";
             return;
         }
         job.rom = rom;
@@ -201,8 +204,10 @@ private:
         while (const struct dirent *e = readdir(d)) {
             const std::string name = e->d_name;
             if (name[0] == '.') continue;
-            const bool folder = is_dir((dir == "/" ? "" : dir) + "/" + name);
-            if (folder || is_rom_name(name)) entries.push_back({name, folder});
+            const std::string full = (dir == "/" ? "" : dir) + "/" + name;
+            const bool folder = is_dir(full);
+            /* Only a .zip that could hold just the ROM: folders are full of others */
+            if (folder || is_rom_name(name) || (has_ext(name, ".zip") && is_rom_size(full.c_str()))) entries.push_back({name, folder});
         }
         closedir(d);
         /* ROMs first, so a full Downloads folder doesn't bury them */
@@ -288,7 +293,7 @@ private:
         }
         if (focus_list) ImGui::SetNavCursorVisible(true);
         focus_list = false;
-        if (!any) ImGui::TextDisabled("No .sfc or .smc files in this folder");
+        if (!any) ImGui::TextDisabled("No .sfc, .smc or zipped ROM in this folder");
         ImGui::EndChild();
         ImGui::TextDisabled("You can also drop the file onto this window");
         if (!next.empty()) {

@@ -49,7 +49,10 @@
 extern char **environ;
 #endif
 
+#include "sdl2_fs.h"
 #include "sdl2_profile.h"
+
+static bool preparing; /* --prepare: no window, and progress on stdout */
 
 static void report(bool error, const char *title, const char *msg) {
     fprintf(stderr, "%s: %s\n", title, msg);
@@ -64,7 +67,7 @@ static bool choose_rom(HWND owner, char *rom, int capacity) {
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = owner;
     dialog.lpstrTitle = L"SaturnValley - Select your EarthBound (USA) ROM";
-    dialog.lpstrFilter = L"SNES ROMs (*.sfc, *.smc)\0*.sfc;*.smc\0";
+    dialog.lpstrFilter = L"SNES ROMs (*.sfc, *.smc, *.zip)\0*.sfc;*.smc;*.zip\0";
     dialog.lpstrFile = path;
     dialog.nMaxFile = SDL_arraysize(path);
     dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
@@ -155,7 +158,20 @@ static int run_tool(char *const args[], bool search_path) {
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);
     memset(&pi, 0, sizeof(pi));
-    if (!CreateProcessW(search_path ? NULL : program, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+    DWORD flags = 0;
+    if (preparing) {
+        /* No console window. What the tool prints goes where our own output does. */
+        const DWORD ids[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+        HANDLE *const handles[] = {&si.hStdInput, &si.hStdOutput, &si.hStdError};
+        for (int i = 0; i < 3; i++) {
+            *handles[i] = GetStdHandle(ids[i]);
+            if (*handles[i] && *handles[i] != INVALID_HANDLE_VALUE)
+                SetHandleInformation(*handles[i], HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        }
+        si.dwFlags = STARTF_USESTDHANDLES;
+        flags = CREATE_NO_WINDOW;
+    }
+    if (!CreateProcessW(search_path ? NULL : program, command, NULL, NULL, preparing, flags, NULL, NULL, &si, &pi))
         return -1;
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
@@ -178,9 +194,10 @@ static int run_tool(char *const args[], bool search_path) {
 
 /* Build both packs with the bundled setup tool, or `ebtools build-pack` from PATH. */
 static bool build_pack(const char *base_dir, const char *rom, const char *pack, const char *redux_out, bool repair) {
-    fprintf(stderr, "Building game data from %s (first launch; this takes a minute)...\n", rom);
+    if (!preparing)
+        fprintf(stderr, "Building game data from %s (first launch; this takes a minute)...\n", rom);
     int rc = -1;
-    char *args[10];
+    char *args[11];
     int n = 0;
     if (base_dir) {
         char setup[1024];
@@ -193,6 +210,7 @@ static bool build_pack(const char *base_dir, const char *rom, const char *pack, 
                 args[n++] = (char *)redux_out;
             if (repair) args[n++] = (char *)"--redux-only";
             if (redux_out && *redux_out) args[n++] = (char *)"--native-redux";
+            if (preparing) args[n++] = (char *)"--progress";
             args[n] = NULL;
             rc = run_tool(args, false);
         }
@@ -207,12 +225,13 @@ static bool build_pack(const char *base_dir, const char *rom, const char *pack, 
             args[n++] = (char *)"--redux-out";
             args[n++] = (char *)redux_out;
         }
+        if (preparing) args[n++] = (char *)"--progress";
         args[n++] = (char *)rom;
         args[n++] = (char *)pack;
         args[n] = NULL;
         rc = run_tool(args, true);
     }
-    if (rc != 0)
+    if (rc != 0 && (!preparing || rc == -1)) /* the tool's own reason comes last */
         fprintf(stderr, "Asset setup %s (status %d)\n", rc == -1 ? "tool not found" : "failed", rc);
     return rc == 0;
 }
@@ -560,6 +579,71 @@ static void apply_mods(const char *mods_dir) {
                 mod->folder, mod->applied, mod->skipped);
     }
     free(mods);
+}
+
+/* A copy of the player's ROM beside the data made from it, so a later version can
+ * build the data again when the original is gone. Named so that it is never
+ * mistaken for a ROM the player put there. */
+static void keep_rom(const char *rom, const char *kept) {
+    char tmp[1200];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", kept);
+    size_t size = 0;
+    void *data = SDL_LoadFile(rom, &size);
+    FILE *f = data ? fopen(tmp, "wb") : NULL;
+    bool ok = f && fwrite(data, 1, size, f) == size;
+    if (f && fclose(f) != 0)
+        ok = false;
+    SDL_free(data);
+#ifdef _WIN32
+    ok = ok && MoveFileExA(tmp, kept, MOVEFILE_REPLACE_EXISTING);
+#else
+    ok = ok && rename(tmp, kept) == 0;
+#endif
+    if (!ok) {
+        remove(tmp);
+        fprintf(stderr, "Could not keep a copy of the ROM. A later version may ask for it again.\n");
+    }
+}
+
+bool platform_assets_prepare(const char *rom) {
+    GameProfile eb, redux;
+    preparing = true;
+    if (!profile_locate(&eb, GAME_EARTHBOUND) || !profile_locate(&redux, GAME_REDUX)) {
+        fprintf(stderr, "SaturnValley could not create its settings and save folder.\n");
+        return false;
+    }
+    make_dir(eb.mods);
+    make_dir(redux.mods);
+    AssetPackStatus eb_status = asset_pack_probe(eb.pack, GAME_EARTHBOUND);
+    AssetPackStatus redux_status = asset_pack_probe(redux.pack, GAME_REDUX);
+    if (eb_status == ASSET_PACK_WRONG_GAME || redux_status == ASSET_PACK_WRONG_GAME) {
+        fprintf(stderr, "The game data in %s belongs to another game. Its files were left untouched.\n",
+                eb_status == ASSET_PACK_WRONG_GAME ? eb.dir : redux.dir);
+        return false;
+    }
+    bool need_eb = eb_status != ASSET_PACK_OK;
+    bool need_redux = redux_status != ASSET_PACK_OK || !asset_pack_is_native_redux(redux.pack);
+    if (!need_eb && !need_redux) {
+        printf("progress 1 Already built\n");
+        return true;
+    }
+    char kept[1100];
+    snprintf(kept, sizeof(kept), "%srom.bin", eb.dir);
+    if (!rom && !file_exists(kept)) {
+        fprintf(stderr, "Choose your EarthBound (USA) ROM to set up the game.\n");
+        return false;
+    }
+    printf("progress 0.02 Checking your ROM\n");
+    fflush(stdout); /* before the tool prints */
+    char *base_dir = SDL_GetBasePath();
+    bool ok = build_pack(base_dir, rom ? rom : kept, eb.pack, need_redux ? redux.pack : NULL, !need_eb);
+    SDL_free(base_dir);
+    if (!ok)
+        return false;
+    if (rom)
+        keep_rom(rom, kept);
+    printf("progress 1 Ready to play\n");
+    return true;
 }
 
 bool platform_assets_init(const char *pack_override, const char *rom_override, const char *mods_override, bool interactive) {

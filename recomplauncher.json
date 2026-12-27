@@ -1,0 +1,442 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "SaturnValley",
+  "repo": "flyingpengz/saturnvalley",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your EarthBound (USA) ROM (.sfc, .smc or .zip)",
+      "help": "An unmodified copy of the US release. Both games are made from it.",
+      "role": "game",
+      "formats": [{"type": "file", "extensions": ["sfc", "smc", "zip"]}],
+      "dumps": [{"name": "USA", "size": 3145728, "crc32": "dc9bb451"}]
+    }
+  ],
+  "prepare": {
+    "program": ["SaturnValley.exe", "SaturnValley-Linux-x86_64.AppImage", "SaturnValley.app"],
+    "args": ["--prepare", "--data", "{data}", "--rom={input:game}"],
+    "label": "Both games' data from your ROM",
+    "done": ["{data}/SaturnValley/assets.svpack", "{data}/MaternalBoundRedux/assets.svpack"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["SaturnValley.exe", "SaturnValley-Linux-x86_64.AppImage", "SaturnValley.app"],
+    "args": ["--data", "{data}"],
+    "opens": "game"
+  },
+  "games": [
+    {
+      "id": "earthbound",
+      "name": "EarthBound",
+      "console": "snes",
+      "args": ["--game", "earthbound"],
+      "opens": "game",
+      "saves": [
+        "{data}/SaturnValley/earthbound.srm",
+        "{data}/SaturnValley/backups",
+        "{data}/SaturnValley/savestate.bin*",
+        "{data}/SaturnValley/random",
+        "{data}/SaturnValley/enemies.txt",
+        "{data}/Launcher/boss-rush.txt"
+      ]
+    },
+    {
+      "id": "redux",
+      "name": "MaternalBound Redux",
+      "console": "snes",
+      "args": ["--game", "redux"],
+      "opens": "game",
+      "saves": [
+        "{data}/MaternalBoundRedux/redux.srm",
+        "{data}/MaternalBoundRedux/backups",
+        "{data}/MaternalBoundRedux/savestate.bin*",
+        "{data}/MaternalBoundRedux/random",
+        "{data}/MaternalBoundRedux/enemies.txt"
+      ]
+    }
+  ],
+  "saves": [
+    "{data}/SaturnValley/earthbound.srm",
+    "{data}/SaturnValley/backups",
+    "{data}/SaturnValley/savestate.bin*",
+    "{data}/SaturnValley/random",
+    "{data}/SaturnValley/enemies.txt",
+    "{data}/Launcher/boss-rush.txt",
+    "{data}/MaternalBoundRedux/redux.srm",
+    "{data}/MaternalBoundRedux/backups",
+    "{data}/MaternalBoundRedux/savestate.bin*",
+    "{data}/MaternalBoundRedux/random",
+    "{data}/MaternalBoundRedux/enemies.txt"
+  ],
+  "config": [
+    { "id": "earthbound", "format": "ini", "file": [{"path": "{data}/SaturnValley/settings.ini"}] },
+    { "id": "redux", "format": "ini", "file": [{"path": "{data}/MaternalBoundRedux/settings.ini"}] }
+  ],
+  "settings": [
+    {
+      "id": "earthbound_fullscreen",
+      "label": "Fullscreen",
+      "help": "F11 switches it while you play.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [{"label": "Off", "set": {"video/fullscreen": "0"}}, {"label": "On", "set": {"video/fullscreen": "1"}}],
+      "defaults": { "video/fullscreen": "0" }
+    },
+    {
+      "id": "earthbound_aspect",
+      "label": "Aspect Ratio",
+      "help": "How much of the world you see. Auto suits your screen, Original is the SNES picture.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Auto", "set": {"video/aspect": "-1"} },
+        { "label": "Original SNES", "set": {"video/aspect": "0"} },
+        { "label": "Standard (4:3)", "set": {"video/aspect": "1"} },
+        { "label": "Wide (16:10)", "set": {"video/aspect": "2"} },
+        { "label": "Wide (18:10)", "set": {"video/aspect": "5"} },
+        { "label": "Widescreen (16:9)", "set": {"video/aspect": "3"} },
+        { "label": "Ultrawide", "set": {"video/aspect": "4"} }
+      ],
+      "defaults": { "video/aspect": "-1" }
+    },
+    {
+      "id": "earthbound_scaling",
+      "label": "Scaling",
+      "help": "Sharp fills the screen. Integer keeps every pixel the same size, with black borders.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Auto", "set": {"video/scaling": "-1"} },
+        { "label": "Sharp", "set": {"video/scaling": "0"} },
+        { "label": "Integer only", "set": {"video/scaling": "1"} },
+        { "label": "Nearest", "set": {"video/scaling": "2"} }
+      ],
+      "defaults": { "video/scaling": "-1" }
+    },
+    {
+      "id": "earthbound_camera",
+      "label": "Smooth Camera",
+      "help": "Scroll the scenery more smoothly while you walk.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"video/smooth_camera": "0"} },
+        { "label": "On", "set": {"video/smooth_camera": "1"} }
+      ],
+      "defaults": { "video/smooth_camera": "0" }
+    },
+    {
+      "id": "earthbound_flashing",
+      "label": "Reduce Flashing",
+      "help": "Soften sudden flashes from battles, PSI and cutscenes.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"video/reduce_flashing": "0"} },
+        { "label": "On", "set": {"video/reduce_flashing": "1"} }
+      ],
+      "defaults": { "video/reduce_flashing": "0" }
+    },
+    {
+      "id": "earthbound_screen",
+      "label": "Screen Effect",
+      "help": "Make the picture look like an older screen.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"effects/screen": "0"} },
+        { "label": "Old TV", "set": {"effects/screen": "1"} },
+        { "label": "Arcade", "set": {"effects/screen": "2"} },
+        { "label": "Handheld", "set": {"effects/screen": "3"} }
+      ],
+      "defaults": { "effects/screen": "0" }
+    },
+    {
+      "id": "earthbound_volume",
+      "label": "Volume",
+      "help": "Music and sound effects together.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "slider": { "key": "audio/master_volume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "audio/master_volume": "100" }
+    },
+    {
+      "id": "earthbound_prompts",
+      "label": "Button Prompts",
+      "help": "Auto follows the keyboard or controller you used last.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Auto", "set": {"controls/glyphs": "0"} },
+        { "label": "Keyboard", "set": {"controls/glyphs": "1"} },
+        { "label": "Xbox", "set": {"controls/glyphs": "2"} },
+        { "label": "PlayStation", "set": {"controls/glyphs": "3"} },
+        { "label": "Nintendo", "set": {"controls/glyphs": "4"} }
+      ],
+      "defaults": { "controls/glyphs": "0" }
+    },
+    {
+      "id": "earthbound_run",
+      "label": "Run Button",
+      "help": "Hold Run to move faster, or toggle running with each press.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/run_button": "0"} },
+        { "label": "Hold", "set": {"gameplay/run_button": "1"} },
+        { "label": "Toggle", "set": {"gameplay/run_button": "2"} }
+      ],
+      "defaults": { "gameplay/run_button": "0" }
+    },
+    {
+      "id": "earthbound_text",
+      "label": "Faster Text",
+      "help": "Show dialogue all at once instead of letter by letter.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/faster_text": "0"} },
+        { "label": "On", "set": {"gameplay/faster_text": "1"} }
+      ],
+      "defaults": { "gameplay/faster_text": "0" }
+    },
+    {
+      "id": "earthbound_calls",
+      "label": "Skip Reminder Calls",
+      "help": "Skip Dad's calls about taking a break. Story calls still come.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/skip_reminder_calls": "0"} },
+        { "label": "On", "set": {"gameplay/skip_reminder_calls": "1"} }
+      ],
+      "defaults": { "gameplay/skip_reminder_calls": "0" }
+    },
+    {
+      "id": "earthbound_hard",
+      "label": "Hard Mode",
+      "help": "Tougher, faster enemies that carry half the money.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/hard_mode": "0"} },
+        { "label": "On", "set": {"gameplay/hard_mode": "1"} }
+      ],
+      "defaults": { "gameplay/hard_mode": "0" }
+    },
+    {
+      "id": "earthbound_window",
+      "label": "Window Size",
+      "help": "For playing in a window.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "advanced": true,
+      "when": { "video/fullscreen": "0" },
+      "choices": [
+        { "label": "1x", "set": {"video/window_scale": "1"} },
+        { "label": "2x", "set": {"video/window_scale": "2"} },
+        { "label": "3x", "set": {"video/window_scale": "3"} },
+        { "label": "4x", "set": {"video/window_scale": "4"} },
+        { "label": "5x", "set": {"video/window_scale": "5"} },
+        { "label": "6x", "set": {"video/window_scale": "6"} },
+        { "label": "7x", "set": {"video/window_scale": "7"} },
+        { "label": "8x", "set": {"video/window_scale": "8"} }
+      ],
+      "defaults": { "video/window_scale": "3", "video/fullscreen": "0" }
+    },
+    {
+      "id": "earthbound_vsync",
+      "label": "VSync",
+      "help": "Wait for the display's refresh, which prevents tearing.",
+      "group": "EarthBound",
+      "in": "earthbound",
+      "advanced": true,
+      "choices": [{"label": "Off", "set": {"video/vsync": "0"}}, {"label": "On", "set": {"video/vsync": "1"}}],
+      "defaults": { "video/vsync": "1" }
+    },
+    {
+      "id": "redux_fullscreen",
+      "label": "Fullscreen",
+      "help": "F11 switches it while you play.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [{"label": "Off", "set": {"video/fullscreen": "0"}}, {"label": "On", "set": {"video/fullscreen": "1"}}],
+      "defaults": { "video/fullscreen": "0" }
+    },
+    {
+      "id": "redux_aspect",
+      "label": "Aspect Ratio",
+      "help": "How much of the world you see. Auto suits your screen, Original is the SNES picture.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Auto", "set": {"video/aspect": "-1"} },
+        { "label": "Original SNES", "set": {"video/aspect": "0"} },
+        { "label": "Standard (4:3)", "set": {"video/aspect": "1"} },
+        { "label": "Wide (16:10)", "set": {"video/aspect": "2"} },
+        { "label": "Wide (18:10)", "set": {"video/aspect": "5"} },
+        { "label": "Widescreen (16:9)", "set": {"video/aspect": "3"} },
+        { "label": "Ultrawide", "set": {"video/aspect": "4"} }
+      ],
+      "defaults": { "video/aspect": "-1" }
+    },
+    {
+      "id": "redux_scaling",
+      "label": "Scaling",
+      "help": "Sharp fills the screen. Integer keeps every pixel the same size, with black borders.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Auto", "set": {"video/scaling": "-1"} },
+        { "label": "Sharp", "set": {"video/scaling": "0"} },
+        { "label": "Integer only", "set": {"video/scaling": "1"} },
+        { "label": "Nearest", "set": {"video/scaling": "2"} }
+      ],
+      "defaults": { "video/scaling": "-1" }
+    },
+    {
+      "id": "redux_camera",
+      "label": "Smooth Camera",
+      "help": "Scroll the scenery more smoothly while you walk.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Off", "set": {"video/smooth_camera": "0"} },
+        { "label": "On", "set": {"video/smooth_camera": "1"} }
+      ],
+      "defaults": { "video/smooth_camera": "0" }
+    },
+    {
+      "id": "redux_flashing",
+      "label": "Reduce Flashing",
+      "help": "Soften sudden flashes from battles, PSI and cutscenes.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Off", "set": {"video/reduce_flashing": "0"} },
+        { "label": "On", "set": {"video/reduce_flashing": "1"} }
+      ],
+      "defaults": { "video/reduce_flashing": "0" }
+    },
+    {
+      "id": "redux_screen",
+      "label": "Screen Effect",
+      "help": "Make the picture look like an older screen.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Off", "set": {"effects/screen": "0"} },
+        { "label": "Old TV", "set": {"effects/screen": "1"} },
+        { "label": "Arcade", "set": {"effects/screen": "2"} },
+        { "label": "Handheld", "set": {"effects/screen": "3"} }
+      ],
+      "defaults": { "effects/screen": "0" }
+    },
+    {
+      "id": "redux_volume",
+      "label": "Volume",
+      "help": "Music and sound effects together.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "slider": { "key": "audio/master_volume", "min": 0, "max": 100, "step": 5, "format": "%.0f" },
+      "defaults": { "audio/master_volume": "100" }
+    },
+    {
+      "id": "redux_prompts",
+      "label": "Button Prompts",
+      "help": "Auto follows the keyboard or controller you used last.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Auto", "set": {"controls/glyphs": "0"} },
+        { "label": "Keyboard", "set": {"controls/glyphs": "1"} },
+        { "label": "Xbox", "set": {"controls/glyphs": "2"} },
+        { "label": "PlayStation", "set": {"controls/glyphs": "3"} },
+        { "label": "Nintendo", "set": {"controls/glyphs": "4"} }
+      ],
+      "defaults": { "controls/glyphs": "0" }
+    },
+    {
+      "id": "redux_text",
+      "label": "Faster Text",
+      "help": "Show dialogue all at once instead of letter by letter.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/faster_text": "0"} },
+        { "label": "On", "set": {"gameplay/faster_text": "1"} }
+      ],
+      "defaults": { "gameplay/faster_text": "0" }
+    },
+    {
+      "id": "redux_calls",
+      "label": "Skip Reminder Calls",
+      "help": "Skip Dad's calls about taking a break. Story calls still come.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/skip_reminder_calls": "0"} },
+        { "label": "On", "set": {"gameplay/skip_reminder_calls": "1"} }
+      ],
+      "defaults": { "gameplay/skip_reminder_calls": "0" }
+    },
+    {
+      "id": "redux_hard",
+      "label": "Hard Mode",
+      "help": "Tougher, faster enemies that carry half the money.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "choices": [
+        { "label": "Off", "set": {"gameplay/hard_mode": "0"} },
+        { "label": "On", "set": {"gameplay/hard_mode": "1"} }
+      ],
+      "defaults": { "gameplay/hard_mode": "0" }
+    },
+    {
+      "id": "redux_window",
+      "label": "Window Size",
+      "help": "For playing in a window.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "advanced": true,
+      "when": { "video/fullscreen": "0" },
+      "choices": [
+        { "label": "1x", "set": {"video/window_scale": "1"} },
+        { "label": "2x", "set": {"video/window_scale": "2"} },
+        { "label": "3x", "set": {"video/window_scale": "3"} },
+        { "label": "4x", "set": {"video/window_scale": "4"} },
+        { "label": "5x", "set": {"video/window_scale": "5"} },
+        { "label": "6x", "set": {"video/window_scale": "6"} },
+        { "label": "7x", "set": {"video/window_scale": "7"} },
+        { "label": "8x", "set": {"video/window_scale": "8"} }
+      ],
+      "defaults": { "video/window_scale": "3", "video/fullscreen": "0" }
+    },
+    {
+      "id": "redux_vsync",
+      "label": "VSync",
+      "help": "Wait for the display's refresh, which prevents tearing.",
+      "group": "MaternalBound Redux",
+      "in": "redux",
+      "advanced": true,
+      "choices": [{"label": "Off", "set": {"video/vsync": "0"}}, {"label": "On", "set": {"video/vsync": "1"}}],
+      "defaults": { "video/vsync": "1" }
+    }
+  ],
+  "folders": {
+    "game": [{"path": "{data}/SaturnValley"}],
+    "logs": [{"path": "{data}/logs"}],
+    "mods": [{"path": "{data}/SaturnValley/mods"}],
+    "redux_mods": [{"path": "{data}/MaternalBoundRedux/mods"}]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder (EarthBound)", "open": "mods" },
+    { "id": "redux_mods", "label": "Open Mods Folder (Redux)", "open": "redux_mods" }
+  ],
+  "system": {
+    "windows": { "minimum": {"os": "64-bit Windows"} },
+    "linux": { "glibc": "2.35", "minimum": {"os": "A 64-bit system from 2022 or later, such as Ubuntu 22.04"} },
+    "macos": { "version": "11", "minimum": {"os": "macOS 11 or later"} }
+  }
+}

@@ -201,6 +201,7 @@ int main(int argc, char *argv[]) {
     GameVariant variant = GAME_EARTHBOUND;
     bool explicit_game = false;
     bool profile_info = false;
+    bool prepare = false; /* --prepare: build the game data without a window, then exit */
     const char *redux_check = NULL;
     const char *save_override = NULL;
     bool fullscreen_arg = false;
@@ -245,6 +246,13 @@ int main(int argc, char *argv[]) {
             pack_path = argv[++i];
         } else if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc) {
             rom_path = argv[++i];
+        } else if (strncmp(argv[i], "--rom=", 6) == 0) {
+            rom_path = argv[i] + 6;
+        } else if (strcmp(argv[i], "--data") == 0 && i + 1 < argc) {
+            profile_set_data_dir(argv[++i]);
+        } else if (strcmp(argv[i], "--prepare") == 0) {
+            prepare = true;
+            platform_headless = true;
         } else if (strcmp(argv[i], "--selftest-savestate") == 0) {
             /* Run the savestate save->load->save round-trip self-test and exit.
              * Implies headless so it neither opens a window nor plays the game. */
@@ -309,7 +317,7 @@ int main(int argc, char *argv[]) {
                 verbose_level++;
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--random CODE] [--boss-rush [survival-|hard-|shuffled-]1-5|one-1-25] [--profile-info] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
+            fprintf(stderr, "Usage: %s [--game earthbound|redux] [--random CODE] [--boss-rush [survival-|hard-|shuffled-]1-5|one-1-25] [--profile-info] [--data DIR] [--prepare] [--check-redux FILE] [--pack FILE] [--rom ROM] [--mods DIR] [--no-mods] [--save FILE] [--input SCRIPT] [--session FIFO] [--headless] [--record-video FILE] [--record-audio FILE] [--record-paused] [--frames N] [--smooth-camera] [--run-button] [--faster-text] [--fullscreen] [--viewport WxH] [--verbose] [--selftest-savestate] [--selftest-coldload PREFIX]\n",
                     argv[0]);
             return 1;
         }
@@ -322,6 +330,14 @@ int main(int argc, char *argv[]) {
         }
         puts("Redux table check passed. Dialogue, scripts and maps still require verification.");
         return 0;
+    }
+    if (prepare) {
+#ifdef EB_RUNTIME_ASSETS
+        return platform_assets_prepare(rom_path) ? 0 : 1;
+#else
+        fprintf(stderr, "--prepare: this build embeds its assets\n");
+        return 1;
+#endif
     }
     /* Resolve the destination before loading assets, settings or save data.
      * Scripted launches always use their explicit game or EarthBound. */
@@ -412,7 +428,7 @@ int main(int argc, char *argv[]) {
     platform_save_set_path(save_override ? save_override : profile.save);
     platform_savestate_set_path(NULL);
 #ifdef _WIN32
-    if (variant == GAME_EARTHBOUND && !random_code && backups_enabled() && profile_packaged()) {
+    if (variant == GAME_EARTHBOUND && !random_code && backups_enabled() && profile_packaged() && !profile_data_dir()) {
         char *game_dir = SDL_GetBasePath();
         if (game_dir)
             backups_carry_over(game_dir);
@@ -461,6 +477,10 @@ int main(int argc, char *argv[]) {
      * the screen's own resolution there */
     const char *desktop = SDL_getenv("XDG_CURRENT_DESKTOP");
     if (interactive && desktop && !strcmp(desktop, "gamescope"))
+        fullscreen_arg = true;
+    /* RecompLauncher's full-screen view for a controller */
+    const char *launcher_mode = SDL_getenv("RECOMPLAUNCHER_MODE");
+    if (interactive && launcher_mode && !strcmp(launcher_mode, "bigpicture"))
         fullscreen_arg = true;
     if (fullscreen_arg)
         settings_override(SETTING_FULLSCREEN, 1);
