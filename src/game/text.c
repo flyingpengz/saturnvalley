@@ -907,7 +907,11 @@ static void display_equipment_menu(uint16_t char_id) {
 
 /* Redux ee106660 new_stats_equipment.ccs: five stats in one window and six
  * resistances in another. While choosing gear, a changed row also shows an
- * arrow and the new value. */
+ * arrow and the new value.
+ * Both windows are drawn before the one WINDOW_TICK that shows them. Printing
+ * reuses the freed tiles in VRAM at once, so any frame owed in between (a tick
+ * per window, SET_WINDOW_TITLE's waits) would show the old numbers half
+ * overwritten, then the second window empty, on every cursor move. */
 static void redux_display_equipment_stats(uint16_t char_id) {
     static const uint8_t label_x[EQUIP_ROW_COUNT] = {1, 0, 9, 15, 15, 31, 18, 25, 8, 9, 0};
     static const uint8_t percent[] = {0x55};
@@ -921,14 +925,14 @@ static void redux_display_equipment_stats(uint16_t char_id) {
     for (int i = 0; i < EQUIP_ROW_COUNT; i++)
         title += strlen((const char *)title) + 1;
 
+    set_instant_printing();
     for (int p = 0; p < 2; p++) {
         char title_buf[WINDOW_TITLE_SIZE];
         int title_len = (int)strlen((const char *)title);
         eb_to_ascii_buf(title, title_len, title_buf);
         title += title_len + 1;
         create_window(panes[p].window);
-        set_window_title(panes[p].window, title_buf, title_len);
-        window_tick_without_instant_printing();
+        set_window_title_no_wait(panes[p].window, title_buf);
         set_window_number_padding(panes[p].padding);
 
         for (int row = panes[p].first; row < panes[p].end; row++) {
@@ -955,8 +959,9 @@ static void redux_display_equipment_stats(uint16_t char_id) {
                 set_window_palette_index(0);
             }
         }
-        clear_instant_printing();
     }
+    window_tick_without_instant_printing();
+    clear_instant_printing();
 }
 
 /* DISPLAY_CHARACTER_EQUIPMENT_STATS — Port of src/inventory/equipment/display_character_equipment_stats.asm (620 lines).

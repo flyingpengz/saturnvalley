@@ -533,6 +533,10 @@ void set_window_title(uint16_t window_id, const char *title, int max_len) {
     write_window_title(window_id, title, max_len, true);
 }
 
+void set_window_title_no_wait(uint16_t window_id, const char *title) {
+    write_window_title(window_id, title, -1, false);
+}
+
 void set_speaker_title(uint16_t window_id, const char *title) {
     /* The dialogue window already has its own presentation schedule. */
     write_window_title(window_id, title, -1, false);
