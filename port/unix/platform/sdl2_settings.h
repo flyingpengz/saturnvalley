@@ -41,23 +41,29 @@ typedef enum {
     SETTING_RUN_BUTTON,      /* 0 off, 1 hold, 2 toggle */
     SETTING_REDUX_RUN,       /* Redux only: 0 hold, 1 toggle its own run */
     SETTING_RUN_SPEED,       /* 0 normal, then settings_run_percent() */
+    SETTING_FAST_FORWARD_SPEED,  /* 0..3: 2x, 3x, 4x, 6x */
+    SETTING_FAST_FORWARD_BUTTON, /* 0 toggle, 1 hold */
     SETTING_HARD_MODE,       /* bool: tougher enemies and less money (game/difficulty.h) */
     SETTING_ENDLESS_RUN,     /* bool QOL, Redux only: running uses no stamina */
     SETTING_FASTER_TEXT,     /* bool QOL: print dialogue text at once */
     SETTING_FINISH_TEXT,     /* bool QOL: a press prints the rest of the page at once */
     SETTING_CONTEXT_ACTION,
     SETTING_SKIP_REMINDER_CALLS,
+    SETTING_NO_HOMESICKNESS, /* bool QOL: Ness never gets homesick */
     SETTING_START_PAUSE,     /* bool QOL: Start pauses and resumes play */
     SETTING_PAUSE_WHEN_AWAY, /* bool: pause while another window has focus */
     SETTING_FASTER_DOORS,    /* bool QOL: shorter fades between rooms */
     SETTING_HIDE_BARS,       /* bool QOL, Redux only: cutscenes without black bars */
     SETTING_ORIGINAL_TITLE,  /* bool QOL, Redux only: EarthBound's title screen */
     SETTING_REWIND,          /* bool: keep recent play in memory for the Rewind button */
+    SETTING_AUTOSAVE,        /* bool: a save state of its own after each door or trip (sdl2_autosave.h) */
     SETTING_CHEAT_HP,        /* cheats (game/cheats.h), all off by default */
     SETTING_CHEAT_PP,
     SETTING_CHEAT_WALLS,
     SETTING_CHEAT_NO_ENEMIES,
+    SETTING_CHEAT_WIN_ON_TOUCH,
     SETTING_CHEAT_EXP,       /* 0 normal, 1 2x, 2 4x, 3 8x */
+    SETTING_CHEAT_DROPS,
     SETTING_REDUCE_SELECTOR_MOTION,
     SETTING_SELECTOR_CONTRAST,
     SETTING_SKIP_SELECTOR,

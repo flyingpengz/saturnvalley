@@ -47,6 +47,7 @@ def shot(name):
 
 
 ROOM = ["flag 11 1", "teleport 2024 1488 4", "wait 60", "until idle 600", "goods", "money 100"]
+# The rows are Heal party, Add $1,000, Give item, Set level and then the switches.
 # Keyboard: the tab, the money row, then find an item by typing its name.
 KEYBOARD = [
     *ROOM,
@@ -54,7 +55,7 @@ KEYBOARD = [
     "wait 10",
     *tab(CHEATS_TAB),
     *shot("cheats"),
-    *key("Down", 5),
+    *key("Down"),
     *key("Return", 2),
     *shot("money"),
     *key("Down"),
@@ -81,7 +82,7 @@ PAD = [
     *tap("guide"),
     "wait 10",
     *pad_tab(CHEATS_TAB),
-    *tap("dpdown", 6),
+    *tap("dpdown", 2),
     *tap("a"),
     *tap("dpright", 2),
     *shot("food"),
@@ -112,7 +113,7 @@ BATTLE = [
     "wait 10",
     *tab(CHEATS_TAB),
     *shot("battle"),
-    *key("Down", 5),
+    *key("Down"),
     *key("Return"),
     *key("Down"),
     *key("Return"),
@@ -129,7 +130,7 @@ MOUSE = [
     *ROOM,
     *key("F1"),
     "wait 10",
-    *(line for x, y in ((220, 236), (500, 278), (500, 320), (1018, 110), (440, 152)) for line in click(x, y)),
+    *(line for x, y in ((220, 236), (500, 110), (500, 152), (1018, 110), (440, 152)) for line in click(x, y)),
     *shot("mouse"),
     *key("Escape", 3),
     "wait 10",
@@ -139,7 +140,33 @@ MOUSE = [
 ]
 # The smallest window
 SMALL = ["setting video.aspect 1", "setting video.window_scale 1", *KEYBOARD]
-CASES = {"keyboard": KEYBOARD, "pad": PAD, "battle": BATTLE, "mouse": MOUSE, "small": SMALL}
+# Heal party, then Set level: Paula, ten levels up with the keyboard and three back, and Esc out again.
+LEVEL = [
+    *ROOM,
+    "status 1 1 5",
+    "hp 1 9",
+    "wait 5",
+    *key("F1"),
+    "wait 10",
+    *tab(CHEATS_TAB),
+    *key("Return"),
+    *shot("healed"),
+    *key("Down", 3),
+    *key("Return"),
+    *key("Right"),
+    *key("Down"),
+    *key("Right", 10),
+    *key("Left", 3),
+    *key("Down"),
+    "party",
+    *key("Return"),
+    *shot("level"),
+    *key("Escape", 3),
+    "wait 10",
+    "party",
+    "state end",
+]
+CASES = {"keyboard": KEYBOARD, "pad": PAD, "battle": BATTLE, "mouse": MOUSE, "small": SMALL, "level": LEVEL}
 
 
 def run(folder, game, name):
@@ -181,7 +208,7 @@ def main():
     for (game, name), trace in traces.items():
         money = [int(m) for m in re.findall(r"^MONEY (\d+)", trace, re.M)]
         lists = re.findall(r"^GOODS 1:(.*)", trace, re.M)
-        gained = [x for x in lists[-1].split() if x not in lists[0].split()]
+        gained = [x for x in lists[-1].split() if x not in lists[0].split()] if lists else []
         if name in ("keyboard", "small"):
             good = (
                 money == [100, 2100]
@@ -190,6 +217,12 @@ def main():
             )
         elif name == "pad":
             good = len(gained) == 1 and "idle=yes" in trace.split("STATE end")[1]
+        elif name == "level":
+            levels = [int(x) for x in re.findall(r"^PARTY 2 in=1 level (\d+)", trace, re.M)]
+            hp, most, sick = re.findall(r"^PARTY 1 .* hp (\d+)/(\d+) .* afflictions (\d+)", trace, re.M)[-1]
+            good = (
+                levels[1] == levels[0] + 7 and hp == most and sick == "0" and "idle=yes" in trace.split("STATE end")[1]
+            )
         elif name == "mouse":
             good = money == [100, 1100] and len(lists[1].split()) == 14 and lists[1].split().count("0") == 1
         else:

@@ -277,6 +277,10 @@ uint16_t try_fix_broken_item(uint16_t fix_probability);
  * char_id: 1-indexed. target_level: desired level. set_exp: boolean. */
 void reset_char_level_one(uint16_t char_id, uint16_t target_level, uint16_t set_exp);
 
+/* Port extra, for the Set level cheat: raise the character level by level from
+ * where they are, or start over from level 1 to go down. EXP follows. */
+void set_char_level(uint16_t char_id, uint16_t level);
+
 #ifdef EB_HOST_TEST
 /* LEVEL_UP_CHAR with play_sound = 0 (the silent path), for tests/c only. */
 void host_test_level_up_char_silent(uint16_t char_id);

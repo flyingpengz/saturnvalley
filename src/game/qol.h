@@ -38,6 +38,16 @@ extern ReduxRun qol_redux_run;
 /* Redux's Y button run uses no stamina. */
 extern bool qol_endless_run;
 
+/* Fast-forward: how many times normal speed, and whether it lasts only while
+ * its button is held instead of being switched by each press. */
+extern int qol_fast_forward_speed;
+extern bool qol_fast_forward_hold;
+
+/* Ness never gets homesick, and stops being homesick. */
+extern bool qol_no_homesickness;
+/* Once per frame */
+void qol_frame(void);
+
 /* Fades between rooms take half as long. */
 extern bool qol_faster_doors;
 

@@ -133,6 +133,11 @@
  *                    bind a pad button (label space: a, b, x, y, leftshoulder,
  *                    lefttrigger ...) to ACTION (settings.ini name), as the
  *                    Controls tab does
+ *   party [heal | level CHAR N]
+ *                    the Cheats tab's Heal party or Set level, then a line
+ *                    with level, EXP, HP, PP and stats per character
+ *   autosave [load]  whether there is an autosave and how many this run made,
+ *                    or load it, as F1 > Saves does
  *   setting KEY VALUE
  *                    change a setting for this run, as the F1 menu does (KEY
  *                    as in settings.ini, e.g. gameplay.context_action 1);
@@ -157,6 +162,7 @@
 #include "sdl2_crash.h"
 #include "sdl2_input.h"
 #include "battle_backdrop.h"
+#include "sdl2_autosave.h"
 #include "sdl2_bindings.h"
 #include "sdl2_settings.h"
 #include "sdl2_video.h"
@@ -172,6 +178,7 @@
 #include "entity/entity.h"
 #include "game/audio.h"
 #include "game/battle.h"
+#include "game/cheats.h"
 #include "game/difficulty.h"
 #include "game/display_text.h"
 #include "game/fade.h"
@@ -1449,6 +1456,23 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
             poke_hp(c, c->max_hp);
             poke_pp(c, c->max_pp);
         }
+    } else if (strcmp(cmd, "party") == 0) {
+        /* The Cheats tab's Heal party and Set level; without either, just print */
+        int member = 0, level = 0;
+        if (strcmp(arg, "heal") == 0)
+            printf("PARTY heal %s\n", cheats_heal_party() ? "ok" : "refused");
+        else if (sscanf(line, "%*s level %d %d", &member, &level) == 2)
+            printf("PARTY level %s\n", cheats_set_level(member, level) ? "ok" : "refused");
+        for (int i = 0; i < 4; i++) {
+            const CharStruct *c = &party_characters[i];
+            printf("PARTY %d in=%d level %u exp %u hp %u/%u pp %u/%u stats %u %u %u %u %u %u %u afflictions", i + 1,
+                   check_character_in_party((uint16_t)(i + 1)) != 0, c->level, (unsigned)c->exp, c->current_hp, c->max_hp,
+                   c->current_pp, c->max_pp, c->base_offense, c->base_defense, c->base_speed, c->base_guts, c->base_vitality,
+                   c->base_iq, c->base_luck);
+            for (int g = 0; g < 7; g++)
+                printf(" %u", c->afflictions[g]);
+            printf("\n");
+        }
     } else if (strcmp(cmd, "status") == 0) {
         /* GROUP 1-7 = afflictions[GROUP-1] (as the text CCs number them),
          * 8 = party_status. VALUE is the stored value (0 clears). */
@@ -1638,6 +1662,10 @@ static bool run_command(const char *cmd, const char *arg, const char *line, uint
         else
             bindings_set_pad((InputAction)a, padin);
         printf("BINDPAD %s %s\n", act, btn);
+    } else if (strcmp(cmd, "autosave") == 0) {
+        if (strcmp(arg, "load") == 0)
+            menu_load_autosave();
+        printf("AUTOSAVE %s made=%u\n", autosave_time() ? "there" : "none", autosave_count());
     } else if (strcmp(cmd, "setting") == 0) {
         char key[64] = "";
         int value = 0;

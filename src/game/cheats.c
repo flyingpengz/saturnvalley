@@ -1,5 +1,7 @@
 #include "game/cheats.h"
 
+#include <string.h>
+
 #include "core/mode_stack.h"
 #include "entity/entity.h"
 #include "game/battle.h"
@@ -14,6 +16,8 @@ bool cheat_infinite_hp;
 bool cheat_infinite_pp;
 bool cheat_walk_walls;
 bool cheat_no_enemies;
+bool cheat_win_on_touch;
+bool cheat_always_drop;
 int cheat_exp_multiplier = 1;
 bool cheat_used;
 
@@ -137,6 +141,47 @@ bool cheats_give_item(int member, int id) {
         return false;
     if (!give_item_to_specific_character((uint16_t)member, (uint16_t)id))
         return false;
+    cheat_used = true;
+    return true;
+}
+
+static void fill_bars(CharStruct *ch) {
+    ch->current_hp = ch->current_hp_target = ch->max_hp;
+    ch->current_pp = ch->current_pp_target = ch->max_pp;
+}
+
+bool cheats_heal_party(void) {
+    if (!cheats_can_give())
+        return false;
+    for (int i = 0; i < 4; i++) {
+        const int member = cheats_member(i);
+        if (!member)
+            break;
+        CharStruct *ch = &party_characters[member - 1];
+        memset(ch->afflictions, 0, sizeof(ch->afflictions));
+        fill_bars(ch);
+    }
+    /* Whoever was down walks again, in their own place and looks */
+    bt.party_members_alive_overworld = 1;
+    update_party();
+    refresh_party_entities();
+    enable_all_entities();
+    cheat_used = true;
+    return true;
+}
+
+int cheats_level(int member) {
+    return member >= 1 && member <= 4 ? party_characters[member - 1].level : 0;
+}
+
+bool cheats_set_level(int member, int level) {
+    if (!cheats_can_give() || member < 1 || member > 4 || level < 1 || level > 99)
+        return false;
+    CharStruct *ch = &party_characters[member - 1];
+    set_char_level((uint16_t)member, (uint16_t)level);
+    fill_bars(ch);
+    if (ch->afflictions[STATUS_GROUP_PERSISTENT_EASYHEAL] == STATUS_0_UNCONSCIOUS)
+        ch->current_hp = ch->current_hp_target = 0;
     cheat_used = true;
     return true;
 }

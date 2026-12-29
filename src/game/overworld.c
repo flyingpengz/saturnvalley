@@ -2555,6 +2555,8 @@ static const uint8_t homesickness_probability[] = { 0, 100, 150, 200, 250, 0 };
 
 uint16_t attempt_homesickness(bool *needs_render) {
     *needs_render = false;
+    if (qol_no_homesickness)
+        return 0;
     /* Assembly line 8-11: check if Ness is alive */
     uint8_t status = party_characters[0].afflictions[0];  /* STATUS_GROUP::PERSISTENT_EASYHEAL */
     if (status == 1)  /* UNCONSCIOUS */

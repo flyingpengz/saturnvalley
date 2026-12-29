@@ -84,6 +84,14 @@ them somewhere safe.
 With `--save FILE` there is one copy instead, `FILE.bak`, from before the first save
 of each session.
 
+## Autosave
+
+Turn on **F1 > Saves > Autosave** to keep a save state each time you go through a door or
+travel somewhere, at most every 30 seconds. **Auto** under the four slots loads it.
+It is separate from your in-game save, your quick save and the slots, and there is only
+one, so keep saving in the game as well. Like other save states, it may not load in
+another version of SaturnValley.
+
 ## Move a save to another device
 
 **F1 > Saves > Export save** copies your last in-game save, with all three files, to a
@@ -358,7 +366,7 @@ straight away. To rebuild the data, delete those files.
 | E | R | Bicycle bell |
 | Enter | Start | Start (title screen); pauses and resumes while playing |
 | Right Shift | Select | Same as B |
-| Tab | Right trigger | Toggle fast-forward. |
+| Tab | Right trigger | Toggle fast-forward (speed, and hold instead, in F1 > Controls) |
 | Left Shift | Run | Walk faster on the overworld (turn on Run button in F1 > Controls) |
 | F12 | None | Save a screenshot |
 | F1 | Left stick (press), Guide, or Back + Start | Open or close the settings menu |
@@ -423,6 +431,8 @@ left out, because A already talks and checks.
   until the next press. The game remembers the setting between sessions.
 - **Run speed**, in F1 > Controls, sets how fast running is, from 1.25x to 3x walking speed.
   Normal is 2x in EarthBound and 1.5x in Redux. In EarthBound it needs Run button to be on.
+- **Fast-forward speed**, in F1 > Controls, is 2x, 3x (the default), 4x or 6x. Set
+  **Fast-forward button** to Hold to have it only while you hold the button.
 - **Fast Forward** appears in the upper right while fast-forward is active.
 - **Faster text** shows dialogue at once.
 - **Finish text** lets you press A or B while text is appearing to show the rest
@@ -439,6 +449,8 @@ left out, because A already talks and checks.
 - **Skip reminder calls** skips Dad's periodic two-hour break reminder.
   Story calls and calls you make are unaffected. A call already in progress
   finishes normally.
+- **No homesickness** keeps Ness from getting homesick, so he never loses a turn to it.
+  If he is homesick already, it goes away.
 - **Start pauses** (on by default) freezes the game with a Paused banner;
   Start again resumes. The SNES game has no use for Start once you are
   playing, so this changes nothing else.
@@ -458,8 +470,15 @@ off by default.
   Step back onto open ground before you turn it off, or you will be stuck in the wall.
 - **No wild enemies** stops roaming enemies from appearing or starting a fight.
   Story battles still happen.
+- **Win on touch** beats wild enemies the moment you touch them. You still get the EXP,
+  money and items. Bosses and story battles are fought as usual.
 - **Battle EXP** gives 2x, 4x or 8x experience.
+- **Always drop items** makes sure the enemy picked to leave an item does. The game picks
+  one enemy per battle, and some carry nothing.
+- **Heal party** fills everyone's HP and PP, cures them and wakes up whoever is down.
 - **Add $1,000** puts money in your wallet.
+- **Set level** gives someone any level from 1 to 99, with the stats, PSI and EXP that go
+  with it. Save in the game first if you may want the old stats back.
 - **Give item** lists every item in groups such as Weapons, Food and Key items.
   Left and Right change the group, and typing a name searches them all.
 

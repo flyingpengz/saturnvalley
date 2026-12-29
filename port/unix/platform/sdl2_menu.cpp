@@ -32,6 +32,7 @@ extern "C" {
 #include "sdl2_characters.h"
 #include "sdl2_museum.h"
 #include "sdl2_backups.h"
+#include "sdl2_autosave.h"
 #include "sdl2_update.h"
 #include "sdl2_achievements.h"
 #include "sdl2_version.h"
@@ -81,6 +82,9 @@ static int confirm_slot, pending_slot, finished_slot;
 static bool confirm_load;
 static bool picking_item, focus_picker, focus_give_row; /* Cheats > Give item */
 static void item_picker_close(void);
+static bool setting_level, focus_level, focus_level_row; /* Cheats > Set level */
+static bool party_healed; /* since the menu opened */
+static void level_page_close(void);
 static bool choosing_effects, focus_effects, focus_effects_row; /* Video > Screen effects */
 static void effects_page_close(void);
 static bool picking_backup, focus_backups, focus_backups_row; /* Saves > Save backups */
@@ -710,8 +714,9 @@ void menu_set_open(bool want) {
     android_call("menuShown", want, "");
 #endif
     focus_on_open = focus_tabs = want;
-    page_open = false;
+    page_open = party_healed = false;
     picking_item = focus_give_row = false;
+    setting_level = focus_level_row = false;
     picking_backup = focus_backups_row = false;
     changing_buttons = focus_buttons_row = false;
     if (seeing_achievements)
@@ -827,6 +832,11 @@ bool menu_handle_event(const SDL_Event *event) {
     if (menu_open && picking_item && event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         if (!event->key.repeat)
             item_picker_close();
+        return true;
+    }
+    if (menu_open && setting_level && event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        if (!event->key.repeat)
+            level_page_close();
         return true;
     }
     if (menu_open && picking_backup && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
@@ -1075,6 +1085,33 @@ static void setting_widget(SettingId id) {
     ImGui::PopID();
 }
 
+static bool link_row(const char *label, const char *value);
+
+/* A row that does something once the party can walk: true when it was pressed */
+static bool action_row(const char *label, const char *value, const char *help) {
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool ready = cheats_can_give();
+    ImGui::BeginDisabled(!ready);
+    const bool pressed = ImGui::InvisibleButton(label, ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
+    p.y += ImGui::GetStyle().FramePadding.y;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImU32 ink = ImGui::GetColorU32(ready ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    dl->AddText(p, ink, label);
+    dl->AddText(ImVec2(p.x + SDL_floorf(width * 0.46f), p.y), ink,
+                ready ? value : game_in_play() ? "Not right now" : "Load a game first");
+    item_cursor();
+    row_help(help);
+    ImGui::EndDisabled();
+    return pressed;
+}
+
+static void heal_row(void) {
+    if (action_row("Heal party", party_healed ? "Done" : "Heal now",
+                   "Fill everyone's HP and PP, cure them and wake up whoever is down."))
+        party_healed = cheats_heal_party();
+}
+
 /* Cheats: each press puts more in the wallet. Left and Right do nothing. */
 static void money_row(void) {
     char text[48];
@@ -1167,17 +1204,20 @@ static void give_row(void) {
     ImGui::EndDisabled();
 }
 
-/* "Label   < value >": returns -1 or 1 to step, from Left, Right, A or a click. */
-static int stepper_row(const char *label, const char *value, bool arrows = true) {
+/* "Label   < value >": returns -1 or 1 to step, from Left, Right, A or a click.
+ * With `repeat`, holding any of them goes on. */
+static int stepper_row(const char *label, const char *value, bool arrows = true, bool repeat = false) {
     float fs = ImGui::GetFontSize();
     float width = ImGui::GetContentRegionAvail().x;
     ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, repeat);
     bool pressed = ImGui::InvisibleButton(label, ImVec2(width, ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
-    int step = row_direction();
+    ImGui::PopItemFlag();
+    int step = row_direction(repeat);
     p.y += ImGui::GetStyle().FramePadding.y;
     float col = p.x + SDL_floorf(width * 0.3f);
     if (pressed)
-        step = ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetIO().MousePos.x < col + fs ? -1 : 1;
+        step = (ImGui::IsMouseReleased(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Left)) && ImGui::GetIO().MousePos.x < col + fs ? -1 : 1;
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImU32 light = ImGui::GetColorU32(ImGuiCol_Text), dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     dl->AddText(p, light, label);
@@ -1292,6 +1332,65 @@ static void draw_item_picker(void) {
     }
 }
 
+/* ---- Cheats > Set level ---- */
+static int level_member, level_wanted; /* 0: the member's own */
+static char level_note[64];
+
+static void level_page_close(void) {
+    setting_level = false;
+    focus_level_row = true;
+}
+
+static void level_row(void) {
+    if (action_row("Set level", "Choose...", "Give someone any level from 1 to 99.")) {
+        setting_level = focus_level = true;
+        level_wanted = level_note[0] = 0;
+    }
+    if (focus_level_row) {
+        focus_row();
+        focus_level_row = false;
+    }
+}
+
+static void draw_level_page(void) {
+    int count = 0;
+    while (cheats_member(count))
+        ++count;
+    if (!count) {
+        level_page_close();
+        return;
+    }
+    level_member = SDL_clamp(level_member, 0, count - 1);
+    char who[16], text[64];
+    cheats_member_name(cheats_member(level_member), who, sizeof(who));
+    SDL_snprintf(text, sizeof(text), "%s (level %d)", who, cheats_level(cheats_member(level_member)));
+    if (int step = stepper_row("Who", text)) {
+        level_member = (level_member + step + count) % count;
+        level_wanted = level_note[0] = 0;
+        cheats_member_name(cheats_member(level_member), who, sizeof(who));
+    }
+    if (focus_level) {
+        focus_row();
+        focus_level = false;
+    }
+    if (!level_wanted)
+        level_wanted = SDL_clamp(cheats_level(cheats_member(level_member)), 1, 99);
+    SDL_snprintf(text, sizeof(text), "%d", level_wanted);
+    if (int step = stepper_row("Level", text, true, true)) {
+        level_wanted = SDL_clamp(level_wanted + step, 1, 99);
+        level_note[0] = 0;
+    }
+    row_help("Hold Left or Right to go faster.");
+    if (link_row("Set it", level_note)) {
+        if (cheats_set_level(cheats_member(level_member), level_wanted))
+            SDL_snprintf(level_note, sizeof(level_note), "%s is level %d", who, level_wanted);
+        else
+            SDL_strlcpy(level_note, "Not right now", sizeof(level_note));
+    }
+    item_cursor();
+    row_help("Stats, HP, PP and PSI follow the level. Save in the game first if you may want the old ones back.");
+}
+
 /* Start a pop-up on its last button. ImGui leaves the mark off after a click,
  * and Enter does nothing without it. */
 static void focus_default_button(void) {
@@ -1304,8 +1403,6 @@ static void focus_default_button(void) {
 
 static bool allow_setup;
 void menu_allow_setup(bool allow) { allow_setup = allow; }
-
-static bool link_row(const char *label, const char *value);
 
 static void restart_button(bool choose_game, bool setup = false) {
     const char *popup = setup ? "Open setup?" : choose_game ? "Change Game?" : "Restart?";
@@ -1569,7 +1666,11 @@ static ImVec2 draw_tab_list(void) {
 
 // Each manual state owns a separate pair of crash-safe files. Scope its
 // prefix to the outer loop so quick saves and scripted captures keep theirs.
+enum { AUTOSAVE_SLOT = 5 };
+
 static bool slot_name(char *out, size_t size, int slot) {
+    if (slot == AUTOSAVE_SLOT)
+        return autosave_prefix(out, size);
     int n = SDL_snprintf(out, size, "%s.slot%d", profile.states, slot);
     return n > 0 && (size_t)n < size;
 }
@@ -1580,6 +1681,7 @@ void menu_root_boundary(void) {
         !slot_name(path, sizeof(path), pending_slot)) {
         pending_slot = 0;
         host_root_boundary();
+        autosave_frame();
         return;
     }
     platform_savestate_set_path(path);
@@ -1587,12 +1689,22 @@ void menu_root_boundary(void) {
     platform_savestate_set_path(nullptr);
     finished_slot = pending_slot;
     pending_slot = 0;
+    autosave_frame();
+}
+
+void menu_load_autosave(void) {
+    pending_slot = AUTOSAVE_SLOT;
+    host_request_load();
 }
 
 static void draw_states(void) {
     static int focus_slot; /* its buttons just changed: keep the cursor on them */
     const float width = ImGui::GetContentRegionAvail().x, left = ImGui::GetCursorPosX();
-    for (int i = 1; i <= 4; ++i) {
+    for (int i = 1; i <= AUTOSAVE_SLOT; ++i) {
+        const bool automatic = i == AUTOSAVE_SLOT;
+        /* Without one there is nothing to load */
+        if (automatic && !autosave_time() && !settings_get(SETTING_AUTOSAVE))
+            break;
         char prefix[1024], path[1030], label[32] = "Empty";
         if (!slot_name(prefix, sizeof(prefix), i)) {
             ImGui::TextDisabled("State path too long");
@@ -1612,7 +1724,10 @@ static void draw_states(void) {
         }
         ImGui::PushID(i);
         ImGui::AlignTextToFramePadding();
-        ImGui::Text("Slot %d", i);
+        if (automatic)
+            ImGui::TextUnformatted("Auto");
+        else
+            ImGui::Text("Slot %d", i);
         if (confirm_slot != i) {
             ImGui::SameLine(left + SDL_floorf(width * 0.2f));
             ImGui::TextDisabled("%s", label);
@@ -1638,7 +1753,11 @@ static void draw_states(void) {
             }
             item_cursor();
         } else {
-            if (ImGui::Button("Save")) {
+            /* The game makes this one, but Load stays in its column */
+            if (automatic) {
+                ImGui::Dummy(ImVec2(ImGui::CalcTextSize("Save").x + 2 * ImGui::GetStyle().FramePadding.x,
+                                    ImGui::GetFrameHeight()));
+            } else if (ImGui::Button("Save")) {
                 if (newest) {
                     confirm_slot = focus_slot = i;
                     confirm_load = false;
@@ -1648,17 +1767,23 @@ static void draw_states(void) {
                     close_requested = true;
                 }
             }
-            if (focus_slot == i && !confirm_slot) {
-                focus_row();
-                focus_slot = 0;
+            if (!automatic) {
+                if (focus_slot == i && !confirm_slot) {
+                    focus_row();
+                    focus_slot = 0;
+                }
+                item_cursor();
+                row_help("Keep this exact moment in the slot.");
             }
-            item_cursor();
-            row_help("Keep this exact moment in the slot.");
             ImGui::SameLine();
             ImGui::BeginDisabled(!newest);
             if (ImGui::Button("Load")) {
                 confirm_slot = focus_slot = i;
                 confirm_load = true;
+            }
+            if (automatic && focus_slot == i && !confirm_slot) {
+                focus_row();
+                focus_slot = 0;
             }
             item_cursor();
             row_help("Go back to this moment. You will be asked first.");
@@ -2262,6 +2387,8 @@ static void draw_menu(void) {
             if (ImGui::IsKeyPressed(pad_back, false)) {
                 if (picking_item)
                     item_picker_close();
+                else if (setting_level)
+                    level_page_close();
                 else if (picking_backup)
                     backups_close();
                 else if (changing_buttons)
@@ -2295,7 +2422,7 @@ static void draw_menu(void) {
         const char *tab = tabs[current_tab];
         const auto on = [tab](const char *name) { return SDL_strcmp(tab, name) == 0; };
         if (!on("Cheats"))
-            picking_item = focus_give_row = false;
+            picking_item = focus_give_row = setting_level = focus_level_row = false;
         if (!on("Saves")) {
             confirm_slot = 0;
             picking_backup = focus_backups_row = false;
@@ -2307,7 +2434,7 @@ static void draw_menu(void) {
                 achievements_close();
             focus_achievements_row = false;
         }
-        const bool list = picking_item || picking_backup || changing_buttons || seeing_achievements; /* a page inside the tab */
+        const bool list = picking_item || setting_level || picking_backup || changing_buttons || seeing_achievements; /* a page inside the tab */
 
         /* The smallest window has no room for the help: there it pops up beside the row */
         const float row = ImGui::GetFrameHeightWithSpacing(), line = ImGui::GetTextLineHeightWithSpacing();
@@ -2321,13 +2448,15 @@ static void draw_menu(void) {
         float height = PAGE_ROWS * row;
         if (compact)
             height = SDL_min(height, vp->Size.y - ImGui::GetCursorPosY() - row - 1.3f * ImGui::GetFontSize());
-        ImGui::PushID(picking_item ? "items" : picking_backup ? "backups" : changing_buttons ? "buttons"
+        ImGui::PushID(picking_item ? "items" : setting_level ? "level" : picking_backup ? "backups" : changing_buttons ? "buttons"
                       : seeing_achievements ? "achievements" : tab);
         ImGui::BeginChild("page", ImVec2(0, height), ImGuiChildFlags_NavFlattened); /* the pad cursor walks into it */
         if (!show_page) {
             /* only the tabs */
         } else if (picking_item) {
             draw_item_picker();
+        } else if (setting_level) {
+            draw_level_page();
         } else if (picking_backup) {
             draw_backups();
         } else if (changing_buttons) {
@@ -2343,6 +2472,12 @@ static void draw_menu(void) {
                 restart_button(true);
             if (on("Controls"))
                 buttons_row();
+            if (on("Cheats")) {
+                heal_row();
+                money_row();
+                give_row();
+                level_row();
+            }
             for (int i = 0; i < SETTING_COUNT; i++) {
                 const SettingInfo *info = settings_info((SettingId)i);
 #ifdef SV_ANDROID_MENU
@@ -2358,10 +2493,6 @@ static void draw_menu(void) {
             if (on("Mods"))
                 draw_mods();
 #endif
-            if (on("Cheats")) {
-                money_row();
-                give_row();
-            }
             if (on("Saves") && backups_enabled() && !boss_rush_active)
                 backups_row();
             /* An adventure's save belongs to its code */
@@ -2425,6 +2556,8 @@ static void draw_menu(void) {
             if (ImGui::Button("Back")) {
                 if (picking_item)
                     item_picker_close();
+                else if (setting_level)
+                    level_page_close();
                 else if (picking_backup)
                     backups_close();
                 else if (changing_buttons)
@@ -2525,6 +2658,12 @@ static void poll_notice(void) {
         SDL_strlcpy(notice_text, shot > 0 ? "Screenshot saved" : "Screenshot failed", sizeof(notice_text));
         notice_until = SDL_GetTicks() + 2500;
     }
+    static uint32_t autosaves_seen;
+    if (autosave_count() != autosaves_seen) {
+        autosaves_seen = autosave_count();
+        SDL_strlcpy(notice_text, "Autosaved", sizeof(notice_text));
+        notice_until = SDL_GetTicks() + 1500;
+    }
     uint32_t done = host_capture_finished();
     if (done == notice_seen)
         return;
@@ -2536,7 +2675,10 @@ static void poll_notice(void) {
     if (finished_slot) {
         const char *result = host_capture_last_was_load()
             ? (ok ? "Loaded" : "Load failed") : (ok ? "Saved" : "Save failed");
-        SDL_snprintf(notice_text, sizeof(notice_text), "Slot %d - %s", finished_slot, result);
+        if (finished_slot == AUTOSAVE_SLOT)
+            SDL_snprintf(notice_text, sizeof(notice_text), "Autosave - %s", result);
+        else
+            SDL_snprintf(notice_text, sizeof(notice_text), "Slot %d - %s", finished_slot, result);
         finished_slot = 0;
     } else {
         SDL_strlcpy(notice_text, text, sizeof(notice_text));

@@ -1842,6 +1842,17 @@ void reset_char_level_one(uint16_t char_id, uint16_t target_level, uint16_t set_
     }
 }
 
+void set_char_level(uint16_t char_id, uint16_t level) {
+    if (char_id < 1 || char_id > 4 || level < 1 || level > MAX_LEVEL || !ensure_exp_table() || !ensure_stats_growth())
+        return;
+    CharStruct *ch = &party_characters[char_id - 1];
+    if (level < ch->level)
+        reset_char_level_one(char_id, level, 0);
+    while (ch->level < level)
+        level_up_char_silent(char_id);
+    ch->exp = read_exp_at(((size_t)(char_id - 1) * EXP_LEVELS_PER_CHAR + level) * EXP_ENTRY_SIZE);
+}
+
 /* True when char_id's EXP meets the next level's threshold — gain_exp's loop
  * condition (asm/misc/gain_exp.asm lines 33-66 / 78-118): not at MAX_LEVEL,
  * the EXP_TABLE entry exists, and exp >= threshold. char_id: 1-indexed,

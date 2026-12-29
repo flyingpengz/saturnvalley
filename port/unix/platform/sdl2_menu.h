@@ -43,6 +43,8 @@ void menu_save_picked(const char *path);
 /* Something else to say there. Keeps the pointer. */
 void menu_save_note(const char *text);
 void menu_set_open(bool open);
+/* Load the autosave (sdl2_autosave.h) at the next root boundary */
+void menu_load_autosave(void);
 
 /* Draw the menu (or the first-launch hint) on the current render target,
  * after the game picture and before SDL_RenderPresent. */

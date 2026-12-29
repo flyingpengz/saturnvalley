@@ -21,6 +21,8 @@ static const char *const buffer_choices[] = {"Normal", "Large (less crackle)"};
 static const char *const touch_size_choices[] = {"Small", "Normal", "Large"};
 static const char *const touch_opacity_choices[] = {"Faint", "Normal", "Solid"};
 #endif
+static const char *const fast_forward_choices[] = {"2x", "3x", "4x", "6x"};
+static const char *const fast_forward_button_choices[] = {"Toggle", "Hold"};
 static const char *const exp_choices[] = {"Normal", "2x", "4x", "8x"};
 static const char *const rumble_choices[] = {"Off", "Light", "Medium", "Strong"};
 static const char *const run_choices[] = {"Off", "Hold", "Toggle"};
@@ -118,6 +120,11 @@ static const SettingInfo infos[SETTING_COUNT] = {
                            "Hold Run to move faster, or toggle running with each press."},
     [SETTING_RUN_SPEED] = {"gameplay.run_speed", "Run speed", "Controls", SETTING_ENUM, 0, 0, 6, run_speed_choices,
                            "How fast running is next to walking. Normal is 2x in EarthBound and 1.5x in Redux."},
+    [SETTING_FAST_FORWARD_SPEED] = {"controls.fast_forward_speed", "Fast-forward speed", "Controls", SETTING_ENUM, 1, 0, 3,
+                                    fast_forward_choices, "How many times normal speed fast-forward runs."},
+    [SETTING_FAST_FORWARD_BUTTON] = {"controls.fast_forward_button", "Fast-forward button", "Controls", SETTING_ENUM, 0, 0, 1,
+                                     fast_forward_button_choices,
+                                     "Toggle: each press turns it on or off. Hold: it lasts while you hold the button."},
     [SETTING_HARD_MODE] = {"gameplay.hard_mode", "Hard mode", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
                            "Tougher, faster enemies that carry half the money. Starts with the next battle."},
     [SETTING_ENDLESS_RUN] = {"gameplay.endless_run", "Endless running", "Enhancements", SETTING_BOOL, 0, 0, 1, NULL,
@@ -130,6 +137,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                              0, 0, 1, NULL, "A talks or checks nearby targets. Otherwise it opens the menu. Y (X in Redux) always opens the menu."},
     [SETTING_SKIP_REMINDER_CALLS] = {"gameplay.skip_reminder_calls", "Skip reminder calls", "Enhancements", SETTING_BOOL,
                              0, 0, 1, NULL, "Skip Dad's two-hour break reminder. Story calls and calls you make still work."},
+    [SETTING_NO_HOMESICKNESS] = {"gameplay.no_homesickness", "No homesickness", "Enhancements", SETTING_BOOL,
+                                 0, 0, 1, NULL, "Ness never gets homesick, so he never loses a turn missing home."},
     [SETTING_START_PAUSE] = {"gameplay.start_pause", "Start pauses", "Controls", SETTING_BOOL,
                              1, 0, 1, NULL, "Start pauses the game and Start again resumes. The SNES game has no use for Start once you are playing."},
     [SETTING_PAUSE_WHEN_AWAY] = {"gameplay.pause_when_away", "Pause when away", "Enhancements", SETTING_BOOL,
@@ -142,6 +151,8 @@ static const SettingInfo infos[SETTING_COUNT] = {
                                 NULL, "Show EarthBound's title screen instead of Redux's, from the next time it appears"},
     [SETTING_REWIND] = {"gameplay.rewind", "Rewind", "Saves", SETTING_BOOL, 1, 0, 1, NULL,
                         "Hold the Rewind button (R, or press the right stick) to go back. Change it in Controls."},
+    [SETTING_AUTOSAVE] = {"gameplay.autosave", "Autosave", "Saves", SETTING_BOOL, 0, 0, 1, NULL,
+                          "Keep a save state when you enter a new place, at most every 30 seconds. Your own saves are not touched."},
     [SETTING_CHEAT_HP] = {"cheats.infinite_hp", "Infinite HP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
                           "The party's HP stays full and nobody collapses. It does not wake someone who already has."},
     [SETTING_CHEAT_PP] = {"cheats.infinite_pp", "Infinite PP", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
@@ -150,8 +161,12 @@ static const SettingInfo infos[SETTING_COUNT] = {
                              "Walk through walls and people. Save first: skipping ahead can break the story."},
     [SETTING_CHEAT_NO_ENEMIES] = {"cheats.no_enemies", "No wild enemies", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
                                   "Wild enemies stop appearing and can't touch you. Boss and story battles still happen."},
+    [SETTING_CHEAT_WIN_ON_TOUCH] = {"cheats.win_on_touch", "Win on touch", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
+                                    "Beat wild enemies by touching them. You still get EXP, money and items. Bosses still fight."},
     [SETTING_CHEAT_EXP] = {"cheats.battle_exp", "Battle EXP", "Cheats", SETTING_ENUM, 0, 0, 3, exp_choices,
                            "Multiply the EXP each battle gives"},
+    [SETTING_CHEAT_DROPS] = {"cheats.always_drop", "Always drop items", "Cheats", SETTING_BOOL, 0, 0, 1, NULL,
+                             "Each battle gives an item, if the enemy picked to drop one carries any"},
     [SETTING_REDUCE_SELECTOR_MOTION] = {"ui.selector_reduce_motion", "Reduced motion", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SELECTOR_CONTRAST] = {"ui.selector_contrast", "High contrast", NULL, SETTING_BOOL, 0, 0, 1, NULL, NULL},
     [SETTING_SKIP_SELECTOR] = {"ui.skip_selector", "Skip main menu", "More", SETTING_BOOL, 0, 0, 1, NULL,

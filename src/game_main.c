@@ -421,13 +421,13 @@ void host_process_frame(void) {
         frame_skip_initialized = true;
     }
 
-    /* Frame skipping for turbo mode: skip rendering 2 out of every 3 frames
+    /* Frame skipping for turbo mode: at 3x, skip rendering 2 out of every 3 frames
      * so that vsync blocking doesn't negate the speed-up. */
     static int frame_skip_counter;
     bool do_render;
     if (fast_forward_active) {
         do_render = (frame_skip_counter == 0);
-        frame_skip_counter = (frame_skip_counter + 1) % EB_FAST_FORWARD_MULTIPLIER;
+        frame_skip_counter = (frame_skip_counter + 1) % qol_fast_forward_speed;
     } else {
 #ifdef EB_HOST_PACED_FRAMESKIP
         /* The platform paces the loop against an external clock and owns the
@@ -535,8 +535,10 @@ void host_process_frame(void) {
 
     if (aux_new & AUX_FPS_TOGGLE)
         show_fps = !show_fps;
-    if (aux_new & AUX_FAST_FORWARD) {
-        fast_forward_active = !fast_forward_active;
+    const bool fast_forward = qol_fast_forward_hold ? (aux & AUX_FAST_FORWARD) != 0
+                                                    : fast_forward_active != ((aux_new & AUX_FAST_FORWARD) != 0);
+    if (fast_forward != fast_forward_active) {
+        fast_forward_active = fast_forward;
         platform_video_set_vsync(!fast_forward_active);
         frame_deadline = platform_timer_ticks(); /* no catch-up burst on toggle */
     }
@@ -577,6 +579,7 @@ void host_process_frame(void) {
     LOST_FRAME_END_FRAME();
 
     cheats_frame();
+    qol_frame();
     difficulty_update();
 
     /* Increment frame counter */
@@ -595,11 +598,11 @@ void host_process_frame(void) {
         uint64_t frame_period = tps / TARGET_FPS;
 
         if (fast_forward_active) {
-            /* Fast-forward: the same deadline pacing at EB_FAST_FORWARD_MULTIPLIER
+            /* Fast-forward: the same deadline pacing at qol_fast_forward_speed
              * times the speed. A deadline (not a per-frame budget) lets the
              * frames after a VSync-blocked present catch up, so fast-forward
              * keeps its full speed with VSync on. */
-            uint64_t ff_period = frame_period / EB_FAST_FORWARD_MULTIPLIER;
+            uint64_t ff_period = frame_period / (uint64_t)qol_fast_forward_speed;
             frame_deadline += ff_period;
             uint64_t now = platform_timer_ticks();
             if ((int64_t)(now - frame_deadline) > (int64_t)(EB_MAX_FRAME_SKIP * frame_period))

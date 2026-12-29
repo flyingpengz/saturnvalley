@@ -410,7 +410,7 @@ void achievements_frame(void) {
         out_of_step = true;
     captures = captured;
     cheated |= cheat_used || cheat_infinite_hp || cheat_infinite_pp || cheat_walk_walls || cheat_no_enemies ||
-               cheat_exp_multiplier != 1 || ow.debug_flag;
+               cheat_exp_multiplier != 1 || cheat_win_on_touch || cheat_always_drop || ow.debug_flag;
     if (host_rewinding() || state != ACHIEVEMENTS_READY || achievements_paused()) {
         out_of_step |= host_rewinding();
         achievements_idle();

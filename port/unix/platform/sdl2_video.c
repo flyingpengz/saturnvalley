@@ -514,7 +514,15 @@ static void apply_cheats(void) {
     cheat_infinite_pp = settings_get(SETTING_CHEAT_PP) != 0;
     cheat_walk_walls = settings_get(SETTING_CHEAT_WALLS) != 0;
     cheat_no_enemies = settings_get(SETTING_CHEAT_NO_ENEMIES) != 0;
+    cheat_win_on_touch = settings_get(SETTING_CHEAT_WIN_ON_TOUCH) != 0;
     cheat_exp_multiplier = 1 << settings_get(SETTING_CHEAT_EXP);
+    cheat_always_drop = settings_get(SETTING_CHEAT_DROPS) != 0;
+}
+
+static void apply_fast_forward(void) {
+    static const int speeds[] = {2, 3, 4, 6};
+    qol_fast_forward_speed = speeds[settings_get(SETTING_FAST_FORWARD_SPEED)];
+    qol_fast_forward_hold = settings_get(SETTING_FAST_FORWARD_BUTTON) != 0;
 }
 
 #ifdef __ANDROID__
@@ -569,6 +577,8 @@ bool platform_video_init(void) {
     qol_skip_reminder_calls = settings_get(SETTING_SKIP_REMINDER_CALLS) != 0;
     qol_context_action = settings_get(SETTING_CONTEXT_ACTION) != 0;
     qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
+    qol_no_homesickness = settings_get(SETTING_NO_HOMESICKNESS) != 0;
+    apply_fast_forward();
     hard_mode = settings_get(SETTING_HARD_MODE) != 0;
     qol_run_speed = settings_run_percent();
     apply_cheats();
@@ -1039,6 +1049,14 @@ void platform_video_apply_setting(int id) {
         qol_faster_doors = settings_get(SETTING_FASTER_DOORS) != 0;
         return;
     }
+    if (id == SETTING_NO_HOMESICKNESS) {
+        qol_no_homesickness = settings_get(SETTING_NO_HOMESICKNESS) != 0;
+        return;
+    }
+    if (id == SETTING_FAST_FORWARD_SPEED || id == SETTING_FAST_FORWARD_BUTTON) {
+        apply_fast_forward();
+        return;
+    }
     if (id == SETTING_HARD_MODE) {
         hard_mode = settings_get(SETTING_HARD_MODE) != 0;
         return;
@@ -1062,7 +1080,7 @@ void platform_video_apply_setting(int id) {
         push_android_options(); /* it has a touch button */
         return;
     }
-    if (id >= SETTING_CHEAT_HP && id <= SETTING_CHEAT_EXP) {
+    if (id >= SETTING_CHEAT_HP && id <= SETTING_CHEAT_DROPS) {
         apply_cheats();
         return;
     }
@@ -1119,7 +1137,7 @@ void platform_video_apply_setting(int id) {
 
 /* The game asks for VSync off while fast-forwarding. On PC that tears badly,
  * so keep the player's VSync setting: fast-forward already draws only one
- * frame in EB_FAST_FORWARD_MULTIPLIER and paces the rest itself. */
+ * frame in qol_fast_forward_speed and paces the rest itself. */
 void platform_video_set_vsync(bool enabled) {
     (void)enabled;
     if (renderer)

@@ -4490,7 +4490,7 @@ setup_item_drop:
             };
             if (rarity <= 6) {
                 uint8_t r = rand_byte();
-                if ((r & rarity_masks[rarity]) != 0) {
+                if ((r & rarity_masks[rarity]) != 0 && !(cheat_always_drop && !boss_rush_active)) {
                     bt.item_dropped = 0;
                 }
             }
@@ -6533,6 +6533,14 @@ void battle_swirl_sequence(void) {
  * Returns 1 if instant win, 0 otherwise.
  */
 static uint16_t instant_win_check(void) {
+    if (cheat_win_on_touch && bt.enemies_in_battle) {
+        bool boss = false;
+        for (uint16_t i = 0; i < bt.enemies_in_battle; i++)
+            boss |= enemy_config_table[bt.enemies_in_battle_ids[i]].boss != 0;
+        if (!boss)
+            return 1;
+    }
+
     /* Enemies going first can never be instant win */
     if (bt.battle_initiative == INITIATIVE_ENEMIES_FIRST)
         return 0;
@@ -6786,7 +6794,7 @@ static void iw_roll_drop(void) {
 
     if (drop_rate < 7) {
         /* AND with rarity mask; if nonzero, item is NOT dropped */
-        if (rand_byte() & rarity_masks[drop_rate]) {
+        if ((rand_byte() & rarity_masks[drop_rate]) && !cheat_always_drop) {
             bt.item_dropped = 0;
         }
     }

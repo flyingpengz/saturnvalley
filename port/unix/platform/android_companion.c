@@ -88,8 +88,13 @@ void save_pick_update(void) {
         menu_save_picked(path);
 }
 
+/* Its button is tapped, so with Hold a tap holds and the next one lets go. */
+static bool fast_forward_held;
+
 uint16_t companion_take_aux(void) {
-    uint16_t result = pending_aux;
+    if (!qol_fast_forward_hold)
+        fast_forward_held = false;
+    uint16_t result = pending_aux | (fast_forward_held ? AUX_FAST_FORWARD : 0);
     pending_aux = 0;
     return result;
 }
@@ -388,7 +393,10 @@ void companion_tick(bool playing) {
         if ((status & 512) && (values[4] & 8)) pending_aux |= AUX_GOODS;
         if ((status & 4096) && (values[4] & 8)) pending_aux |= AUX_PSI;
         if ((status & 8192) && (values[4] & 8)) pending_aux |= AUX_EQUIP;
-        if (status & 1024) pending_aux |= AUX_FAST_FORWARD;
+        if (status & 1024) {
+            if (qol_fast_forward_hold) fast_forward_held = !fast_forward_held;
+            else pending_aux |= AUX_FAST_FORWARD;
+        }
         if (status & 2048) pending_aux |= AUX_TOGGLE_RUN;
     }
     jintArray data = (*env)->NewIntArray(env, count);
