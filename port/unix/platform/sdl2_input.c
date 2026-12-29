@@ -625,7 +625,7 @@ void platform_input_poll(void) {
     if (input_script_active()) {
         uint16_t script_aux = 0;
         pad_state = input_script_next(&script_aux);
-        aux_state = script_aux | (aux & AUX_REWIND) | (rewind_injected ? AUX_REWIND : 0);
+        aux_state = script_aux | (aux & (AUX_REWIND | AUX_FAST_FORWARD)) | (rewind_injected ? AUX_REWIND : 0);
     }
 
     /* QOL run button: the bound Run action, only when the option is on. An

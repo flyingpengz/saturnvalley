@@ -23,21 +23,36 @@ ROOM = ["flag 11 1", "teleport 2024 1488 4", "wait 60", "until idle 600"]
 DOOR = ["flag 11 1", "teleport 2648 399 0", "wait 30"]
 THROUGH = ["until in:DOOR_TRANSITION 200 UP", "until idle 600", "wait 60"]
 SEEDS = range(6)
+# Insane Cultist and Slimy Little Piles, wild enemies that have the boss flag, and Pit Bull Slugs, which do not
+WILD = (55, 233, 167)
+# At rest a virtual trigger is at the far end, and SDL ignores its first move
+REST = ["vpad righttrigger -32768", "wait 3"]
+SQUEEZE = [*REST, "vpad righttrigger 32767", "wait 3"]
 
 
 def on(name, value=1):
     return f"setting {name} {value}"
 
 
-def touch(*first):
-    """Walk into weak enemies with a party too weak to beat them at once."""
-    return [*first, *(f"party level {c} 5" for c in (1, 2, 3, 4)), *FIELD, "hpt", "egroup 369"]
+def touch(*first, group=369):
+    """Walk into wild enemies with a party too weak to beat them at once. The group
+    is set before going there, because they chase a weak party straight away."""
+    return [*first, *(f"party level {c} 5" for c in (1, 2, 3, 4)), "hpt", f"egroup {group}", *FIELD]
 
 
 CASES = {
     "homesick-off": [*ROOM, "status 1 6 1", "wait 10", "party"],
     "homesick-on": [*ROOM, "status 1 6 1", on("gameplay.no_homesickness"), "wait 10", "party"],
-    "touch-on": [*touch(on("cheats.win_on_touch")), "until in:INSTANT_WIN 400 LEFT", "until idle 3000 A*|-", "hpt"],
+    "touch-on": [*touch(on("cheats.win_on_touch")), "until in:INSTANT_WIN 400 LEFT", "until idle 30000 A*|-", "hpt"],
+    **{
+        f"touch-{g}": [
+            *touch(on("cheats.win_on_touch"), group=g),
+            "until in:INSTANT_WIN 400 LEFT",
+            "until idle 30000 A*|-",
+            "hpt",
+        ]
+        for g in WILD
+    },
     "touch-off": [*touch(), "until battle 400 LEFT", "wait 20", "until input 1500", "state fight"],
     # Two are down and one is poisoned. Then everyone walks.
     "heal": [
@@ -136,6 +151,7 @@ def seconds(folder, game, name, steps):
     pack = PACK if game == "redux" else os.environ.get("EB_PACK")
     env = {
         **os.environ,
+        "XDG_DATA_HOME": str(work),  # its own settings.ini, so these can run side by side
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
         "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS": "1",
@@ -170,8 +186,8 @@ def main():
         "speed-normal": normal,
         "speed-3x": [*normal, "aux TAB"],
         "speed-6x": [*normal, on(speed, 3), "aux TAB"],
-        "speed-held": [*normal, on(hold), "vpad righttrigger 1", "wait 3"],
-        "speed-let-go": [*normal, on(hold), "vpad righttrigger 1", "wait 3", "vpad righttrigger 0", "wait 3"],
+        "speed-held": [*normal, on(hold), *SQUEEZE],
+        "speed-let-go": [*normal, on(hold), *SQUEEZE, *REST],
     }
     with scratch_save(), ThreadPoolExecutor(6) as pool:
         jobs = {(g, n): pool.submit(run, folder, g, n, s) for g in GAMES for n, s in CASES.items()}
@@ -181,9 +197,9 @@ def main():
                 traces[key] = job.result()
             except (AssertionError, subprocess.TimeoutExpired) as e:
                 check(*key, False, str(e)[-1500:])
-        # One at a time: they share settings.ini, and this measures time
-        times = {name: seconds(folder, "earthbound", name, steps) for name, steps in fast.items()}
-        seconds(folder, "earthbound", "speed-reset", normal)
+        # After the others, because this measures time
+        clocks = {name: pool.submit(seconds, folder, "earthbound", name, steps) for name, steps in fast.items()}
+        times = {name: clock.result() for name, clock in clocks.items()}
 
     whole = times["speed-normal"]
     want = {"speed-3x": 3, "speed-6x": 6, "speed-held": 3, "speed-let-go": 1}
@@ -198,6 +214,12 @@ def main():
         check(game, "no homesickness", parties(t["homesick-on"])[-1][1]["sick"][5] == 0)
         gained = experience(t["touch-on"])
         check(game, "win on touch", gained[-1] > gained[0], gained)
+        won = {gained[-1] - gained[0]}
+        for g in WILD:
+            gained = experience(t[f"touch-{g}"])
+            check(game, f"win on touch, group {g}", gained[-1] > gained[0], gained)
+            won.add(gained[-1] - gained[0])
+        check(game, "four different groups", len(won) == 1 + len(WILD), won)
         check(game, "a battle without it", "STATE fight" in t["touch-off"])
         healed = parties(t["heal"])[-1]
         check(

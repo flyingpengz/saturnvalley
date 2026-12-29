@@ -113,9 +113,7 @@ BATTLE = [
     "wait 10",
     *tab(CHEATS_TAB),
     *shot("battle"),
-    *key("Down"),
-    *key("Return"),
-    *key("Down"),
+    # Heal party, Give item and Set level are greyed out, so the cursor starts on the money
     *key("Return"),
     *key("Escape", 2),
     "wait 5",

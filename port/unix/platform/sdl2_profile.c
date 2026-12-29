@@ -71,6 +71,16 @@ const char *profile_data_dir(void) {
  * separator at the end. Free it with SDL_free(). */
 static char *pref_dir(const char *app) {
     const char *data = profile_data_dir();
+#if defined(SV_ISOLATED_TEST) && defined(_WIN32)
+    /* Tests give each run its own XDG_DATA_HOME, which SDL only reads on Linux */
+    const char *xdg = SDL_getenv("XDG_DATA_HOME");
+    static char qa_dir[1024];
+    if (!data && xdg && *xdg) {
+        make_dir(xdg);
+        SDL_snprintf(qa_dir, sizeof(qa_dir), "%s\\" PROFILE_ORG, xdg);
+        data = qa_dir;
+    }
+#endif
     if (!data)
         return SDL_GetPrefPath(PROFILE_ORG, app);
 #ifdef _WIN32

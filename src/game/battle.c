@@ -6533,13 +6533,10 @@ void battle_swirl_sequence(void) {
  * Returns 1 if instant win, 0 otherwise.
  */
 static uint16_t instant_win_check(void) {
-    if (cheat_win_on_touch && bt.enemies_in_battle) {
-        bool boss = false;
-        for (uint16_t i = 0; i < bt.enemies_in_battle; i++)
-            boss |= enemy_config_table[bt.enemies_in_battle_ids[i]].boss != 0;
-        if (!boss)
-            return 1;
-    }
+    /* Only wild enemies get here: boss and story battles are scripted. The enemy
+     * table's boss flag is no guide, as roaming Cops and Insane Cultists have it. */
+    if (cheat_win_on_touch && bt.enemies_in_battle)
+        return 1;
 
     /* Enemies going first can never be instant win */
     if (bt.battle_initiative == INITIATIVE_ENEMIES_FIRST)
