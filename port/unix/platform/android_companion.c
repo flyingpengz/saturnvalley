@@ -88,11 +88,12 @@ void save_pick_update(void) {
         menu_save_picked(path);
 }
 
-/* Its button is tapped, so with Hold a tap holds and the next one lets go. */
+/* Its button is tapped, so with Hold a tap holds and the next one lets go.
+ * Without the second screen there is no button, so nothing stays held. */
 static bool fast_forward_held;
 
 uint16_t companion_take_aux(void) {
-    if (!qol_fast_forward_hold)
+    if (!qol_fast_forward_hold || !settings_get(SETTING_DUAL_SCREEN))
         fast_forward_held = false;
     uint16_t result = pending_aux | (fast_forward_held ? AUX_FAST_FORWARD : 0);
     pending_aux = 0;
@@ -381,6 +382,7 @@ void companion_tick(bool playing) {
     jint status = (*env)->CallIntMethod(env, game, poll, want);
     if ((*env)->ExceptionCheck(env)) goto done;
     enabled = want;
+    if (status < 0) fast_forward_held = false;
     if (!want || status < 0) goto done;
     jint values[PARTY_START + 4 * PARTY_STRIDE] = {0};
     int count = snapshot(values, playing);
