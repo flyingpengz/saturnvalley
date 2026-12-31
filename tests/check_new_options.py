@@ -35,8 +35,10 @@ def on(name, value=1):
 
 
 def touch(*first, group=369):
-    """Walk into wild enemies with a party too weak to beat them at once. The group
-    is set before going there, because they chase a weak party straight away."""
+    """Walk into wild enemies with a party too weak to beat them at once.
+
+    The group is set before going there, because they chase a weak party straight away.
+    """
     return [*first, *(f"party level {c} 5" for c in (1, 2, 3, 4)), "hpt", f"egroup {group}", *FIELD]
 
 
